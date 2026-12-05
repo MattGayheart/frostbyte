@@ -41,7 +41,7 @@ This is the route for most people.
 3. Unzip it anywhere and double-click `FrostByte.exe`.
 4. Your browser opens FrostByte. On first run it fetches the two helper tools it needs (yt-dlp and ffmpeg).
 
-Windows may show a "Windows protected your PC" message the first time, because the app is not code-signed. Choose **More info**, then **Run anyway**.
+Releases will be code-signed. Even so, while a new release is still building its reputation with Windows, you may see a "Windows protected your PC" message the first time. Check that the publisher shown is the expected one, then choose **More info**, then **Run anyway**.
 
 No release has been published yet. This section will be updated with screenshots when the first one is.
 
@@ -73,7 +73,7 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**What works so far:** the header, the Settings panel with the Color and Monochrome themes, the phone layout, and the helper tools card. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
+**What works so far:** the header, the Settings panel with the Color and Monochrome themes and the port, the phone layout, and the helper tools card. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
 
 **To stop it,** press Ctrl+C in the window the script is running in.
 
@@ -81,7 +81,7 @@ A few extras, if you need them:
 
 | To do this | Do this |
 | --- | --- |
-| Use a different port | Add `--port 9000` after the script name |
+| Use a different port | Change it in **Settings**, then restart FrostByte. For one run only, add `--port 9000` after the script name |
 | Not open the browser | Add `--no-browser` after the script name |
 | Use your own yt-dlp or ffmpeg | Set `FROSTBYTE_YTDLP` or `FROSTBYTE_FFMPEG` to the program's full path |
 | Keep FrostByte's data somewhere else | Set `FROSTBYTE_DATA_DIR` to a folder |
@@ -121,4 +121,6 @@ FrostByte is for saving content you have the right to download, such as your own
 
 ## License
 
-No license has been chosen yet. Until one is added, the code is published for reference only.
+FrostByte is released under the [MIT License](LICENSE).
+
+yt-dlp and FFmpeg are separate programs with their own licenses. FrostByte downloads them on first run and does not include them.

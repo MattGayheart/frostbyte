@@ -279,6 +279,54 @@ a:hover {
   font-size: 13px;
 }
 
+/* ---------- Text fields ---------- */
+
+.field-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+/* The label sits above its note, so it does not need the heading's pull-up. */
+.field-form .panel-label {
+  margin: 4px 0 0;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.field {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.field[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.field-short {
+  width: 9em;
+}
+
+.field-problem {
+  margin: 0;
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* ---------- Save locations ---------- */
 
 .place {

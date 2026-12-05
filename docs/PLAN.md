@@ -100,7 +100,7 @@ frostbyte/
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
-      store.py        presets, save locations, settings, history (JSON files)
+      store.py        settings now; presets, save locations, history in stage 5 (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
       tray.py         tray icon for the packaged app
     tests/
@@ -129,23 +129,43 @@ Each stage ends with something that runs and can be tried.
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |
-| 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
+| 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with code signing, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
 | 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer, a default preset per site. | As wanted. |
 
 ## How releases will be made
 
 1. Bump the version and push a tag such as `v0.1.0`.
 2. GitHub Actions builds the web screens, runs the tests, and packages the Windows app with PyInstaller.
-3. The workflow attaches `FrostByte-windows.zip` to a GitHub Release for that tag.
-4. The README's download steps always point at the latest release.
+3. `FrostByte.exe` is signed, by the workflow or by hand, depending on the certificate (see "Code signing" above).
+4. The workflow attaches `FrostByte-windows.zip` to a GitHub Release for that tag.
+5. The README's download steps always point at the latest release.
 
 The packaged app contains the server and the web screens. It downloads yt-dlp and ffmpeg itself on first run, which keeps the download small and those tools current.
 
-## Open questions
+## Decisions
 
-| Question | Why it matters | Default if undecided |
-| --- | --- | --- |
-| Which license? | A public repository without one cannot legally be reused by others. | None yet. MIT is the usual choice for a project like this. |
-| Code signing for the Windows app? | Unsigned apps show a SmartScreen warning on first run. Signing costs money every year. | Ship unsigned and explain the warning in the README. |
-| Where does ffmpeg come from? | It has to be a trustworthy, regularly updated build. | **Decided in stage 1:** the builds published by the yt-dlp project at [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds). They are rebuilt every day, come with a checksum list that FrostByte verifies, and are the builds yt-dlp's own README points to. They cover Windows and Linux only, so on a Mac the user installs ffmpeg themselves for now. |
-| Port number | Needs to be memorable and unlikely to clash. | 8787, changeable in Settings. |
+These were open questions. They are now settled.
+
+| Question | Decision |
+| --- | --- |
+| Which license? | **MIT.** See [LICENSE](../LICENSE). |
+| Code signing for the Windows app? | **Sign it.** See "Code signing" below. |
+| Where does ffmpeg come from? | **The builds published by the yt-dlp project** at [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds). They are rebuilt every day, come with a checksum list that FrostByte verifies, and are the builds yt-dlp's own README points to. They are patched for the way yt-dlp uses ffmpeg, which plain builds from elsewhere are not. They cover Windows and Linux only, so on a Mac the user installs ffmpeg themselves (`brew install ffmpeg`) until the macOS package in stage 8. |
+| Port number | **8787 by default, changeable in Settings.** The port is saved in `settings.json` in the data folder and used the next time FrostByte starts. `--port` and `FROSTBYTE_PORT` still win over it, for people running from source. Ports below 1024 are not offered, and a port another program is using is refused. |
+
+### Code signing
+
+`FrostByte.exe` will be signed in the release workflow, so Windows shows FrostByte's publisher name instead of "Unknown publisher".
+
+**How: a code-signing certificate bought from a certificate authority.** Azure Artifact Signing and SignPath Foundation were considered and will not be used. The certificate provider is not chosen yet.
+
+Since June 2023 every code-signing certificate's private key has to live on a hardware token or in the certificate authority's own cloud signing service, so there is no plain certificate file to keep. That decides how signing fits into a release:
+
+- **Cloud signing service:** the release workflow signs `FrostByte.exe` itself, using credentials stored as GitHub Actions secrets. Fully automatic.
+- **Hardware token (USB key):** a GitHub-hosted runner cannot use a token plugged into the developer's PC. The workflow builds an unsigned package, the developer signs `FrostByte.exe` on their own PC, and uploads the signed zip to the release.
+
+**One thing signing cannot do on day one.** Since 2024 no certificate, not even an EV one, skips SmartScreen straight away. A signed app starts with no reputation, and a brand-new release can still show "Windows protected your PC" until enough people have downloaded and run it. Reputation follows the signing identity, not each file, so it carries over from one release to the next and the warning goes away for good once it is built. Until then the README keeps its "More info, then Run anyway" note.
+
+yt-dlp and ffmpeg are not ours to sign. That is fine: FrostByte downloads them itself rather than through a browser, so Windows does not mark them as downloaded from the internet and SmartScreen does not check them.
+
+**What the developer needs to do before stage 7:** choose a certificate authority, pass its identity check and buy the certificate, ideally one that offers cloud signing. If it does, add the signing credentials to the repository's GitHub Actions secrets.

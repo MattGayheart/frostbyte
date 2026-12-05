@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from frostbyte import __main__ as entry
+from frostbyte import store
 
 
 class FakeServer:
@@ -77,6 +78,21 @@ def test_port_can_come_from_the_environment(fake_start, monkeypatch: pytest.Monk
     monkeypatch.setenv(entry.PORT_ENV, "9100")
     assert entry.main(["--no-browser"]) == 0
     assert FakeServer.last.config.port == 9100
+
+
+def test_port_saved_in_settings_is_used(fake_start):
+    store.save_settings({"port": 9500})
+    assert entry.main(["--no-browser"]) == 0
+    assert FakeServer.last.config.port == 9500
+
+
+def test_command_line_and_environment_win_over_the_saved_port(fake_start, monkeypatch):
+    store.save_settings({"port": 9500})
+    monkeypatch.setenv(entry.PORT_ENV, "9600")
+    entry.main(["--no-browser"])
+    assert FakeServer.last.config.port == 9600
+    entry.main(["--port", "9700", "--no-browser"])
+    assert FakeServer.last.config.port == 9700
 
 
 def test_busy_port_gives_a_plain_message_instead_of_a_crash(monkeypatch, capsys):

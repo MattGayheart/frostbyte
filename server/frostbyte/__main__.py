@@ -12,23 +12,37 @@ import webbrowser
 
 import uvicorn
 
-from . import __version__
+from . import __version__, store
 from .app import create_app
 
 # FrostByte listens only on this computer. Letting phones on the home network
 # in is a switch that arrives in a later stage.
 HOST = "127.0.0.1"
-DEFAULT_PORT = 8787
+DEFAULT_PORT = store.DEFAULT_PORT
 PORT_ENV = "FROSTBYTE_PORT"
 
 
-def _port_is_free(port: int) -> bool:
+def port_is_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
             probe.bind((HOST, port))
         except OSError:
             return False
     return True
+
+
+# The tests swap this out, so nothing they do depends on which ports are busy.
+_port_is_free = port_is_free
+
+
+def _choose_port(from_command_line: int | None) -> int:
+    """--port wins, then FROSTBYTE_PORT, then the port saved in Settings, then 8787."""
+    if from_command_line is not None:
+        return from_command_line
+    from_environment = os.environ.get(PORT_ENV)
+    if from_environment:
+        return int(from_environment)
+    return store.load_settings()["port"]
 
 
 def _open_when_ready(server: uvicorn.Server, url: str) -> None:
@@ -44,8 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.environ.get(PORT_ENV) or DEFAULT_PORT),
-        help=f"the port to listen on (default {DEFAULT_PORT})",
+        default=None,
+        help=f"the port to listen on (default: the one saved in Settings, or {DEFAULT_PORT})",
     )
     parser.add_argument(
         "--no-browser", action="store_true", help="do not open the browser automatically"
@@ -53,18 +67,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"FrostByte {__version__}")
     args = parser.parse_args(argv)
 
-    url = f"http://localhost:{args.port}"
-    if not _port_is_free(args.port):
+    port = _choose_port(args.port)
+    url = f"http://localhost:{port}"
+    if not _port_is_free(port):
         print(
-            f"Port {args.port} is already in use on this computer.\n"
+            f"Port {port} is already in use on this computer.\n"
             f"FrostByte may already be running: try opening {url} in your browser.\n"
-            f"To use a different port, add --port {args.port + 1}",
+            f"To use a different port, add --port {port + 1},\n"
+            f"or change the port in FrostByte's Settings once it is running.",
             file=sys.stderr,
         )
         return 1
 
     server = uvicorn.Server(
-        uvicorn.Config(create_app(), host=HOST, port=args.port, log_level="warning")
+        uvicorn.Config(
+            create_app(port=port, port_is_free=port_is_free),
+            host=HOST,
+            port=port,
+            log_level="warning",
+        )
     )
     if not args.no_browser:
         threading.Thread(target=_open_when_ready, args=(server, url), daemon=True).start()

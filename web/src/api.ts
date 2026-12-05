@@ -51,3 +51,41 @@ export function fetchTools(): Promise<Health> {
 export function isBusy(tool: ToolStatus): boolean {
   return ['waiting', 'downloading', 'unpacking'].includes(tool.download.state)
 }
+
+export interface Settings {
+  /** The port saved in Settings. FrostByte uses it the next time it starts. */
+  port: number
+  /** The port FrostByte is answering on right now. */
+  running_port: number
+  default_port: number
+  min_port: number
+  max_port: number
+}
+
+export function getSettings(): Promise<Settings> {
+  return send<Settings>('/api/settings')
+}
+
+/** Save settings. Rejects with the server's own explanation when it refuses. */
+export function saveSettings(change: { port: number }): Promise<Settings> {
+  return send<Settings>('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(change),
+  })
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init)
+  if (!response.ok) {
+    let message = `FrostByte answered with an error (${response.status}).`
+    try {
+      const body = (await response.json()) as { detail?: unknown }
+      if (typeof body.detail === 'string') message = body.detail
+    } catch {
+      // Keep the general message.
+    }
+    throw new Error(message)
+  }
+  return (await response.json()) as T
+}

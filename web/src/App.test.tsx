@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { Health } from './api.ts'
+import type { Health, Settings } from './api.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
   return {
@@ -39,8 +39,32 @@ const NOTHING_INSTALLED: Health = {
   },
 }
 
-function serverAnswers(health: Health) {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify(health), { status: 200 }))
+const SETTINGS: Settings = {
+  port: 8787,
+  running_port: 8787,
+  default_port: 8787,
+  min_port: 1024,
+  max_port: 65535,
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+/**
+ * Pretend to be the server. Settings requests get `settings` (or what `onSave`
+ * returns for a save); everything else gets `health`.
+ */
+function serverAnswers(
+  health: Health,
+  settings: Settings = SETTINGS,
+  onSave: (body: { port: number }) => Response = (body) => json({ ...settings, ...body }),
+) {
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/settings') {
+      if (init?.method === 'PUT') return onSave(JSON.parse(String(init.body)) as { port: number })
+      return json(settings)
+    }
+    return json(health)
+  })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
@@ -129,5 +153,63 @@ describe('first-run status card', () => {
     render(<App />)
     expect(await screen.findByText('FrostByte is not answering')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('port setting', () => {
+  async function openSettings() {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const field = await screen.findByRole('textbox', { name: 'Port' })
+    return { user, field }
+  }
+
+  it('shows the address FrostByte is answering at and the saved port', async () => {
+    serverAnswers(READY)
+    const { field } = await openSettings()
+    expect((field as HTMLInputElement).value).toBe('8787')
+    expect(screen.getByText('http://localhost:8787')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save port' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('saves a new port and says to restart', async () => {
+    const fetchMock = serverAnswers(READY)
+    const { user, field } = await openSettings()
+    await user.clear(field)
+    await user.type(field, '9000')
+    await user.click(screen.getByRole('button', { name: 'Save port' }))
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port: 9000 }),
+    })
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Saved. Restart FrostByte to use it, then open http://localhost:9000.',
+    )
+  })
+
+  it('refuses a port out of range without asking the server', async () => {
+    const fetchMock = serverAnswers(READY)
+    const { user, field } = await openSettings()
+    await user.clear(field)
+    await user.type(field, '80')
+    await user.click(screen.getByRole('button', { name: 'Save port' }))
+
+    expect(screen.getByRole('alert').textContent).toBe('Choose a port from 1024 to 65535.')
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PUT' }))
+  })
+
+  it("shows the server's explanation when it refuses", async () => {
+    serverAnswers(READY, SETTINGS, () =>
+      json({ detail: 'Another program on this computer is already using port 9000. Choose a different one.' }, 409),
+    )
+    const { user, field } = await openSettings()
+    await user.clear(field)
+    await user.type(field, '9000')
+    await user.click(screen.getByRole('button', { name: 'Save port' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('already using port 9000')
   })
 })

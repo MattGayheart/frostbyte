@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, paths, tools
+from . import __version__, paths, store, tools
 
 # FrostByte only answers when it is addressed as this computer. That stops
 # another website from reaching it through a made-up address.
@@ -47,10 +49,27 @@ def health_report(fetcher: tools.Fetcher) -> dict:
     }
 
 
+class SettingsChange(BaseModel):
+    port: int
+
+
+def settings_report(running_port: int) -> dict:
+    """The saved settings, plus what the Settings panel needs to explain them."""
+    return {
+        "port": store.load_settings()["port"],
+        "running_port": running_port,
+        "default_port": store.DEFAULT_PORT,
+        "min_port": store.MIN_PORT,
+        "max_port": store.MAX_PORT,
+    }
+
+
 def create_app(
     web_dir: Path | None = None,
     fetcher: tools.Fetcher | None = None,
     allowed_hosts: tuple[str, ...] = LOCAL_HOSTS,
+    port: int = store.DEFAULT_PORT,
+    port_is_free: Callable[[int], bool] = lambda port: True,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -61,6 +80,7 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.state.fetcher = fetcher or tools.Fetcher()
+    app.state.port = port
 
     @app.middleware("http")
     async def no_stale_pages(request: Request, call_next):
@@ -85,6 +105,27 @@ def create_app(
         """Start downloading whichever tools are missing. Progress shows in /api/health."""
         app.state.fetcher.start()
         return health_report(app.state.fetcher)
+
+    @app.get("/api/settings")
+    def get_settings() -> dict:
+        return settings_report(app.state.port)
+
+    @app.put("/api/settings")
+    def change_settings(change: SettingsChange) -> dict:
+        """Save new settings. A new port is used the next time FrostByte starts."""
+        if not store.valid_port(change.port):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Choose a port from {store.MIN_PORT} to {store.MAX_PORT}.",
+            )
+        if change.port != app.state.port and not port_is_free(change.port):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Another program on this computer is already using port {change.port}. "
+                "Choose a different one.",
+            )
+        store.save_settings({"port": change.port})
+        return settings_report(app.state.port)
 
     web = web_dir if web_dir is not None else paths.web_dir()
     if (web / "index.html").is_file():

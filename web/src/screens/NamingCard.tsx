@@ -49,11 +49,16 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, read
   const layout = prepared.layout
   const labels = pieceLabels(context.kind, layout.split)
   const isAudio = context.kind === 'audio'
-  const setLayout = (change: Partial<Layout>) => onNaming({ ...naming, layout: { ...naming.layout, ...change } })
+  // A remembered "One file per chapter" shows as one file per video on a link
+  // without chapters (see usableLayout). Changing the layout here keeps what is
+  // shown, so the rows edited are the rows saved.
+  const setLayout = (change: Partial<Layout>) => {
+    const base = layout.split === naming.layout.split ? naming.layout : { ...naming.layout, ...layout }
+    onNaming({ ...naming, layout: { ...base, ...change } })
+  }
 
   // A single video says up front whether it has chapters. A playlist's videos are read one by one.
-  const singleHasChapters = found.kind !== 'playlist' && (found.details?.chapters.length ?? 0) > 0
-  const splitOffered = found.kind === 'playlist' || singleHasChapters
+  const splitOffered = context.canSplit
   const first = videos[0]
   const examples = first ? pieceExamples(first, layout, context) : null
 

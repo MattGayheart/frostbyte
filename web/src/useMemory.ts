@@ -26,6 +26,14 @@ export interface Memory {
   places: Place[]
   theme: Theme
   updateSetup: (change: (setup: Setup) => Setup) => void
+  /**
+   * While true, this window keeps its own setup when it loads again: a link is
+   * open, and a setup saved by another window must not change it halfway.
+   * Presets, save locations and the theme still follow the other window.
+   */
+  holdSetup: (hold: boolean) => void
+  /** Loads again now, setup included, for a fresh link. Never rejects. */
+  reload: () => Promise<void>
   applyPreset: (preset: Preset) => void
   /** Each of these rejects with a plain explanation when the server says no. */
   savePreset: (name: string, description: string) => Promise<void>
@@ -40,7 +48,9 @@ export interface Memory {
  * What FrostByte remembers between visits, kept on the computer running it so
  * the PC and a phone share it: the setup in use, presets, save locations and
  * the theme. The setup is saved shortly after each change, and straight away
- * when the page is closed or hidden.
+ * when the page is closed or hidden. Another window's setup is picked up when
+ * this one comes back into view, or with a new link, but never while a link is
+ * open here (see holdSetup).
  */
 export function useMemory(): Memory {
   const [loaded, setLoaded] = useState(false)
@@ -55,9 +65,11 @@ export function useMemory(): Memory {
   // The setup waiting to be saved, if any.
   const unsaved = useRef<Setup | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const holding = useRef(false)
+  const alive = useRef(true)
 
-  const adopt = useCallback((answer: Remembered) => {
-    setSetup(fromWire(answer.setup))
+  const adopt = useCallback((answer: Remembered, withSetup: boolean) => {
+    if (withSetup) setSetup(fromWire(answer.setup))
     setPresets(answer.presets)
     setPlaces(answer.places)
     setThemeState(answer.theme)
@@ -77,41 +89,52 @@ export function useMemory(): Memory {
     })
   }, [])
 
+  /** Loads what the computer remembers. A held setup is kept unless `fresh` asks for it. */
+  const load = useCallback(
+    async (fresh = false) => {
+      if (unsaved.current) return
+      try {
+        const answer = await getRemembered()
+        if (alive.current && !unsaved.current) adopt(answer, fresh || !holding.current)
+      } catch {
+        // The header's status explains an unreachable server. The defaults stay in place.
+      } finally {
+        if (alive.current) setLoaded(true)
+      }
+    },
+    [adopt],
+  )
+
   // Load, and load again when the page comes back into view (the other device may have changed things).
   useEffect(() => {
-    let alive = true
-    const load = () => {
-      if (unsaved.current) return
-      getRemembered()
-        .then((answer) => {
-          if (alive && !unsaved.current) adopt(answer)
-        })
-        .catch(() => {
-          // The header's status explains an unreachable server. The defaults stay in place.
-        })
-        .finally(() => {
-          if (alive) setLoaded(true)
-        })
-    }
-    load()
+    alive.current = true
+    void load()
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush(true)
-      else load()
+      else void load()
     }
     const onHide = () => flush(true)
     // A PC browser can show two windows at once without either being hidden,
     // so coming back to the window counts too.
-    const onFocus = () => load()
+    const onFocus = () => void load()
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pagehide', onHide)
     window.addEventListener('focus', onFocus)
     return () => {
-      alive = false
+      alive.current = false
+      // Save what is waiting now, rather than from a timer left behind.
+      flush(true)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('focus', onFocus)
     }
-  }, [adopt, flush])
+  }, [load, flush])
+
+  const holdSetup = useCallback((hold: boolean) => {
+    holding.current = hold
+  }, [])
+
+  const reload = useCallback(() => load(true), [load])
 
   const updateSetup = useCallback(
     (change: (setup: Setup) => Setup) => {
@@ -182,6 +205,8 @@ export function useMemory(): Memory {
     places,
     theme,
     updateSetup,
+    holdSetup,
+    reload,
     applyPreset,
     savePreset,
     changePreset,

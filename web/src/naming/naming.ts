@@ -53,6 +53,8 @@ export interface NamingVideo {
 export interface NamingContext {
   kind: 'video' | 'audio'
   isPlaylist: boolean
+  /** Whether "One file per chapter" can apply: a playlist, or a video with chapters. */
+  canSplit: boolean
   playlistTitle: string
   /** How many videos the playlist has, for the width of "Number in playlist". */
   playlistSize: number
@@ -96,14 +98,33 @@ export function availablePieces(layout: Layout, context: NamingContext): PieceId
   })
 }
 
-/** The layout with pieces that do not apply here left out. */
+/**
+ * The layout as it applies here, with pieces that do not apply left out. A
+ * remembered "One file per chapter" on a link without chapters becomes one file
+ * per video: the chapter title stands for the title, as it does for a playlist
+ * video without chapters, and the chapter number goes. The rest is kept.
+ */
 export function usableLayout(layout: Layout, context: NamingContext): Layout {
-  const ok = new Set(availablePieces(layout, context))
+  const whole = layout.split && !context.canSplit ? perVideo(layout) : layout
+  const ok = new Set(availablePieces(whole, context))
   return {
-    ...layout,
-    folders: layout.folders.map((row) => row.filter((id) => ok.has(id))),
-    file: layout.file.filter((id) => ok.has(id)),
+    ...whole,
+    folders: whole.folders.map((row) => row.filter((id) => ok.has(id))),
+    file: whole.file.filter((id) => ok.has(id)),
   }
+}
+
+/** A chapter layout as one file per video. */
+function perVideo(layout: Layout): Layout {
+  const row = (pieces: PieceId[]) => {
+    const out: PieceId[] = []
+    for (const id of pieces) {
+      const now = id === 'song' ? 'title' : id
+      if (now !== 'track' && !out.includes(now)) out.push(now)
+    }
+    return out
+  }
+  return { ...layout, split: false, folders: layout.folders.map(row), file: row(layout.file) }
 }
 
 /** The file row actually used: an empty one falls back to the title, or track and song. */

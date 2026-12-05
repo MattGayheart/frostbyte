@@ -83,6 +83,7 @@ export function namingContext(found: Found, choice: Choice): NamingContext {
   return {
     kind: choice.kind,
     isPlaylist: found.kind === 'playlist',
+    canSplit: found.kind === 'playlist' || (found.details?.chapters.length ?? 0) > 0,
     playlistTitle: found.kind === 'playlist' ? found.title : '',
     playlistSize: found.entries.length,
     quality,

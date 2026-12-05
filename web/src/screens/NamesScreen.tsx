@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LookupFailed, NOT_ANSWERING, startDownload, type Job, type Problem } from '../api.ts'
-import { BackIcon, CloseIcon, FolderIcon } from '../components/icons.tsx'
+import { BackIcon, CloseIcon, FileIcon, FolderIcon } from '../components/icons.tsx'
 import type { DetailsCache, Naming, Prepared } from '../lookup/plan.ts'
 import { fileCount } from '../lookup/plan.ts'
 import {
@@ -362,13 +362,12 @@ export function NamesScreen({
                   aria-expanded={open}
                   onClick={() => setOpenCards({ ...openCards, [url]: !open })}
                 >
-                  <FolderIcon size={22} />
+                  {/* The video's own names, not a path: where its files go is in the folder tree. */}
+                  {own.length > 1 ? <FolderIcon size={22} /> : <FileIcon size={22} />}
                   <span className="video-card-text">
-                    <span className="video-card-title">
-                      {v.artist.value} / {v.title.value}
-                    </span>
+                    <span className="video-card-title">{v.title.value}</span>
                     <span className="video-card-sub">
-                      {fileCount(own.length, context.kind, layout.split && own[0]?.chapter !== null)}
+                      {v.artist.value} · {fileCount(own.length, context.kind, layout.split && own[0]?.chapter !== null)}
                       {v.year.value ? ` · ${v.year.value}` : ''}
                       {n ? ` · ${n} changed` : ''}
                     </span>

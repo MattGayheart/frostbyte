@@ -26,6 +26,7 @@ import { safeName } from './safe.ts'
 const AUDIO_PLAYLIST: NamingContext = {
   kind: 'audio',
   isPlaylist: true,
+  canSplit: true,
   playlistTitle: 'Late Night Jazz Albums',
   playlistSize: 4,
   quality: '',
@@ -125,6 +126,16 @@ describe('files', () => {
     expect(layout.file).toEqual([])
     const files = videoFiles(videoNames(ALBUM, layout, single, DEFAULT_CLEANUPS, {}), layout, single)
     expect(files[0].name).toBe('Harbor Lights')
+  })
+
+  it('treats a remembered chapter layout as one file per video when the link has no chapters', () => {
+    const plain: NamingContext = { ...AUDIO_PLAYLIST, kind: 'video', isPlaylist: false, canSplit: false, quality: '1080p' }
+    const layout = usableLayout({ ...SPLIT, folders: [['artist'], ['song']], file: ['track', 'song', 'quality'] }, plain)
+    expect(layout).toMatchObject({ split: false, folders: [['artist'], ['title']], file: ['title', 'quality'] })
+    const files = videoFiles(videoNames({ ...ALBUM, chapters: [] }, layout, plain, DEFAULT_CLEANUPS, {}), layout, plain)
+    expect(files[0].name).toBe('Mara Lindqvist Trio - Harbor Lights - 1080p')
+    // Where chapters can apply, the layout is left as it is.
+    expect(usableLayout({ ...SPLIT, file: ['track', 'song', 'quality'] }, { ...plain, canSplit: true }).split).toBe(true)
   })
 
   it('finds names that clash and fixes them', () => {

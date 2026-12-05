@@ -801,6 +801,53 @@ describe('splitting and naming', () => {
     expect(split.disabled).toBe(true)
     expect(split.textContent).toContain('Not available: this link has no chapters')
   })
+
+  it('uses a remembered chapter layout as one file per video when the link has no chapters', async () => {
+    const memory = freshMemory()
+    memory.setup = { ...memory.setup, quality: '1080', split: true, folders: [], file: ['track', 'song', 'quality'] }
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+
+    expect(pressed(await screen.findByRole('button', { name: /^One file per video/ }))).toBe(true)
+    expect(pressed(screen.getByRole('button', { name: /^One file per chapter/ }))).toBe(false)
+    expect(screen.getByRole('button', { name: 'Remove Title from File name' })).toBeTruthy()
+    expect(treeText()).toEqual(['C:\\Users\\me\\Downloads', 'Restoring a 1968 Wooden Sailboat - 1080p.mp4'])
+
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    await screen.findByRole('heading', { name: 'Check the names before you save' })
+    expect(screen.getByText('File name').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat - 1080p')
+    // The card is headed by the video's title, not something that reads like folders.
+    expect(screen.getByText('Restoring a 1968 Wooden Sailboat', { selector: '.video-card-title' })).toBeTruthy()
+    expect(screen.getByText(/^Harbor Light Workshop · 1 file/)).toBeTruthy()
+    // Nothing was changed, so the next link with chapters still gets one file per chapter.
+    expect(memory.setup.split).toBe(true)
+  })
+
+  it('keeps its own setup while a link is open, and takes the newest with the next link', async () => {
+    const memory = freshMemory()
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+    expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
+
+    // Another window saves a different setup, then this window comes back into focus.
+    memory.setup = { ...memory.setup, file: ['date', 'title'] }
+    window.dispatchEvent(new Event('focus'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    expect(screen.getByText('File name').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat')
+
+    // A new link starts from the setup saved last.
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }))
+    const box = await screen.findByRole('textbox', { name: 'Video or playlist link' })
+    await user.clear(box)
+    await user.type(box, 'https://www.youtube.com/watch?v=def')
+    await user.click(screen.getByRole('button', { name: 'Look it up' }))
+    await waitFor(() =>
+      expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\2026-03-14 - Restoring a 1968 Wooden Sailboat.mp4'),
+    )
+  })
 })
 
 describe('the Downloads list', () => {
@@ -883,7 +930,9 @@ describe('presets', () => {
     await user.click(screen.getByRole('option', { name: /^Music albums/ }))
     expect(presetButton().textContent).toContain('Music albums')
     expect(pressed(screen.getByRole('button', { name: /^Audio only/ }))).toBe(true)
-    expect(pressed(screen.getByRole('button', { name: /^One file per chapter/ }))).toBe(true)
+    // This video has no chapters, so the preset's one file per chapter shows as one
+    // file per video here. It is still what the preset and the setup hold.
+    expect(pressed(screen.getByRole('button', { name: /^One file per video/ }))).toBe(true)
     // Kept on the computer, so it is there next time.
     await waitFor(() => expect(memory.setup.kind).toBe('audio'))
     expect(memory.setup.split).toBe(true)

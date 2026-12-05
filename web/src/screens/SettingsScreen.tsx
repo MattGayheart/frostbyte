@@ -70,7 +70,13 @@ export function SettingsScreen({
   // else is the setup, which is remembered and can be saved as a preset.
   const [exact, setExact] = useState<string | null>(null)
   const [edits, setEdits] = useState<Edits>({})
-  const { setup, updateSetup } = memory
+  const { setup, updateSetup, holdSetup, reload } = memory
+  // While a link is open, a setup saved in another window (or on the phone) must
+  // not replace this one halfway: step 3 and the names screen would disagree.
+  useEffect(() => {
+    holdSetup(found !== null)
+    return () => holdSetup(false)
+  }, [found, holdSetup])
   const choice: Choice = { ...setup.choice, exact }
   const setChoice = (next: Choice) => {
     const { exact: nextExact, ...rest } = next
@@ -132,7 +138,8 @@ export function SettingsScreen({
     setLooking(true)
     setProblem(null)
     try {
-      const answer = await lookUp(url)
+      // A new link starts from the setup saved last, wherever it was changed.
+      const [answer] = await Promise.all([lookUp(url), reload()])
       if (ticket !== latest.current) return
       setFound(answer)
       setPicked(answer.entries.map((e) => e.available))

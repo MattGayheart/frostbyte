@@ -1,0 +1,543 @@
+/*
+  Layout and components for the app shell.
+  Sizes, spacing and corner radii follow prototype/project/Main.dc.html.
+  Every color is a variable from theme/themes.css.
+*/
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+input::placeholder {
+  color: var(--placeholder);
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+/* ---------- Page ---------- */
+
+.app {
+  /* Sizes below use "cqw", a share of this box's width, so the layout follows
+     the space it is given rather than the size of the whole screen. */
+  container-type: inline-size;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.page {
+  box-sizing: border-box;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(16px, 3cqw, 36px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.header-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wordmark-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wordmark-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.01em;
+}
+
+.header-button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.save-pill {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.save-pill strong {
+  font-weight: 600;
+}
+
+.save-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.save-pill-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.save-pill-change {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- Cards and panels ---------- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(16px, 2.4cqw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.panel-label {
+  margin: 4px 0 -6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.panel-intro {
+  margin: -8px 0 0;
+  color: var(--text-muted);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ---------- Buttons ---------- */
+
+.button {
+  min-height: 48px;
+  padding: 8px 20px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.button-primary {
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button-secondary {
+  border: 1px solid var(--line-bright);
+  background: transparent;
+  color: var(--text);
+}
+
+.button-quiet {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+}
+
+.link-button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A pick-one choice, such as the two themes. The chosen one gets the accent
+   outline, which in Monochrome is a bright white line. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.choice {
+  flex: 1 1 220px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--text);
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+
+.choice-title {
+  font-weight: 600;
+}
+
+.choice-sub {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ---------- Save locations ---------- */
+
+.place {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+
+.place-dot {
+  flex: 0 0 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+
+.place-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.place-name {
+  display: block;
+  font-weight: 600;
+}
+
+.place-path {
+  display: block;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.place-tag {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* ---------- First-run status card ---------- */
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tone-ok {
+  color: var(--ok);
+}
+
+.tone-warn {
+  color: var(--warn);
+}
+
+.tone-bad {
+  color: var(--bad);
+}
+
+.tone-accent {
+  color: var(--accent);
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(25px, 3.4cqw, 36px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: 0;
+  max-width: 640px;
+  color: var(--text-muted);
+  text-wrap: balance;
+}
+
+.tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tool {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tool-text {
+  min-width: 0;
+}
+
+.tool-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tool-sub {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.tool-badge {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tool-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.tool-facts strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tool-source {
+  /* Kept in one piece, so it moves to the next line whole on a narrow screen. */
+  display: inline-block;
+  color: var(--text-muted);
+}
+
+.tool-path {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.tool-help {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s linear;
+}
+
+.alert {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+
+.alert-bad {
+  border: 1.5px solid var(--bad);
+  background: var(--bad-bg);
+}
+
+.alert-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--bad);
+}
+
+.alert-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alert-title {
+  font-weight: 600;
+}
+
+.detail {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.actions-note {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* On a phone the buttons fill the width, for comfortable thumbs. */
+@container (max-width: 520px) {
+  .actions .button {
+    flex: 1 1 100%;
+  }
+
+  .actions-note {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    transition: none;
+  }
+}

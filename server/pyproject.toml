@@ -1,0 +1,30 @@
+[project]
+name = "frostbyte"
+version = "0.1.0"
+description = "A friendly web UI for yt-dlp. This is the server that runs on the computer where files are saved."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+frostbyte = "frostbyte.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14"]
+build-backend = "uv_build"
+
+# The package folder sits directly in server/ (no src/ folder), as laid out in docs/PLAN.md.
+[tool.uv.build-backend]
+module-name = "frostbyte"
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

@@ -1,0 +1,460 @@
+"""Tests for the tools manager: where tools are looked for, how versions are
+read, what a missing tool looks like, and downloading (with the network faked)."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import tarfile
+import zipfile
+from pathlib import Path
+
+import httpx
+import pytest
+
+from conftest import FFMPEG_OUTPUT, YTDLP_OUTPUT, FakeRun, make_program
+from frostbyte import paths, tools
+
+# --------------------------------------------------------------------------
+# The data folder
+# --------------------------------------------------------------------------
+
+
+def test_data_folder_can_be_moved_with_an_environment_variable(isolated: Path):
+    assert paths.data_dir() == isolated
+    assert paths.tools_dir() == isolated / "tools"
+
+
+def test_data_folder_on_windows_is_in_appdata(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.delenv(paths.DATA_DIR_ENV)
+    monkeypatch.setattr(paths.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    assert paths.data_dir() == tmp_path / "Roaming" / "FrostByte"
+
+
+def test_data_folder_on_linux_follows_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.delenv(paths.DATA_DIR_ENV)
+    monkeypatch.setattr(paths.sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    assert paths.data_dir() == tmp_path / "share" / "frostbyte"
+
+
+# --------------------------------------------------------------------------
+# Lookup order: explicit path, then FrostByte's tools folder, then PATH
+# --------------------------------------------------------------------------
+
+
+def test_nothing_installed_finds_nothing():
+    assert tools.find(tools.YTDLP) is None
+    assert tools.find(tools.FFMPEG) is None
+
+
+def test_found_on_path_when_it_is_nowhere_else(path_dir: Path):
+    program = make_program(path_dir / tools.exe_name("yt-dlp"))
+    found = tools.find(tools.YTDLP)
+    assert found is not None
+    assert found.source == "system"
+    assert found.path.resolve() == program.resolve()
+
+
+def test_frostbytes_own_copy_wins_over_path(path_dir: Path):
+    make_program(path_dir / tools.exe_name("yt-dlp"))
+    own = make_program(tools.app_path(tools.YTDLP))
+    found = tools.find(tools.YTDLP)
+    assert found == tools.Found(own, "app")
+
+
+def test_explicit_path_wins_over_everything(path_dir: Path, tmp_path: Path):
+    make_program(path_dir / tools.exe_name("yt-dlp"))
+    make_program(tools.app_path(tools.YTDLP))
+    mine = make_program(tmp_path / "mine" / "my-yt-dlp")
+    assert tools.find(tools.YTDLP, override=str(mine)) == tools.Found(mine, "custom")
+
+
+def test_explicit_path_can_come_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    make_program(tools.app_path(tools.FFMPEG))
+    mine = make_program(tmp_path / "mine" / tools.exe_name("ffmpeg"))
+    monkeypatch.setenv("FROSTBYTE_FFMPEG", str(mine))
+    assert tools.find(tools.FFMPEG) == tools.Found(mine, "custom")
+
+
+def test_explicit_path_can_be_the_folder_the_tool_is_in(tmp_path: Path):
+    mine = make_program(tmp_path / "mine" / tools.exe_name("ffmpeg"))
+    assert tools.find(tools.FFMPEG, override=str(mine.parent)) == tools.Found(mine, "custom")
+
+
+def test_explicit_path_that_does_not_exist_falls_back_and_says_so(fake_run: FakeRun, tmp_path: Path):
+    own = make_program(tools.app_path(tools.YTDLP))
+    fake_run.set(own, YTDLP_OUTPUT)
+    status = tools.status(tools.YTDLP, override=str(tmp_path / "nope" / "yt-dlp"))
+    assert status.state == "ready"
+    assert status.source == "app"
+    assert "being ignored" in status.help
+
+
+def test_ffmpeg_lives_in_its_own_folder_inside_tools(isolated: Path):
+    assert tools.app_path(tools.FFMPEG) == isolated / "tools" / "ffmpeg" / tools.exe_name("ffmpeg")
+    assert tools.app_path(tools.YTDLP) == isolated / "tools" / tools.exe_name("yt-dlp")
+
+
+# --------------------------------------------------------------------------
+# Version parsing
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [
+        ("2026.11.23\n", "2026.11.23"),
+        ("2026.11.23.232545\n", "2026.11.23.232545"),  # nightly builds add a time
+        ("  2025.01.15  \r\n", "2025.01.15"),
+        ("WARNING: something unrelated\n2026.11.23\n", "2026.11.23"),
+        ("", None),
+        ("yt-dlp: error: no such option\n", None),
+    ],
+)
+def test_parse_ytdlp_version(output: str, version: str | None):
+    assert tools.parse_ytdlp_version(output) == version
+
+
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [
+        (FFMPEG_OUTPUT, "N-122041-g5a1e6afeb0-20261204"),
+        ("ffmpeg version 7.1.1 Copyright (c) 2000-2025 the FFmpeg developers\n", "7.1.1"),
+        ("ffmpeg version n8.0-12-gabcdef Copyright (c) 2000-2026\n", "n8.0-12-gabcdef"),
+        ("ffmpeg version 7.1-full_build-www.gyan.dev Copyright (c)\r\nbuilt with gcc\r\n", "7.1-full_build-www.gyan.dev"),
+        ("", None),
+        ("'ffmpeg' is not recognized as an internal or external command\n", None),
+    ],
+)
+def test_parse_ffmpeg_version(output: str, version: str | None):
+    assert tools.parse_ffmpeg_version(output) == version
+
+
+def test_read_version_runs_the_tool_once_and_remembers(fake_run: FakeRun):
+    program = make_program(tools.app_path(tools.YTDLP))
+    fake_run.set(program, YTDLP_OUTPUT)
+    assert tools.read_version(tools.YTDLP, program) == "2026.11.23"
+    assert tools.read_version(tools.YTDLP, program) == "2026.11.23"
+    assert fake_run.calls == [[str(program), "--version"]]
+
+
+def test_read_version_asks_again_when_the_file_changes(fake_run: FakeRun):
+    program = make_program(tools.app_path(tools.YTDLP))
+    fake_run.set(program, YTDLP_OUTPUT)
+    assert tools.read_version(tools.YTDLP, program) == "2026.11.23"
+    program.write_bytes(b"a newer program, different size")
+    fake_run.set(program, "2026.12.01\n")
+    assert tools.read_version(tools.YTDLP, program) == "2026.12.01"
+
+
+def test_read_version_is_none_when_the_tool_will_not_run(fake_run: FakeRun):
+    program = make_program(tools.app_path(tools.FFMPEG))  # fake_run knows nothing about it
+    assert tools.read_version(tools.FFMPEG, program) is None
+
+
+# --------------------------------------------------------------------------
+# Status
+# --------------------------------------------------------------------------
+
+
+def test_missing_tool_status(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp.exe")
+    status = tools.status(tools.YTDLP)
+    assert status.as_dict() == {
+        "key": "ytdlp",
+        "name": "yt-dlp",
+        "state": "missing",
+        "version": None,
+        "path": None,
+        "source": None,
+        "can_download": True,
+        "help": None,
+    }
+
+
+def test_missing_tool_with_no_download_explains_what_to_do(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: None)
+    status = tools.status(tools.FFMPEG)
+    assert status.state == "missing"
+    assert status.can_download is False
+    assert "Check again" in status.help
+
+
+def test_ready_tool_status(installed: dict[str, Path]):
+    status = tools.status(tools.FFMPEG)
+    assert status.state == "ready"
+    assert status.version == "N-122041-g5a1e6afeb0-20261204"
+    assert status.path == str(installed[tools.FFMPEG])
+    assert status.source == "app"
+
+
+def test_tool_that_will_not_run_is_broken_not_ready(fake_run: FakeRun):
+    make_program(tools.app_path(tools.YTDLP))
+    status = tools.status(tools.YTDLP)
+    assert status.state == "broken"
+    assert status.version is None
+    assert "would not run" in status.help
+
+
+# --------------------------------------------------------------------------
+# Which file to download
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "ytdlp", "ffmpeg"),
+    [
+        ("Windows", "AMD64", "yt-dlp.exe", "ffmpeg-master-latest-win64-gpl-shared.zip"),
+        ("Windows", "ARM64", "yt-dlp_arm64.exe", "ffmpeg-master-latest-winarm64-gpl-shared.zip"),
+        ("Windows", "x86", "yt-dlp_x86.exe", "ffmpeg-master-latest-win32-gpl-shared.zip"),
+        ("Linux", "x86_64", "yt-dlp_linux", "ffmpeg-master-latest-linux64-gpl.tar.xz"),
+        ("Linux", "aarch64", "yt-dlp_linux_aarch64", "ffmpeg-master-latest-linuxarm64-gpl.tar.xz"),
+        ("Linux", "riscv64", None, None),
+        ("Darwin", "arm64", "yt-dlp_macos", None),
+        ("Darwin", "x86_64", "yt-dlp_macos", None),
+        ("FreeBSD", "amd64", None, None),
+    ],
+)
+def test_download_file_for_each_kind_of_computer(system, machine, ytdlp, ffmpeg):
+    assert tools.ytdlp_asset(system, machine) == ytdlp
+    assert tools.ffmpeg_asset(system, machine) == ffmpeg
+
+
+def test_parse_checksums():
+    text = f"{'a' * 64}  yt-dlp.exe\n{'B' * 64} *yt-dlp_linux\nnot a checksum line\n\n"
+    assert tools.parse_checksums(text) == {"yt-dlp.exe": "a" * 64, "yt-dlp_linux": "b" * 64}
+
+
+# --------------------------------------------------------------------------
+# Downloading (no real network: httpx is given a fake transport)
+# --------------------------------------------------------------------------
+
+
+def fake_release(files: dict[str, bytes], checksums: dict[str, str] | None = None) -> httpx.Client:
+    """A client that serves the given URLs and nothing else."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        requested.append(url)
+        if url in files:
+            return httpx.Response(200, content=files[url])
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    client.requested = requested  # type: ignore[attr-defined]
+    return client
+
+
+def sha256_line(name: str, content: bytes) -> bytes:
+    return f"{hashlib.sha256(content).hexdigest()}  {name}\n".encode()
+
+
+@pytest.fixture
+def ytdlp_release(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
+    monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp-test")
+    program = b"pretend this is yt-dlp" * 1000
+    return {
+        tools.YTDLP_RELEASE + "yt-dlp-test": program,
+        tools.YTDLP_RELEASE + tools.YTDLP_CHECKSUMS: sha256_line("yt-dlp-test", program),
+    }
+
+
+def test_install_ytdlp_puts_the_checked_download_in_the_tools_folder(ytdlp_release):
+    seen: list[tuple[str, int, int]] = []
+    with fake_release(ytdlp_release) as client:
+        dest = tools.install_ytdlp(client, lambda *step: seen.append(step))
+    program = ytdlp_release[tools.YTDLP_RELEASE + "yt-dlp-test"]
+    assert dest == tools.app_path(tools.YTDLP)
+    assert dest.read_bytes() == program
+    assert seen[-1] == ("downloading", len(program), len(program))
+    assert tools.find(tools.YTDLP) == tools.Found(dest, "app")
+    assert not list(dest.parent.glob("*.part"))
+
+
+def test_install_ytdlp_refuses_a_download_that_does_not_match_its_checksum(ytdlp_release):
+    ytdlp_release[tools.YTDLP_RELEASE + tools.YTDLP_CHECKSUMS] = sha256_line("yt-dlp-test", b"other")
+    with fake_release(ytdlp_release) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ytdlp(client)
+    assert "did not arrive intact" in failure.value.message
+    assert tools.find(tools.YTDLP) is None
+    assert not list(paths.tools_dir().glob("*"))
+
+
+def test_install_ytdlp_refuses_a_download_with_no_published_checksum(ytdlp_release):
+    ytdlp_release[tools.YTDLP_RELEASE + tools.YTDLP_CHECKSUMS] = sha256_line("something-else", b"x")
+    with fake_release(ytdlp_release) as client, pytest.raises(tools.ToolError):
+        tools.install_ytdlp(client)
+    assert tools.find(tools.YTDLP) is None
+
+
+def test_install_ytdlp_when_offline_gives_a_plain_message(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp-test")
+
+    def offline(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route to host", request=request)
+
+    with httpx.Client(transport=httpx.MockTransport(offline)) as client:
+        with pytest.raises(tools.ToolError) as failure:
+            tools.install_ytdlp(client)
+    assert "online" in failure.value.message
+    assert "ConnectError" in failure.value.detail
+
+
+def test_install_ytdlp_keeps_the_old_copy_when_the_download_fails(ytdlp_release):
+    old = make_program(tools.app_path(tools.YTDLP))
+    ytdlp_release[tools.YTDLP_RELEASE + tools.YTDLP_CHECKSUMS] = sha256_line("yt-dlp-test", b"other")
+    with fake_release(ytdlp_release) as client, pytest.raises(tools.ToolError):
+        tools.install_ytdlp(client)
+    assert old.read_bytes() == b"not a real program"
+
+
+def ffmpeg_zip() -> bytes:
+    exe = tools.exe_name
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("ffmpeg-build/LICENSE.txt", "license")
+        bundle.writestr(f"ffmpeg-build/bin/{exe('ffmpeg')}", "ffmpeg program")
+        bundle.writestr(f"ffmpeg-build/bin/{exe('ffprobe')}", "ffprobe program")
+        bundle.writestr(f"ffmpeg-build/bin/{exe('ffplay')}", "not needed")
+        bundle.writestr("ffmpeg-build/bin/avcodec-63.dll", "a library")
+        bundle.writestr("ffmpeg-build/doc/ffmpeg.html", "not needed")
+        bundle.writestr("../bin/sneaky.dll", "tries to land outside the folder")
+    return buffer.getvalue()
+
+
+def ffmpeg_tar_xz() -> bytes:
+    exe = tools.exe_name
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:xz") as bundle:
+        for name, content in [
+            (f"ffmpeg-build/bin/{exe('ffmpeg')}", b"ffmpeg program"),
+            (f"ffmpeg-build/bin/{exe('ffprobe')}", b"ffprobe program"),
+            ("ffmpeg-build/doc/ffmpeg.html", b"not needed"),
+        ]:
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            bundle.addfile(info, io.BytesIO(content))
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("asset", "build"), [("ffmpeg-test.zip", ffmpeg_zip), ("ffmpeg-test.tar.xz", ffmpeg_tar_xz)]
+)
+def test_install_ffmpeg_unpacks_only_what_is_needed(monkeypatch, isolated: Path, asset, build):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: asset)
+    archive = build()
+    files = {
+        tools.FFMPEG_RELEASE + asset: archive,
+        tools.FFMPEG_RELEASE + tools.FFMPEG_CHECKSUMS: sha256_line(asset, archive),
+    }
+    phases: list[str] = []
+    with fake_release(files) as client:
+        dest = tools.install_ffmpeg(client, lambda phase, *_: phases.append(phase))
+
+    folder = isolated / "tools" / "ffmpeg"
+    assert dest == folder / tools.exe_name("ffmpeg")
+    assert dest.read_bytes() == b"ffmpeg program"
+    assert (folder / tools.exe_name("ffprobe")).read_bytes() == b"ffprobe program"
+    kept = {path.name for path in folder.iterdir()}
+    assert tools.exe_name("ffplay") not in kept
+    assert "ffmpeg.html" not in kept
+    assert phases[0] == "downloading" and phases[-1] == "unpacking"
+    # Nothing is left lying around, and nothing landed outside the ffmpeg folder.
+    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg"}
+    if asset.endswith(".zip"):
+        assert kept == {
+            tools.exe_name("ffmpeg"), tools.exe_name("ffprobe"),
+            "avcodec-63.dll", "sneaky.dll", "LICENSE.txt",
+        }
+
+
+def test_install_ffmpeg_replaces_an_older_copy(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    make_program(tools.app_path(tools.FFMPEG))
+    make_program(isolated / "tools" / "ffmpeg" / "left-over-from-before.dll")
+    archive = ffmpeg_zip()
+    files = {
+        tools.FFMPEG_RELEASE + "ffmpeg-test.zip": archive,
+        tools.FFMPEG_RELEASE + tools.FFMPEG_CHECKSUMS: sha256_line("ffmpeg-test.zip", archive),
+    }
+    with fake_release(files) as client:
+        dest = tools.install_ffmpeg(client)
+    assert dest.read_bytes() == b"ffmpeg program"
+    assert not (dest.parent / "left-over-from-before.dll").exists()
+
+
+def test_install_ffmpeg_with_a_damaged_archive_keeps_the_old_copy(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    old = make_program(tools.app_path(tools.FFMPEG))
+    archive = b"this is not a zip file"
+    files = {
+        tools.FFMPEG_RELEASE + "ffmpeg-test.zip": archive,
+        tools.FFMPEG_RELEASE + tools.FFMPEG_CHECKSUMS: sha256_line("ffmpeg-test.zip", archive),
+    }
+    with fake_release(files) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ffmpeg(client)
+    assert "unpack" in failure.value.message
+    assert old.read_bytes() == b"not a real program"
+    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg"}
+
+
+def test_install_ffmpeg_where_there_is_no_download_says_what_to_do(monkeypatch):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: None)
+    with fake_release({}) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ffmpeg(client)
+    assert "Check again" in failure.value.message
+    assert client.requested == []
+
+
+# --------------------------------------------------------------------------
+# Fetching in the background
+# --------------------------------------------------------------------------
+
+
+def test_fetcher_downloads_only_what_is_missing(monkeypatch, fake_run: FakeRun, ytdlp_release):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    ffmpeg = make_program(tools.app_path(tools.FFMPEG))  # ffmpeg is already there and working
+    fake_run.set(ffmpeg, FFMPEG_OUTPUT)
+    clients: list[httpx.Client] = []
+
+    def factory() -> httpx.Client:
+        clients.append(fake_release(ytdlp_release))
+        return clients[-1]
+
+    fetcher = tools.Fetcher(client_factory=factory)
+    assert fetcher.snapshot()[tools.YTDLP]["state"] == "idle"
+    assert fetcher.start() == [tools.YTDLP]
+    fetcher.wait(10)
+
+    progress = fetcher.snapshot()
+    assert progress[tools.YTDLP]["state"] == "done"
+    assert progress[tools.YTDLP]["received"] == progress[tools.YTDLP]["total"] > 0
+    assert progress[tools.FFMPEG]["state"] == "idle"
+    assert tools.app_path(tools.YTDLP).is_file()
+    assert not fetcher.running
+    assert all("FFmpeg" not in url for client in clients for url in client.requested)
+
+
+def test_fetcher_reports_a_failure_in_plain_words(monkeypatch, fake_run: FakeRun):
+    monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp-test")
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: None)
+    fetcher = tools.Fetcher(client_factory=lambda: fake_release({}))  # every URL is a 404
+    assert fetcher.start() == [tools.YTDLP]
+    fetcher.wait(10)
+    progress = fetcher.snapshot()[tools.YTDLP]
+    assert progress["state"] == "failed"
+    assert "could not download yt-dlp" in progress["error"]
+    assert "404" in progress["detail"]
+
+
+def test_fetcher_does_nothing_when_everything_is_ready(installed, monkeypatch):
+    monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp-test")
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    fetcher = tools.Fetcher(client_factory=lambda: fake_release({}))
+    assert fetcher.start() == []
+    assert not fetcher.running

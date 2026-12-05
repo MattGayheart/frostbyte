@@ -1,0 +1,4 @@
+# Keep line endings right for the start scripts, whichever computer they are checked out on.
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf

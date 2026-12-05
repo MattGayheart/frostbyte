@@ -147,5 +147,5 @@ The packaged app contains the server and the web screens. It downloads yt-dlp an
 | --- | --- | --- |
 | Which license? | A public repository without one cannot legally be reused by others. | None yet. MIT is the usual choice for a project like this. |
 | Code signing for the Windows app? | Unsigned apps show a SmartScreen warning on first run. Signing costs money every year. | Ship unsigned and explain the warning in the README. |
-| Where does ffmpeg come from? | It has to be a trustworthy, regularly updated build. | The builds published by the yt-dlp project, to be confirmed in stage 1. |
+| Where does ffmpeg come from? | It has to be a trustworthy, regularly updated build. | **Decided in stage 1:** the builds published by the yt-dlp project at [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds). They are rebuilt every day, come with a checksum list that FrostByte verifies, and are the builds yt-dlp's own README points to. They cover Windows and Linux only, so on a Mac the user installs ffmpeg themselves for now. |
 | Port number | Needs to be memorable and unlikely to clash. | 8787, changeable in Settings. |

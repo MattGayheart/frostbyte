@@ -1,0 +1,91 @@
+"""Tests for starting FrostByte: the address it listens on, opening the browser, a busy port."""
+
+from __future__ import annotations
+
+import socket
+from types import SimpleNamespace
+
+import pytest
+
+from frostbyte import __main__ as entry
+
+
+class FakeServer:
+    """Stands in for the real web server, so nothing actually listens."""
+
+    last: FakeServer
+
+    def __init__(self, config) -> None:
+        self.config = config
+        self.ran = False
+        FakeServer.last = self
+
+    def run(self) -> None:
+        self.ran = True
+
+
+class FakeThread:
+    """Records the background job main() sets up, instead of running it."""
+
+    jobs: list[tuple] = []
+
+    def __init__(self, target, args, daemon) -> None:
+        self.job = (target, args)
+
+    def start(self) -> None:
+        FakeThread.jobs.append(self.job)
+
+
+@pytest.fixture
+def fake_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeThread.jobs = []
+    monkeypatch.setattr(entry.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(entry.threading, "Thread", FakeThread)
+    monkeypatch.setattr(entry, "_port_is_free", lambda port: True)
+    monkeypatch.delenv(entry.PORT_ENV, raising=False)
+
+
+def test_listens_on_this_computer_only_on_port_8787(fake_start):
+    assert entry.main([]) == 0
+    config = FakeServer.last.config
+    assert config.host == "127.0.0.1"
+    assert config.port == 8787
+    assert FakeServer.last.ran
+
+
+def test_arranges_to_open_the_browser_at_its_address(fake_start):
+    entry.main([])
+    assert FakeThread.jobs == [
+        (entry._open_when_ready, (FakeServer.last, "http://localhost:8787"))
+    ]
+
+
+def test_browser_opens_once_the_server_is_up(monkeypatch: pytest.MonkeyPatch):
+    opened: list[str] = []
+    monkeypatch.setattr(entry.webbrowser, "open", opened.append)
+    entry._open_when_ready(SimpleNamespace(started=True), "http://localhost:8787")
+    assert opened == ["http://localhost:8787"]
+
+
+def test_port_can_be_changed_and_browser_can_be_left_closed(fake_start):
+    assert entry.main(["--port", "9001", "--no-browser"]) == 0
+    assert FakeServer.last.config.port == 9001
+    assert FakeThread.jobs == []
+
+
+def test_port_can_come_from_the_environment(fake_start, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(entry.PORT_ENV, "9100")
+    assert entry.main(["--no-browser"]) == 0
+    assert FakeServer.last.config.port == 9100
+
+
+def test_busy_port_gives_a_plain_message_instead_of_a_crash(monkeypatch, capsys):
+    monkeypatch.setattr(entry.uvicorn, "Server", FakeServer)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        assert entry.main(["--port", str(port), "--no-browser"]) == 1
+    message = capsys.readouterr().err
+    assert f"Port {port} is already in use" in message
+    assert f"http://localhost:{port}" in message

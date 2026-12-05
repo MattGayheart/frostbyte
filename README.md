@@ -2,8 +2,8 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: design finished, app not built yet.**
-> The screens and features are agreed and prototyped. The app itself is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). There is nothing to download or run yet. This page describes how it will work so the project is built to match.
+> **Status: early build. It starts, but it cannot download anything yet.**
+> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stage 1 is done: FrostByte starts from the source code, opens in your browser, has both themes, and fetches the two helper tools it needs. Pasting a link and downloading come in the next stages. The rest of this page describes how the finished app will work.
 
 ## What it does
 
@@ -30,7 +30,7 @@ FrostByte is a small program that runs on the computer where you want your files
 
 ## Getting FrostByte
 
-There will be two ways to get it. Neither is available yet.
+There will be two ways to get it. The download is not available yet. Running from the source code works today, as far as the app has been built.
 
 ### 1. Download it (no programming needed)
 
@@ -47,23 +47,53 @@ No release has been published yet. This section will be updated with screenshots
 
 ### 2. Run it from the source code
 
-For people comfortable with a terminal. The goal is a two-step setup after cloning.
+For people comfortable with a terminal. Install two things, then run one script.
 
 You will need:
 
-- [uv](https://docs.astral.sh/uv/) (it installs the right Python for you)
-- [Node.js](https://nodejs.org/) 20 or newer (to build the web screens)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the right Python for you)
+- [Node.js](https://nodejs.org/) 22 or newer (to build the web screens)
 
-Then, once the first milestone is in place:
+Then:
 
 ```
 git clone https://github.com/MattGayheart/frostbyte.git
 cd frostbyte
-./scripts/start.ps1      # Windows
-./scripts/start.sh       # macOS or Linux
+scripts\start.cmd        # Windows
+sh scripts/start.sh      # macOS or Linux
 ```
 
-The start script will build the web screens, install the server's dependencies and start FrostByte. These scripts do not exist yet. They are part of milestone 1 in the plan.
+The start script checks that uv and Node.js are there, builds the web screens, installs the server's Python packages and starts FrostByte. Your browser then opens FrostByte at `http://localhost:8787`. The first start takes a minute or two. After that it takes a few seconds.
+
+On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start.ps1`, which you can run yourself from PowerShell if your PC allows scripts.
+
+**The first time,** FrostByte shows a card saying it needs two helper tools. Press **Get the helper tools** and it downloads yt-dlp and ffmpeg (about 115 MB on Windows) into its own data folder. It checks each download against the checksum published with it. When both say **Ready**, with their version numbers, setup is finished.
+
+- The data folder is `%APPDATA%\FrostByte` on Windows, `~/Library/Application Support/FrostByte` on a Mac and `~/.local/share/frostbyte` on Linux.
+- On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
+- If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
+
+**What works so far:** the header, the Settings panel with the Color and Monochrome themes, the phone layout, and the helper tools card. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
+
+**To stop it,** press Ctrl+C in the window the script is running in.
+
+A few extras, if you need them:
+
+| To do this | Do this |
+| --- | --- |
+| Use a different port | Add `--port 9000` after the script name |
+| Not open the browser | Add `--no-browser` after the script name |
+| Use your own yt-dlp or ffmpeg | Set `FROSTBYTE_YTDLP` or `FROSTBYTE_FFMPEG` to the program's full path |
+| Keep FrostByte's data somewhere else | Set `FROSTBYTE_DATA_DIR` to a folder |
+
+To run the tests:
+
+```
+cd server
+uv run pytest
+cd ../web
+npm test
+```
 
 ## Project layout
 
@@ -71,9 +101,9 @@ The start script will build the web screens, install the server's dependencies a
 | --- | --- |
 | `docs/` | The project plan and the agreed feature list |
 | `prototype/` | The clickable design prototype the app is being built from |
-| `server/` | The program that runs on the computer and does the downloading (planned) |
-| `web/` | The screens you see in the browser (planned) |
-| `scripts/` | One-command setup, start and build scripts (planned) |
+| `server/` | The program that runs on the computer and does the downloading |
+| `web/` | The screens you see in the browser |
+| `scripts/` | The start scripts. Build and release scripts come later |
 
 ## Roadmap
 

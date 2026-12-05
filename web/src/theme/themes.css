@@ -1,0 +1,60 @@
+/*
+  FrostByte's colors, as two sets of variables.
+
+  The values come from the design prototype (prototype/project/Main.dc.html).
+  Everything in the app uses these names, never a color written out by hand,
+  so switching theme is just switching which set is active.
+
+  The active theme is the data-theme attribute on <html>: "color" or "mono".
+*/
+
+/* The same in both themes: the dark background, text and lines. */
+:root {
+  --bg: #101114;
+  --surface: #191b20;
+  --surface-raised: #20232a;
+  --line: #2e323b;
+  --line-strong: #3a3f4a;
+  --line-bright: #5a606d;
+
+  --text: #f2f0ea;
+  --text-soft: #d9d7d0;
+  --text-muted: #a9adb8;
+  --placeholder: #8b909c;
+
+  /* Text and icons that sit on top of the accent color. */
+  --on-accent: #1b1005;
+
+  --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+}
+
+/* Color: one orange accent, green for "ready", yellow for warnings, pink for errors. */
+:root,
+:root[data-theme='color'] {
+  --accent: #ff8a3d;
+  --accent-hover: #ffb37d;
+  --ok: #4fd1b0;
+  --warn: #f4d35e;
+  --bad: #ff8fa0;
+  --warn-bg: #26230f;
+  --bad-bg: #2a1619;
+  --on-warn: #1b1605;
+}
+
+/*
+  Monochrome: every color becomes white or gray, to match a screen set to
+  grayscale. Meaning never depends on color alone, so every status also has an
+  icon and a label.
+*/
+:root[data-theme='mono'] {
+  --accent: #f2f0ea;
+  --accent-hover: #ffffff;
+  --ok: #f2f0ea;
+  --warn: #f2f0ea;
+  --bad: #f2f0ea;
+  --warn-bg: #20232a;
+  --bad-bg: #20232a;
+  --on-warn: #101114;
+}

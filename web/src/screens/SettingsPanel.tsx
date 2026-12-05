@@ -4,6 +4,7 @@ import { BinIcon, PencilIcon } from '../components/icons.tsx'
 import { describeSetup, matchPreset, presetDescription, presetName } from '../presets/setup.ts'
 import { THEMES } from '../theme/theme.ts'
 import type { Memory } from '../useMemory.ts'
+import { PhoneAccess } from './PhoneAccess.tsx'
 import { PresetStatus } from './PresetCard.tsx'
 
 interface SettingsPanelProps {
@@ -13,8 +14,8 @@ interface SettingsPanelProps {
 }
 
 /**
- * The Settings panel, opened from the header: Appearance, presets, what is
- * remembered, the port and the helper tools.
+ * The Settings panel, opened from the header: Appearance, presets, phones and
+ * tablets, what is remembered, the port and the helper tools.
  */
 export function SettingsPanel({ memory, health, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
@@ -44,6 +45,7 @@ export function SettingsPanel({ memory, health, onDone }: SettingsPanelProps) {
         ))}
       </div>
       <PresetManager memory={memory} />
+      <PhoneAccess />
       <Remembered />
       <PortSetting />
       {health && (

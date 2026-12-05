@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { DownloadPlan, Found, Health, Job, Settings } from './api.ts'
+import type { DownloadPlan, Found, Health, Job, NetworkState, Settings } from './api.ts'
 import { STARTERS, freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
@@ -62,6 +62,25 @@ interface ServerOptions {
   onDownload?: (plan: DownloadPlan) => Response
   onCommand?: (plan: DownloadPlan) => Response
   onDetails?: (body: { url: string }) => Response
+  /** Phones on the network. Left out, this is the computer itself with phones not allowed. */
+  network?: FakeNetwork
+}
+
+interface FakeNetwork {
+  state: NetworkState
+  /** The PIN this device must give, or null when it is in. */
+  pin?: string | null
+}
+
+const OFF_NETWORK: NetworkState = {
+  allowed: false,
+  listening: false,
+  pin_set: false,
+  local: true,
+  addresses: [
+    { ip: '192.168.1.20', kind: 'home', url: 'http://192.168.1.20:8787' },
+    { ip: '100.73.1.2', kind: 'tailscale', url: 'http://100.73.1.2:8787' },
+  ],
 }
 
 /**
@@ -74,7 +93,24 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
   const onSave = options.onSave ?? ((body) => json({ ...settings, ...body }))
   const onLookup = options.onLookup ?? (() => json({ detail: { what: 'No lookup prepared', todo: '', details: '', retry: false } }, 502))
   const memory = options.memory ?? freshMemory()
+  const network = options.network ?? { state: { ...OFF_NETWORK } }
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/access') return json({ local: network.state.local, pin_needed: !!network.pin })
+    if (path === '/api/unlock') {
+      const { pin } = JSON.parse(String(init?.body)) as { pin: string }
+      if (pin !== network.pin) return json({ detail: 'That PIN is not right. Check it on the computer and try again.' }, 401)
+      network.pin = null
+      return json({ ok: true })
+    }
+    if (network.pin && path.startsWith('/api/')) return json({ detail: 'Enter the PIN first.' }, 401)
+    if (path === '/api/network') {
+      if (init?.method === 'PUT') {
+        const change = JSON.parse(String(init.body)) as { allowed?: boolean; pin?: string | null }
+        if (change.allowed !== undefined) network.state = { ...network.state, allowed: change.allowed, listening: change.allowed }
+        if ('pin' in change) network.state = { ...network.state, pin_set: change.pin !== null }
+      }
+      return json(network.state)
+    }
     if (path === '/api/settings') {
       if (init?.method === 'PUT') {
         const change = JSON.parse(String(init.body)) as { port?: number; theme?: 'color' | 'mono' }
@@ -1000,5 +1036,158 @@ describe('save locations', () => {
     await waitFor(() => expect(pressed(screen.getByRole('button', { name: /^Downloads/ }))).toBe(true))
     expect(screen.queryByRole('button', { name: /^Films/ })).toBeNull()
     expect(memory.places.map((p) => p.name)).toEqual(['Downloads'])
+  })
+})
+
+describe('phones and tablets', () => {
+  it('lets phones in from Settings and shows the address and QR code', async () => {
+    serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const allow = await screen.findByRole('switch', { name: 'Allow phones on my network' })
+    expect(allow.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByText('http://192.168.1.20:8787')).toBeNull()
+
+    await user.click(allow)
+    await waitFor(() => expect(allow.getAttribute('aria-checked')).toBe('true'))
+    expect(screen.getByText('http://192.168.1.20:8787')).toBeTruthy()
+    const qr = screen.getByRole('img', { name: 'QR code for http://192.168.1.20:8787' }) as HTMLImageElement
+    expect(qr.getAttribute('src')).toBe('/api/network/qr?ip=192.168.1.20')
+    expect(screen.getByText(/Never forward a port/)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Tailscale' }))
+    expect(screen.getByText('http://100.73.1.2:8787')).toBeTruthy()
+  })
+
+  it('sets, changes and removes the PIN', async () => {
+    const fetchMock = serverAnswers(READY, { network: { state: { ...OFF_NETWORK, allowed: true, listening: true } } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const field = await screen.findByLabelText(/Keep out other people/)
+    await user.type(field, '12')
+    await user.click(screen.getByRole('button', { name: 'Set PIN' }))
+    expect(screen.getByRole('alert').textContent).toBe('Use 4 to 8 digits for the PIN.')
+
+    await user.type(field, '34')
+    await user.click(screen.getByRole('button', { name: 'Set PIN' }))
+    expect(await screen.findByText('PIN saved. Phones will ask for it once.')).toBeTruthy()
+    const put = fetchMock.mock.calls.find(([path, init]) => path === '/api/network' && init?.method === 'PUT' && String(init.body).includes('pin'))
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ pin: '1234' })
+
+    await user.click(screen.getByRole('button', { name: 'Remove PIN' }))
+    expect(await screen.findByText(/PIN removed/)).toBeTruthy()
+    expect(screen.getByLabelText(/Keep out other people/)).toBeTruthy()
+  })
+
+  it('shows a phone the settings without letting it change them', async () => {
+    serverAnswers(READY, { network: { state: { ...OFF_NETWORK, allowed: true, listening: true, pin_set: true, local: false } } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const allow = await screen.findByRole('switch', { name: 'Allow phones on my network' })
+    expect((allow as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Only the computer running FrostByte can change these settings.')).toBeTruthy()
+    expect(screen.getByText('Phones need a PIN to open FrostByte.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Remove PIN' })).toBeNull()
+    expect(screen.getByText('Add FrostByte to your home screen')).toBeTruthy()
+  })
+
+  it('asks a phone for the PIN, then opens FrostByte', async () => {
+    serverAnswers(READY, { network: { state: { ...OFF_NETWORK, allowed: true, pin_set: true, local: false }, pin: '4821' } })
+    const user = userEvent.setup()
+    render(<App />)
+    const field = await screen.findByLabelText('PIN')
+    await user.type(field, '0000')
+    await user.click(screen.getByRole('button', { name: 'Open FrostByte' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('That PIN is not right. Check it on the computer and try again.')
+
+    await user.type(screen.getByLabelText('PIN'), '4821')
+    await user.click(screen.getByRole('button', { name: 'Open FrostByte' }))
+    expect(await screen.findByText('Paste a link. Pick what you want. Done.')).toBeTruthy()
+    expect(screen.queryByText('Enter the PIN')).toBeNull()
+  })
+})
+
+/** Pretend the screen is phone-sized. */
+function onAPhone() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+}
+
+describe('on a phone', () => {
+  it('pins the first file to the bottom, with details in a sheet', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO), onDownload: () => json({ added: [job({})] }, 202) })
+    onAPhone()
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+
+    // The "Ready to go" card makes way for the bar.
+    expect(screen.queryByRole('heading', { name: 'Ready to go' })).toBeNull()
+    const bar = screen.getByRole('group', { name: 'Your first file' })
+    expect(within(bar).getByText('1 file')).toBeTruthy()
+    expect(within(bar).getByText('Downloads')).toBeTruthy()
+    expect(within(bar).getByText('Restoring a 1968 Wooden Sailboat.mp4')).toBeTruthy()
+
+    const details = screen.getByRole('button', { name: 'See details' })
+    await user.click(details)
+    expect(details.getAttribute('aria-expanded')).toBe('true')
+    expect(details.textContent).toBe('Hide')
+    const sheet = screen.getByRole('region', { name: 'Ready to go' })
+    expect(within(sheet).getByText('Video · Best available (2160p) · MP4')).toBeTruthy()
+    expect(within(sheet).getByRole('group', { name: 'Folders and files' })).toBeTruthy()
+    expect(within(sheet).getByRole('button', { name: 'Show the yt-dlp command' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Ready to go' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Next: check names' }))
+    expect(await screen.findByRole('heading', { name: 'Check the names before you save' })).toBeTruthy()
+  })
+
+  it('shows the name being fixed in the bar, and downloads from it', async () => {
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [job({})] }, 202)
+      },
+    })
+    onAPhone()
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: 'Next: check names' }))
+    await screen.findByRole('heading', { name: 'Check the names before you save' })
+    expect(screen.queryByRole('heading', { name: 'Folders and files' })).toBeNull()
+
+    const bar = screen.getByRole('group', { name: 'Preview of the name you are on' })
+    expect(within(bar).getByText('0 changed')).toBeTruthy()
+    const title = screen.getByLabelText(/^Title/)
+    await user.clear(title)
+    await user.type(title, 'Sailboat')
+    expect(within(bar).getByText('1 changed')).toBeTruthy()
+    expect(within(bar).getByText('Sailboat.mp4').className).toContain('tone-ok')
+
+    await user.click(screen.getByRole('button', { name: 'See all folders' }))
+    const sheet = screen.getByRole('region', { name: 'Folders and files' })
+    expect(within(sheet).getByText('Changed names are marked')).toBeTruthy()
+    await user.click(within(sheet).getByRole('button', { name: 'Undo all changes' }))
+    expect(screen.getByRole('button', { name: 'Hide' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(within(screen.getByRole('group', { name: 'Preview of the name you are on' })).getByText('0 changed')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Download' }))
+    expect(await screen.findByText('Added to the Downloads list.')).toBeTruthy()
+    expect(plans).toHaveLength(1)
+    expect((screen.getByRole('button', { name: 'Added' }) as HTMLButtonElement).disabled).toBe(true)
+
+    // The bar's own back button, under the thumb.
+    const backs = screen.getAllByRole('button', { name: 'Back to settings' })
+    await user.click(backs[backs.length - 1])
+    expect(await screen.findByText('Found a video')).toBeTruthy()
   })
 })

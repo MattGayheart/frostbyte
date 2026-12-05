@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
 import { SaveLocationsPanel } from './screens/SaveLocationsPanel.tsx'
@@ -16,6 +17,14 @@ import { useMemory } from './useMemory.ts'
  * the theme) comes from the computer running FrostByte.
  */
 export default function App() {
+  return (
+    <AccessGate>
+      <Main />
+    </AccessGate>
+  )
+}
+
+function Main() {
   const memory = useMemory()
   const { health, error, checking, fetching, check, getTools } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)

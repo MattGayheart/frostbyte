@@ -15,7 +15,8 @@ import { NamesScreen } from './NamesScreen.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { PresetCard } from './PresetCard.tsx'
-import { SummaryCard } from './SummaryCard.tsx'
+import { SummaryBar, SummaryCard } from './SummaryCard.tsx'
+import { useNarrow } from '../useNarrow.ts'
 
 interface SettingsScreenProps {
   /** The setup in use, presets and save locations. */
@@ -59,6 +60,7 @@ export function SettingsScreen({
   onShowDownloads,
   onManagePresets,
 }: SettingsScreenProps) {
+  const narrow = useNarrow()
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -225,8 +227,8 @@ export function SettingsScreen({
               />
             </div>
           )}
-          <aside className={found ? 'flow-aside' : 'flow-aside flow-aside-alone'}>
-            {found && prepared && (
+          <aside className={found && !narrow ? 'flow-aside' : 'flow-aside flow-aside-alone'}>
+            {found && prepared && !narrow && (
               <SummaryCard
                 found={found}
                 picked={picked}
@@ -241,6 +243,16 @@ export function SettingsScreen({
             )}
           </aside>
         </div>
+      )}
+      {narrow && found && prepared && (
+        <SummaryBar
+          found={found}
+          picked={picked}
+          choice={choice}
+          prepared={prepared}
+          saveFolder={saveFolder}
+          onNext={() => onScreen('names')}
+        />
       )}
     </>
   )

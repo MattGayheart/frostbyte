@@ -2,8 +2,8 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: early build. It downloads, names files and remembers your setup, but opening it from a phone is still to come.**
-> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stages 1 to 5 are done: FrostByte starts from the source code, opens in your browser, fetches the two helper tools it needs, looks up a pasted link, lets you build the folder and file names (including one file per chapter, with tags), lets you check and fix every name, and downloads with live progress. It keeps presets and your own save folders, and reopens with the settings you used last. Opening it from a phone on your Wi-Fi comes in the next stage. The rest of this page describes how the finished app will work.
+> **Status: early build. Everything works from the source code; the ready-to-run download comes next.**
+> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stages 1 to 6 are done: FrostByte starts from the source code, opens in your browser, fetches the two helper tools it needs, looks up a pasted link, lets you build the folder and file names (including one file per chapter, with tags), lets you check and fix every name, and downloads with live progress. It keeps presets and your own save folders, reopens with the settings you used last, and can be opened from a phone on your Wi-Fi, with an optional PIN. The packaged Windows download comes in the next stage. The rest of this page describes how the finished app will work.
 
 ## What it does
 
@@ -73,9 +73,22 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**What works so far:** the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), step 3 (one file per video or one file per chapter, and the folder and file name builder with a live preview), the "Ready to go" summary with the equivalent yt-dlp command, the "Check the names" screen (clean-ups, find and replace, the year and artist-spelling checks, hand edits and the tags your music player will show), and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations (the **Change** link in the header). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Presets fill in steps 1 to 3, the name clean-ups and the save location in one go. Six starters come ready (Music albums, Movies, Quick video, Podcasts, Lectures by chapter and Small phone copies), and **Save as a preset** keeps your own. Also the Settings panel with the Color and Monochrome themes, the preset manager, what is remembered, the port and the helper tool versions, and the phone layout. Your presets, save locations, theme and last settings are kept in the data folder, so they come back after a restart. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
+**What works so far:** the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), step 3 (one file per video or one file per chapter, and the folder and file name builder with a live preview), the "Ready to go" summary with the equivalent yt-dlp command, the "Check the names" screen (clean-ups, find and replace, the year and artist-spelling checks, hand edits and the tags your music player will show), and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations (the **Change** link in the header). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Presets fill in steps 1 to 3, the name clean-ups and the save location in one go. Six starters come ready (Music albums, Movies, Quick video, Podcasts, Lectures by chapter and Small phone copies), and **Save as a preset** keeps your own. Also the Settings panel with the Color and Monochrome themes, the preset manager, phones and tablets, what is remembered, the port and the helper tool versions. Your presets, save locations, theme and last settings are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
 
 **To stop it,** press Ctrl+C in the window the script is running in.
+
+### Using it from your phone
+
+FrostByte only answers on the computer it runs on until you let phones in.
+
+1. On the computer, open **Settings** and turn on **Allow phones on my network**. You do not need to restart FrostByte.
+2. Scan the QR code with your phone's camera, or type the address shown (it looks like `http://192.168.1.20:8787`). The phone must be on the same Wi-Fi.
+3. To keep out other people on the same Wi-Fi, set a **PIN** in the same place. Each phone asks for it once.
+4. To open FrostByte like an app, add it to your home screen: on an iPhone, tap Share, then **Add to Home Screen**; on Android, tap the ⋮ menu, then **Add to Home screen**.
+
+The first time, Windows may ask whether to let Python through the firewall. Choose **Allow**, on private networks only. If the phone cannot open the address, that is the first thing to check.
+
+**Do not forward a port to FrostByte on your router.** It is made for your home network, not the open internet. To use it away from home, install [Tailscale](https://tailscale.com/) on the computer and the phone: FrostByte then shows a second address that works from anywhere, only for your own devices.
 
 A few extras, if you need them:
 

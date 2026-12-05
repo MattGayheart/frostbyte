@@ -3,24 +3,41 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
 from pydantic import BaseModel
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, errors, jobs, memory, paths, plan, store, tools, ytdlp
+from . import __version__, errors, jobs, memory, network, paths, plan, store, tools, ytdlp
 
-# FrostByte only answers when it is addressed as this computer. That stops
+# FrostByte only answers when it is addressed as this computer: by "localhost",
+# or, with phones allowed, by an IP address or the computer's name. That stops
 # another website from reaching it through a made-up address.
-LOCAL_HOSTS = ("localhost", "127.0.0.1")
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# Requests from these addresses come from the computer itself. They never need
+# the PIN and may change the network settings.
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "testclient"}  # the last is the tests' stand-in
+# API paths a phone may use before it has given the PIN.
+OPEN_PATHS = ("/api/access", "/api/unlock")
+
+_TURNED_AWAY_PAGE = """<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FrostByte</title></head>
+<body style="margin:0;padding:24px;background:#101114;color:#F2F0EA;font-family:system-ui,sans-serif;line-height:1.5">
+<h1 style="margin-top:0;font-size:22px">FrostByte is not letting phones in right now</h1>
+<p>On the computer running FrostByte, open <strong>Settings</strong> and turn on
+<strong>Allow phones on my network</strong>. Then open this page again.</p>
+</body>
+</html>
+"""
 
 _NOT_BUILT_PAGE = """<!doctype html>
 <html lang="en">
@@ -56,6 +73,32 @@ def _saving_to() -> dict:
     return {"computer": paths.computer_name(), "name": name, "folder": str(folder)}
 
 
+def _host_name(header: str) -> str:
+    """The host a request was addressed to, without its port."""
+    host = header.strip().lower()
+    if host.startswith("["):
+        return host[1:].split("]")[0]
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def _host_allowed(host: str, network_on: bool) -> bool:
+    if host in LOCAL_HOSTS:
+        return True
+    if not network_on:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    name = paths.computer_name().lower()
+    return host in (name, f"{name}.local", f"{name}.lan", f"{name}.home")
+
+
+def _is_local(request: Request) -> bool:
+    return bool(request.client) and request.client.host in LOCAL_CLIENTS
+
+
 class SettingsChange(BaseModel):
     port: int | None = None
     theme: Literal["color", "mono"] | None = None
@@ -75,6 +118,16 @@ class PresetChange(BaseModel):
 class NewPlace(BaseModel):
     name: str
     path: str
+
+
+class NetworkChange(BaseModel):
+    allowed: bool | None = None
+    # A new PIN of 4 to 8 digits, or null to remove it. Left out, the PIN stays as it is.
+    pin: str | None = None
+
+
+class Unlock(BaseModel):
+    pin: str
 
 
 class LookupRequest(BaseModel):
@@ -104,10 +157,11 @@ def settings_report(running_port: int) -> dict:
 def create_app(
     web_dir: Path | None = None,
     fetcher: tools.Fetcher | None = None,
-    allowed_hosts: tuple[str, ...] = LOCAL_HOSTS,
     port: int = store.DEFAULT_PORT,
     port_is_free: Callable[[int], bool] = lambda port: True,
     queue: jobs.Queue | None = None,
+    listeners: network.Listeners | None = None,
+    tries: network.Tries | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -116,8 +170,9 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.state.fetcher = fetcher or tools.Fetcher()
+    app.state.listeners = listeners or network.Listeners()
+    app.state.tries = tries or network.Tries()
     app.state.port = port
     app.state.queue = queue or jobs.Queue()
 
@@ -132,6 +187,25 @@ def create_app(
         elif not request.url.path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-cache"
         return response
+
+    @app.middleware("http")
+    async def who_may_come_in(request: Request, call_next):
+        """The computer itself always may. Other devices only with phones allowed, and the PIN if there is one."""
+        settings = store.load_settings()
+        local = _is_local(request)
+        path = request.url.path
+        if not local and not settings["allow_network"]:
+            if path.startswith("/api/"):
+                return JSONResponse({"detail": "FrostByte is not letting phones in right now."}, status_code=403)
+            return HTMLResponse(_TURNED_AWAY_PAGE, status_code=403)
+        if not _host_allowed(_host_name(request.headers.get("host", "")), settings["allow_network"]):
+            return JSONResponse({"detail": "FrostByte does not answer to that address."}, status_code=400)
+        if local:
+            return await call_next(request)
+        needs_pin = network.pin_is_set(settings) and not network.has_pass(settings, request.cookies.get(network.PIN_COOKIE))
+        if needs_pin and path.startswith("/api/") and path not in OPEN_PATHS:
+            return JSONResponse({"detail": "Enter the PIN first."}, status_code=401)
+        return await call_next(request)
 
     # Plain "def" on purpose: checking a tool can mean running it, and FastAPI
     # runs plain functions on a worker thread so the server stays responsive.
@@ -313,6 +387,85 @@ def create_app(
     @app.delete("/api/places/{place_id}")
     def remove_place(place_id: str) -> dict:
         return _memory(lambda: memory.remove_place(place_id))
+
+    # --- Phones on the home network ----------------------------------------
+
+    def _network_report(request: Request) -> dict:
+        settings = store.load_settings()
+        port_now = app.state.port
+        return {
+            "allowed": settings["allow_network"],
+            "listening": settings["allow_network"] and app.state.listeners.listening,
+            "pin_set": network.pin_is_set(settings),
+            "local": _is_local(request),
+            "addresses": [
+                {"ip": a.ip, "kind": a.kind, "url": f"http://{a.ip}:{port_now}"} for a in network.addresses()
+            ],
+        }
+
+    @app.get("/api/access")
+    def access(request: Request) -> dict:
+        """Whether this device must give the PIN before it can use FrostByte."""
+        settings = store.load_settings()
+        local = _is_local(request)
+        locked = (
+            not local
+            and network.pin_is_set(settings)
+            and not network.has_pass(settings, request.cookies.get(network.PIN_COOKIE))
+        )
+        return {"local": local, "pin_needed": locked}
+
+    @app.post("/api/unlock")
+    def unlock(attempt: Unlock, request: Request) -> Response:
+        settings = store.load_settings()
+        if _is_local(request) or not network.pin_is_set(settings):
+            return JSONResponse({"ok": True})
+        who = request.client.host if request.client else "?"
+        wait = app.state.tries.wait_left(who)
+        if wait:
+            raise HTTPException(status_code=429, detail=f"Too many wrong PINs. Wait {wait} seconds, then try again.")
+        if not network.pin_matches(settings, attempt.pin.strip()):
+            app.state.tries.wrong(who)
+            raise HTTPException(status_code=401, detail="That PIN is not right. Check it on the computer and try again.")
+        app.state.tries.right(who)
+        response = JSONResponse({"ok": True})
+        response.set_cookie(
+            network.PIN_COOKIE,
+            network.pass_token(settings),
+            max_age=365 * 24 * 3600,
+            httponly=True,
+            samesite="strict",
+        )
+        return response
+
+    @app.get("/api/network")
+    def network_report(request: Request) -> dict:
+        return _network_report(request)
+
+    @app.put("/api/network")
+    def change_network(change: NetworkChange, request: Request) -> dict:
+        """Let phones in or keep them out, and set or remove the PIN. Only from the computer itself."""
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Change this on the computer running FrostByte.")
+        changes: dict = {}
+        if "pin" in change.model_fields_set:
+            if change.pin is not None and not network.PIN_PATTERN.match(change.pin.strip()):
+                raise HTTPException(status_code=422, detail="Use 4 to 8 digits for the PIN.")
+            changes.update(network.pin_settings(change.pin.strip() if change.pin else None))
+        if change.allowed is not None:
+            changes["allow_network"] = change.allowed
+        if changes:
+            store.save_settings(changes)
+        if change.allowed is not None:
+            app.state.listeners.apply(change.allowed)
+        return _network_report(request)
+
+    @app.get("/api/network/qr")
+    def network_qr(ip: str) -> Response:
+        """The QR code for one of this computer's addresses, to scan with a phone."""
+        if ip not in {a.ip for a in network.addresses()}:
+            raise HTTPException(status_code=404, detail="That is not one of this computer's addresses.")
+        return Response(network.qr_svg(f"http://{ip}:{app.state.port}"), media_type="image/svg+xml")
 
     web = web_dir if web_dir is not None else paths.web_dir()
     if (web / "index.html").is_file():

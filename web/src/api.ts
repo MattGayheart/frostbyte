@@ -32,8 +32,16 @@ export interface Health {
   saving_to: { computer: string; name: string; folder: string }
 }
 
+/** Sent when the server asks this device for the PIN, for instance after the PIN was changed. */
+export const LOCKED_EVENT = 'frostbyte:locked'
+
+function noticeLocked(response: Response) {
+  if (response.status === 401) window.dispatchEvent(new Event(LOCKED_EVENT))
+}
+
 async function request(path: string, init?: RequestInit): Promise<Health> {
   const response = await fetch(path, init)
+  noticeLocked(response)
   if (!response.ok) {
     throw new Error(`FrostByte answered with an error (${response.status}).`)
   }
@@ -79,6 +87,7 @@ export function saveSettings(change: { port?: number; theme?: 'color' | 'mono' }
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
+  noticeLocked(response)
   if (!response.ok) {
     let message = `FrostByte answered with an error (${response.status}).`
     try {
@@ -451,3 +460,65 @@ export function addPlace(name: string, path: string): Promise<{ places: Place[];
 export function removePlace(id: string): Promise<{ places: Place[]; presets: Preset[]; setup: SetupWire }> {
   return send(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
+
+// --- Phones on the home network. Mirrors the network routes in app.py. ---
+
+export interface Access {
+  /** True on the computer running FrostByte. */
+  local: boolean
+  /** True when this device must give the PIN first. */
+  pin_needed: boolean
+}
+
+/** Whether this device may use FrostByte yet. Any odd answer counts as yes: the server still checks every request. */
+export async function getAccess(): Promise<Access> {
+  try {
+    const response = await fetch('/api/access')
+    const body = (await response.json()) as Partial<Access>
+    return { local: body.local !== false, pin_needed: body.pin_needed === true }
+  } catch {
+    return { local: true, pin_needed: false }
+  }
+}
+
+/** Give the PIN. Rejects with the server's explanation when it is wrong. */
+export async function unlock(pin: string): Promise<void> {
+  const response = await fetch('/api/unlock', jsonBody('POST', { pin }))
+  if (response.ok) return
+  let message = 'Could not check the PIN. Try again.'
+  try {
+    const body = (await response.json()) as { detail?: unknown }
+    if (typeof body.detail === 'string') message = body.detail
+  } catch {
+    // Keep the general message.
+  }
+  throw new Error(message)
+}
+
+export interface NetworkAddress {
+  ip: string
+  /** "home" is the Wi-Fi or cable network. "tailscale" reaches it from anywhere, through Tailscale. */
+  kind: 'home' | 'tailscale'
+  url: string
+}
+
+export interface NetworkState {
+  allowed: boolean
+  /** True when a phone can reach FrostByte right now. */
+  listening: boolean
+  pin_set: boolean
+  /** True on the computer itself, the only place these can be changed. */
+  local: boolean
+  addresses: NetworkAddress[]
+}
+
+export function getNetwork(): Promise<NetworkState> {
+  return send<NetworkState>('/api/network')
+}
+
+/** Let phones in or keep them out, and set (a string) or remove (null) the PIN. */
+export function changeNetwork(change: { allowed?: boolean; pin?: string | null }): Promise<NetworkState> {
+  return send<NetworkState>('/api/network', jsonBody('PUT', change))
+}
+
+export const qrCodeFor = (ip: string) => `/api/network/qr?ip=${encodeURIComponent(ip)}`

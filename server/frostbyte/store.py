@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import secrets
 import tempfile
 from pathlib import Path
 
@@ -20,7 +22,8 @@ MAX_PORT = 65535
 
 THEMES = ("color", "mono")
 
-_DEFAULTS: dict = {"port": DEFAULT_PORT, "theme": "color"}
+_DEFAULTS: dict = {"port": DEFAULT_PORT, "theme": "color", "allow_network": False, "pin_hash": None, "pin_salt": None}
+_HEX = re.compile(r"^[0-9a-f]{32,128}$")
 
 
 def settings_path() -> Path:
@@ -46,7 +49,23 @@ def load_settings() -> dict:
         settings["port"] = saved["port"]
     if isinstance(saved, dict) and saved.get("theme") in THEMES:
         settings["theme"] = saved["theme"]
+    if isinstance(saved, dict) and isinstance(saved.get("allow_network"), bool):
+        settings["allow_network"] = saved["allow_network"]
+    # A PIN needs both halves, as written by network.pin_settings. Anything else means no PIN.
+    if isinstance(saved, dict) and all(isinstance(saved.get(k), str) and _HEX.match(saved[k]) for k in ("pin_hash", "pin_salt")):
+        settings["pin_hash"] = saved["pin_hash"]
+        settings["pin_salt"] = saved["pin_salt"]
+    if isinstance(saved, dict) and isinstance(saved.get("secret"), str) and _HEX.match(saved["secret"]):
+        settings["secret"] = saved["secret"]
     return settings
+
+
+def secret() -> str:
+    """A random key, made once, that signs the cookie a phone gets for the right PIN."""
+    settings = load_settings()
+    if "secret" not in settings:
+        settings = save_settings({"secret": secrets.token_hex(32)})
+    return settings["secret"]
 
 
 def save_settings(changes: dict) -> dict:

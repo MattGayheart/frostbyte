@@ -115,10 +115,17 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 ### Safety on the home network
 
 - By default FrostByte listens only on the computer itself.
-- A switch in Settings turns on "Allow phones on my network". It then shows the address and a QR code.
-- An optional PIN protects it from other people on the same Wi-Fi.
+- A switch in Settings turns on "Allow phones on my network". It then shows the address and a QR code, for the home network and, when the computer has one, its Tailscale address. Only the computer itself can change the switch or the PIN; a phone sees them read-only.
+- **No restart needed.** With the switch on at start, FrostByte listens on every address. Turned on while running, it starts an extra listener on each home-network address. Turned off, the access check turns other devices away at once and the extra listeners stop.
+- **The access check** (`network.py`, and the middleware in `app.py`) answers only to "localhost", 127.0.0.1 and ::1, plus, with phones allowed, an IP address or the computer's own name. A made-up address gets an error, which keeps other websites from reaching FrostByte through DNS tricks. Other devices are turned away with a plain page while the switch is off.
+- An optional PIN (4 to 8 digits) protects it from other people on the same Wi-Fi. Only a salted hash is stored. A phone that gives the right PIN gets a long-lived, HttpOnly cookie, so it is asked once; a new PIN makes old cookies useless. Five wrong PINs from one device mean a minute's wait. The page itself loads without the PIN, since it holds no data; every API call needs it.
 - The server only ever writes inside the save locations the user added.
 - The README will say plainly not to forward a port to it. Tailscale is the suggested way to reach it from outside the house.
+
+### On a phone
+
+- **The bar pinned to the bottom** takes over from "Ready to go" and the names screen's side cards when the screen is 640 px wide or less. The screens check the width in code (`useNarrow`), so nothing is drawn twice.
+- **Add to home screen** uses a web manifest, PNG icons drawn by `scripts/make_icons.py`, and the Apple home-screen tags. There is no service worker: a plain-http address on the home network is not a "secure context", so browsers would not run one, and FrostByte is no use without the computer anyway.
 
 ## Repository layout
 
@@ -136,7 +143,8 @@ frostbyte/
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
-      store.py        settings (port, theme) and the Downloads list (JSON files)
+      store.py        settings (port, theme, phones, PIN hash) and the Downloads list (JSON files)
+      network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       memory.py       the last setup, presets and save locations (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
       tray.py         tray icon for the packaged app
@@ -147,10 +155,11 @@ frostbyte/
       naming/         pieces, layouts, clean-ups, safe names, clash and spelling checks (pure functions, well tested)
       lookup/         choices, the download plan, sizes and plain-language wording
       presets/        a setup, matching presets and Custom, the one-line summary
-      screens/        Settings flow, Check the names, Settings panel
+      screens/        Settings flow, Check the names, Settings panel, the phone bar
+      access/         the PIN screen
       theme/          color and monochrome variables
     package.json
-  scripts/        start.ps1, start.sh, build-release.ps1
+  scripts/        start.ps1, start.sh, make_icons.py (home-screen icons), build-release.ps1
   .github/workflows/release.yml
 ```
 
@@ -166,7 +175,7 @@ Each stage ends with something that runs and can be tried.
 | 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. **Done.** |
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
-| 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |
+| 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. **Done.** |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
 | 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer, a default preset per site. | As wanted. |
 

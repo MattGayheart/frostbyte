@@ -22,7 +22,9 @@ def no_web(tmp_path: Path) -> Path:
 
 
 def test_settings_start_with_the_default_port():
-    assert store.load_settings() == {"port": 8787, "theme": "color"}
+    assert store.load_settings() == {
+        "port": 8787, "theme": "color", "allow_network": False, "pin_hash": None, "pin_salt": None,
+    }
     assert not store.settings_path().exists()
 
 
@@ -30,7 +32,7 @@ def test_saved_settings_are_read_back():
     store.save_settings({"port": 9000})
     assert store.load_settings()["port"] == 9000
     saved = json.loads(store.settings_path().read_text(encoding="utf-8"))
-    assert saved == {"port": 9000, "theme": "color"}
+    assert saved["port"] == 9000 and saved["theme"] == "color" and saved["allow_network"] is False
 
 
 @pytest.mark.parametrize(
@@ -94,7 +96,8 @@ def test_the_theme_is_saved_on_its_own(no_web: Path):
     response = client.put("/api/settings", json={"theme": "mono"})
     assert response.status_code == 200
     assert response.json()["theme"] == "mono"
-    assert store.load_settings() == {"port": 8787, "theme": "mono"}
+    assert store.load_settings()["theme"] == "mono"
+    assert store.load_settings()["port"] == 8787
     assert client.put("/api/settings", json={"theme": "pink"}).status_code == 422
 
 

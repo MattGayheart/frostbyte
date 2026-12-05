@@ -20,7 +20,9 @@ import {
 import type { Memory } from '../useMemory.ts'
 import { FolderTree } from './FolderTree.tsx'
 import { ProblemBox } from './LinkCard.tsx'
+import { PhoneBar, folderName } from './PhoneBar.tsx'
 import { PresetStatus } from './PresetCard.tsx'
+import { useNarrow } from '../useNarrow.ts'
 
 interface NamesScreenProps {
   /** For the preset row: these clean-ups are part of the setup. */
@@ -64,6 +66,7 @@ export function NamesScreen({
   downloads,
   onStarted,
 }: NamesScreenProps) {
+  const narrow = useNarrow()
   const { context, layout, videos, files } = prepared
   const labels = pieceLabels(context.kind, layout.split)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({})
@@ -157,6 +160,27 @@ export function NamesScreen({
   else if (started) status = 'Waiting to start…'
 
   const shownFiles = files.slice(0, TREE_FILES)
+  const separator = saveFolder.includes('\\') ? '\\' : '/'
+
+  function undoAll() {
+    setYearOk({})
+    onNaming({ ...naming, cleanups: { ...DEFAULT_CLEANUPS, numbers: false }, edits: {} })
+  }
+
+  const tree = (
+    <>
+      <p className="note tree-legend">
+        <span className="tree-legend-mark" aria-hidden="true" />
+        Changed names are marked
+      </p>
+      <FolderTree
+        lines={treeLines(saveFolder, shownFiles, context.extension)}
+        label="Folders and files"
+        markChanges
+        more={files.length > shownFiles.length ? `and ${files.length - shownFiles.length} more` : null}
+      />
+    </>
+  )
 
   return (
     <div className="names-screen">
@@ -409,6 +433,7 @@ export function NamesScreen({
         </div>
 
         <aside className="flow-aside">
+          {!narrow && (
           <section className="card" aria-labelledby="changed-title">
             <h2 id="changed-title" className="panel-title">
               {changed === 0 ? 'No names changed yet' : changed === 1 ? '1 name changed' : `${changed} names changed`}
@@ -439,33 +464,20 @@ export function NamesScreen({
                 </button>
               </>
             )}
-            <button
-              type="button"
-              className="link-button link-button-muted"
-              onClick={() => {
-                setYearOk({})
-                onNaming({ ...naming, cleanups: { ...DEFAULT_CLEANUPS, numbers: false }, edits: {} })
-              }}
-            >
+            <button type="button" className="link-button link-button-muted" onClick={undoAll}>
               Put every name back the way it was
             </button>
           </section>
 
-          <section className="card" aria-labelledby="tree-title">
-            <h2 id="tree-title" className="panel-title">
-              Folders and files
-            </h2>
-            <p className="note tree-legend">
-              <span className="tree-legend-mark" aria-hidden="true" />
-              Changed names are marked
-            </p>
-            <FolderTree
-              lines={treeLines(saveFolder, shownFiles, context.extension)}
-              label="Folders and files"
-              markChanges
-              more={files.length > shownFiles.length ? `and ${files.length - shownFiles.length} more` : null}
-            />
-          </section>
+          )}
+          {!narrow && (
+            <section className="card" aria-labelledby="tree-title">
+              <h2 id="tree-title" className="panel-title">
+                Folders and files
+              </h2>
+              {tree}
+            </section>
+          )}
 
           {focusFile && (
             <section className="card" aria-labelledby="tags-title">
@@ -498,6 +510,51 @@ export function NamesScreen({
           )}
         </aside>
       </div>
+      {narrow && (
+        <PhoneBar
+          label="Preview of the name you are on"
+          count={`${changed} changed`}
+          folder={focusFile ? [folderName(saveFolder), ...focusFile.folders].join(separator) : ''}
+          file={focusFile ? focusFile.name + (context.extension ? `.${context.extension}` : '') : 'Pick at least one video'}
+          folderChanged={!!focusFile && focusFile.folders.join('/') !== focusFile.rawFolders.join('/')}
+          fileChanged={!!focusFile && focusFile.name !== focusFile.rawName}
+          sheetTitle="Folders and files"
+          sheetButton="See all folders"
+          sheetAction={{ label: 'Undo all changes', onClick: undoAll }}
+          onBack={onBack}
+          primary={{
+            label: waiting
+              ? 'Reading…'
+              : prepared.clashing.length
+                ? 'Names clash'
+                : starting
+                  ? 'Adding…'
+                  : alreadySent
+                    ? 'Added'
+                    : 'Download',
+            onClick: () => void download(),
+            disabled: blocked || starting || alreadySent,
+          }}
+          status={
+            problem ? (
+              <ProblemBox problem={problem} onRetry={() => void download()} />
+            ) : (
+              status && (
+                <div className="phone-bar-status">
+                  <p className="tone-ok" role="status">
+                    {status}
+                  </p>
+                  <button type="button" className="link-button link-button-muted" onClick={onShowDownloads}>
+                    See all downloads
+                  </button>
+                </div>
+              )
+            )
+          }
+        >
+          {tree}
+        </PhoneBar>
+      )}
     </div>
   )
 }

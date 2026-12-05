@@ -41,7 +41,7 @@ This is the route for most people.
 3. Unzip it anywhere and double-click `FrostByte.exe`.
 4. Your browser opens FrostByte. On first run it fetches the two helper tools it needs (yt-dlp and ffmpeg).
 
-Releases will be code-signed. Even so, while a new release is still building its reputation with Windows, you may see a "Windows protected your PC" message the first time. Check that the publisher shown is the expected one, then choose **More info**, then **Run anyway**.
+Windows will show a "Windows protected your PC" message the first time, because FrostByte is not code-signed. Choose **More info**, then **Run anyway**. Each release lists a checksum for the zip, so you can check that your download is the real one.
 
 No release has been published yet. This section will be updated with screenshots when the first one is.
 

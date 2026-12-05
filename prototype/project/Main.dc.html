@@ -1,0 +1,1569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FrostByte - new download</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101114}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #F2F0EA;outline-offset:2px}
+input::placeholder{color:#8B909C}
+a{color:#FF8A3D}a:hover{color:#FFB37D}
+</style>
+</helmet>
+<div style="container-type: inline-size; {{themeVars}}; background: #101114; color: #F2F0EA; font-family: 'Inter', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+<div style="box-sizing: border-box; max-width: 1280px; margin: 0 auto; padding: clamp(16px, 3cqw, 36px); display: flex; flex-direction: column; gap: 20px">
+
+<header id="fetch-top" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+  <div style="flex: 1 1 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #1B1005; display: flex; align-items: center; justify-content: center">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 11l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+    </span>
+    <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px; letter-spacing: -0.01em">FrostByte</span>
+  </div>
+  <button onClick="{{toggleSettings}}" aria-expanded="{{settingsOpen}}" aria-label="Settings" style="flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; border: 1px solid #2E323B; background: #191B20; color: #F2F0EA; font-weight: 600">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9"></path><path d="M19 6h1"></path><circle cx="16" cy="6" r="2.5"></circle><path d="M4 12h3"></path><path d="M13 12h7"></path><circle cx="10" cy="12" r="2.5"></circle><path d="M4 18h10"></path><path d="M20 18h0"></path><circle cx="17" cy="18" r="2.5"></circle></svg>
+    Settings
+  </button>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+  <sc-if value="{{hasFails}}" hint-placeholder-val="{{false}}">
+    <button onClick="{{showDownloads}}" style="flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; border: 1.5px solid var(--bad); background: var(--bad-bg); color: #F2F0EA; font-weight: 600">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--bad)"><path d="M12 3l10 18H2z"></path><path d="M12 10v5"></path><path d="M12 18v.5"></path></svg>
+      {{failsLabel}}
+    </button>
+  </sc-if>
+  <button onClick="{{toggleDest}}" aria-expanded="{{destOpen}}" style="flex: 1 1 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; border: 1px solid #2E323B; background: #191B20; color: #F2F0EA; text-align: left">
+    <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok)"></span>
+    <span>Saving to <strong style="font-weight: 600">Office PC</strong></span>
+    <span style="color: #A9ADB8; font-family: ui-monospace, Consolas, monospace; font-size: 13px">{{destPath}}</span>
+    <span style="color: var(--accent); font-weight: 600">Change</span>
+  </button>
+</div>
+</header>
+
+<sc-if value="{{settingsOpen}}" hint-placeholder-val="{{false}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between">
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Settings</h2>
+    <button onClick="{{toggleSettings}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; font-weight: 600; border: 1px solid #3A3F4A; background: transparent; color: #F2F0EA">Done</button>
+  </div>
+  <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">Appearance</h3>
+  <div role="group" aria-label="Appearance" style="display: flex; flex-wrap: wrap; gap: 10px">
+    <sc-for list="{{themes}}" as="th" hint-placeholder-count="2">
+      <button onClick="{{th.go}}" aria-pressed="{{th.sel}}" style="flex: 1 1 220px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{th.border}}; background: {{th.bg}}">
+        <div style="font-weight: 600">{{th.title}}</div>
+        <div style="color: #A9ADB8; font-size: 13px">{{th.sub}}</div>
+      </button>
+    </sc-for>
+  </div>
+  <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">Presets</h3>
+  <p style="margin: 0; color: #A9ADB8; font-size: 14px">FrostByte always reopens with the settings you used last. Rename, describe or remove your presets here.</p>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{managed}}" as="mp" hint-placeholder-count="6">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; gap: 8px; align-items: stretch">
+          <button onClick="{{mp.use}}" aria-pressed="{{mp.inUse}}" style="flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{mp.border}}; background: {{mp.bg}}">
+            <span aria-hidden="true" style="flex: 0 0 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid {{mp.dot}}; background: {{mp.dotFill}}; box-shadow: inset 0 0 0 3px #191B20"></span>
+            <span style="flex: 1 1 auto; min-width: 0">
+              <span style="display: block; font-weight: 600">{{mp.shown}}</span>
+              <span style="display: block; color: #A9ADB8; font-size: 13px; overflow-wrap: anywhere">{{mp.shownDesc}}</span>
+            </span>
+            <span style="flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--accent)">{{mp.tag}}</span>
+          </button>
+          <button onClick="{{mp.edit}}" aria-label="{{mp.editAria}}" aria-expanded="{{mp.editing}}" style="flex: 0 0 48px; border-radius: 12px; border: 1px solid #3A3F4A; background: transparent; display: flex; align-items: center; justify-content: center; color: {{mp.editColor}}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5-4-4L4 16z"></path><path d="M13 7l4 4"></path></svg>
+          </button>
+          <button onClick="{{mp.remove}}" aria-label="{{mp.removeAria}}" disabled="{{mp.locked}}" style="flex: 0 0 48px; border-radius: 12px; border: 1px solid #3A3F4A; background: transparent; display: flex; align-items: center; justify-content: center; color: {{mp.removeColor}}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg>
+          </button>
+        </div>
+        <sc-if value="{{mp.editing}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 12px 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+            <label style="flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Name</span>
+              <input type="text" value="{{mp.name}}" onChange="{{mp.setName}}" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit; font-weight: 600">
+            </label>
+            <label style="flex: 2 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Short description</span>
+              <input type="text" value="{{mp.desc}}" onChange="{{mp.setDesc}}" placeholder="What it is for" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+            </label>
+            <button onClick="{{mp.edit}}" style="flex: 1 0 auto; max-width: clamp(120px, calc((640px - 100cqw) * 999), 100%); height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 0; background: var(--accent); color: #1B1005">Done</button>
+            <div style="flex: 1 1 100%; color: #A9ADB8; font-size: 13px; overflow-wrap: anywhere">Contains: {{mp.auto}}</div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+    <sc-if value="{{saveClosed}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <span style="flex: 1 1 220px; min-width: 0; color: #D9D7D0; font-size: 14px">{{presetStatus}}</span>
+        <button onClick="{{openSave}}" disabled="{{isMatched}}" style="flex: 1 0 auto; max-width: clamp(230px, calc((640px - 100cqw) * 999), 100%); min-height: 48px; padding: 8px 16px; border-radius: 12px; font-weight: 600; border: 1.5px solid {{saveBorder}}; background: transparent; color: {{saveColor}}">Save as a preset</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{saveOpen}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+        <label style="flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Name</span>
+          <input type="text" value="{{saveName}}" onChange="{{setSaveName}}" placeholder="Audiobooks" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <label style="flex: 2 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Short description (optional)</span>
+          <input type="text" value="{{saveDesc}}" onChange="{{setSaveDesc}}" placeholder="What it is for" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <div style="flex: 1 0 auto; max-width: clamp(236px, calc((640px - 100cqw) * 999), 100%); display: flex; gap: 8px">
+          <button onClick="{{savePreset}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 0; background: var(--accent); color: #1B1005">Save preset</button>
+          <button onClick="{{cancelSave}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 1px solid #5A606D; background: transparent; color: #F2F0EA">Cancel</button>
+        </div>
+      </div>
+      <div style="color: #A9ADB8; font-size: 13px">{{saveHint}}</div>
+    </sc-if>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 14px 28px; padding: 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+    <div style="flex: 1 1 260px; min-width: 0">
+      <div style="font-weight: 600">Remembered between visits</div>
+      <ul style="margin: 6px 0 0; padding-left: 18px; color: #D9D7D0; font-size: 14px; display: flex; flex-direction: column; gap: 4px">
+        <li>Presets: format, extras, splitting, folder and file layout, clean-ups, find and replace</li>
+        <li>Your save locations</li>
+        <li>The theme and these settings</li>
+        <li>The Downloads list, including anything that failed</li>
+      </ul>
+    </div>
+    <div style="flex: 1 1 260px; min-width: 0">
+      <div style="font-weight: 600">Starts fresh each time</div>
+      <ul style="margin: 6px 0 0; padding-left: 18px; color: #D9D7D0; font-size: 14px; display: flex; flex-direction: column; gap: 4px">
+        <li>The link you pasted</li>
+        <li>Which videos you ticked</li>
+        <li>Names you typed by hand for one download</li>
+        <li>An exact format picked from the full list</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{destOpen}}" hint-placeholder-val="{{false}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between">
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Save locations</h2>
+    <button onClick="{{toggleDest}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid #3A3F4A; background: transparent; color: #F2F0EA; font-weight: 600">Done</button>
+  </div>
+  <p style="margin: -8px 0 0; color: #A9ADB8">Folders on Office PC. Pick where this download goes, or add and remove places.</p>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{dests}}" as="d" hint-placeholder-count="3">
+      <div style="display: flex; gap: 8px; align-items: stretch">
+        <button onClick="{{d.go}}" aria-pressed="{{d.sel}}" style="flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{d.border}}; background: {{d.bg}}">
+          <span aria-hidden="true" style="flex: 0 0 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid {{d.dot}}; background: {{d.dotFill}}; box-shadow: inset 0 0 0 3px #191B20"></span>
+          <span style="flex: 1 1 auto; min-width: 0">
+            <span style="display: block; font-weight: 600">{{d.name}}</span>
+            <span style="display: block; color: #A9ADB8; font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere">{{d.path}}</span>
+          </span>
+          <span style="flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--accent)">{{d.tag}}</span>
+        </button>
+        <button onClick="{{d.remove}}" aria-label="{{d.removeAria}}" disabled="{{d.locked}}" style="flex: 0 0 48px; border-radius: 12px; border: 1px solid #3A3F4A; background: transparent; color: {{d.removeColor}}; display: flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg>
+        </button>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+    <div style="font-weight: 600">Add a place</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+      <label style="flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Name</span>
+        <input type="text" value="{{newName}}" onChange="{{setNewName}}" placeholder="Documentaries" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #101114; color: #F2F0EA; font: inherit">
+      </label>
+      <label style="flex: 3 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Folder path</span>
+        <input type="text" value="{{newPath}}" onChange="{{setNewPath}}" placeholder="D:\Media\Documentaries" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #101114; color: #F2F0EA; font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 14px">
+      </label>
+      <button onClick="{{addDest}}" style="flex: 1 0 auto; height: 48px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: #1B1005; font-weight: 600">Add to list</button>
+    </div>
+    <sc-if value="{{hasDestError}}" hint-placeholder-val="{{false}}">
+      <div role="alert" style="color: var(--bad); font-size: 14px; font-weight: 600">{{destError}}</div>
+    </sc-if>
+    <div style="color: #A9ADB8; font-size: 13px">The folder is on Office PC. If it does not exist yet, it is created on the first download.</div>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{isSettings}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(25px, 3.4cqw, 36px); line-height: 1.1; letter-spacing: -0.02em">Paste a link. Pick what you want. Done.</h1>
+  <p style="margin: 0; color: #A9ADB8; max-width: 640px; text-wrap: balance">Works with single videos and whole playlists. Files are saved on your computer, not on this device.</p>
+  <label for="url" style="font-size: 13px; font-weight: 600; color: #A9ADB8">Video or playlist link</label>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: -6px">
+    <input id="url" type="url" value="{{url}}" onChange="{{setUrl}}" placeholder="https://" style="box-sizing: border-box; flex: 999 1 260px; min-width: 0; height: 52px; padding: 0 16px; border-radius: 12px; border: 1.5px solid #3A3F4A; background: #101114; color: #F2F0EA; font: inherit; font-size: 16px">
+    <button onClick="{{lookup}}" style="flex: 1 0 auto; height: 52px; padding: 0 24px; border: 0; border-radius: 12px; background: var(--accent); color: #1B1005; font-weight: 600; font-size: 16px">Look it up</button>
+  </div>
+  <sc-if value="{{lookupError}}" hint-placeholder-val="{{false}}">
+    <div role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--bad); background: var(--bad-bg)">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 1px; color: var(--bad)"><path d="M12 3l10 18H2z"></path><path d="M12 10v5"></path><path d="M12 18v.5"></path></svg>
+      <div><div style="font-weight: 600">That does not look like a link</div><div style="color: #D9D7D0; font-size: 14px">Copy the address from your browser's address bar. It should start with https://</div></div>
+    </div>
+  </sc-if>
+  <div style="display: flex; flex-direction: column; gap: 8px; max-width: 700px">
+    <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Or try a sample link</span>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px">
+      <sc-for list="{{samples}}" as="sm" hint-placeholder-count="3">
+        <button onClick="{{sm.go}}" aria-pressed="{{sm.sel}}" style="min-height: 44px; padding: 8px 14px; border-radius: 12px; color: #F2F0EA; font-size: 14px; text-align: center; border: 1.5px solid {{sm.border}}; background: {{sm.bg}}">{{sm.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-wrap: wrap; gap: 18px; align-items: center">
+  <div aria-hidden="true" style="flex: 0 0 190px; aspect-ratio: 16 / 9; border-radius: 10px; background: #20232A; border: 1px dashed #4A4F5B; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; color: #A9ADB8; font-size: 12px">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5z"></path></svg>
+    Thumbnail
+  </div>
+  <div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ok)">{{foundLabel}}</div>
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; line-height: 1.2">{{title}}</h2>
+    <div style="color: #A9ADB8">{{channel}}</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px">
+      <sc-for list="{{facts}}" as="f" hint-placeholder-count="4">
+        <span style="padding: 4px 10px; border-radius: 999px; background: #20232A; border: 1px solid #2E323B; font-size: 13px; color: #D9D7D0">{{f}}</span>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<sc-if value="{{isPl}}" hint-placeholder-val="{{false}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between">
+    <h2 style="margin: 0; font-size: 17px; font-weight: 600">Which videos? <span style="color: #A9ADB8; font-weight: 400">{{pickedLabel}}</span></h2>
+    <button onClick="{{toggleAllPicked}}" style="min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid #3A3F4A; background: transparent; color: var(--accent); font-weight: 600">{{allPickedLabel}}</button>
+  </div>
+  <div style="display: flex; flex-direction: column">
+    <sc-for list="{{plItems}}" as="it" hint-placeholder-count="6">
+      <label style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 0; border-top: 1px solid #2E323B; cursor: pointer">
+        <input type="checkbox" checked="{{it.on}}" onChange="{{it.toggle}}" style="width: 20px; height: 20px; accent-color: var(--accent); flex: 0 0 auto">
+        <span style="color: #A9ADB8; font-family: ui-monospace, Consolas, monospace; font-size: 13px">{{it.n}}</span>
+        <span style="flex: 1 1 auto; min-width: 0">{{it.title}}</span>
+        <span style="color: #A9ADB8; font-size: 13px">{{it.dur}}</span>
+      </label>
+    </sc-for>
+  </div>
+</section>
+</sc-if>
+
+<section style="position: relative; z-index: 4; background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Preset</h2>
+  <p style="margin: -8px 0 0; color: #A9ADB8; text-wrap: pretty">A preset fills in steps 1 to 3, the name clean-ups and the save location. Change anything below and it switches to Custom until you save it.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch">
+    <div style="position: relative; flex: 1 1 300px; max-width: 620px; min-width: 0">
+    <button onClick="{{togglePreset}}" aria-haspopup="listbox" aria-expanded="{{presetOpen}}" style="box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 14px; border-radius: 12px; border: 1.5px solid {{presetBorder}}; background: #101114; color: #F2F0EA; text-align: left">
+      <span style="flex: 1 1 auto; min-width: 0">
+        <span style="display: block; font-weight: 600; font-size: 16px">{{presetName}}</span>
+        <span style="display: block; color: #A9ADB8; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{presetDesc}}</span>
+      </span>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; color: var(--accent)"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+    <sc-if value="{{presetOpen}}" hint-placeholder-val="{{false}}">
+      <div style="position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; box-sizing: border-box; padding: 6px; border-radius: 12px; background: #20232A; border: 1px solid #4A4F5B; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 4px">
+        <sc-if value="{{showFilter}}" hint-placeholder-val="{{true}}">
+          <input type="text" aria-label="Find a preset" value="{{presetFilter}}" onChange="{{setPresetFilter}}" placeholder="Find a preset" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit; height: 44px; background: #101114">
+        </sc-if>
+        <div role="listbox" aria-label="Presets" style="display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5A606D transparent">
+          <sc-for list="{{presetOptions}}" as="po" hint-placeholder-count="6">
+            <button role="option" aria-selected="{{po.sel}}" onClick="{{po.go}}" style="display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border-radius: 8px; border: 0; background: {{po.bg}}; color: #F2F0EA; text-align: left">
+              <span aria-hidden="true" style="flex: 0 0 18px; height: 18px; color: var(--accent)">
+                <sc-if value="{{po.sel}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if>
+              </span>
+              <span style="flex: 1 1 auto; min-width: 0">
+                <span style="display: block; font-weight: 600">{{po.name}}</span>
+                <span style="display: block; color: #A9ADB8; font-size: 13px; overflow-wrap: anywhere">{{po.desc}}</span>
+              </span>
+            </button>
+          </sc-for>
+          <sc-if value="{{noOptions}}" hint-placeholder-val="{{false}}">
+            <div style="padding: 12px 10px; color: #A9ADB8">No preset has that in its name.</div>
+          </sc-if>
+        </div>
+        <button onClick="{{openManager}}" style="min-height: 44px; padding: 8px 10px; border: 0; border-top: 1px solid #3A3F4A; border-radius: 0 0 8px 8px; background: transparent; color: var(--accent); font-weight: 600; text-align: left">Manage presets in Settings</button>
+      </div>
+    </sc-if>
+  </div>
+    <button onClick="{{openSave}}" disabled="{{isMatched}}" style="flex: 1 0 auto; max-width: clamp(230px, calc((640px - 100cqw) * 999), 100%); min-height: 48px; padding: 8px 16px; border-radius: 12px; font-weight: 600; border: 1.5px solid {{saveBorder}}; background: transparent; color: {{saveColor}}">Save as a preset</button>
+  </div>
+  <sc-if value="{{saveOpen}}" hint-placeholder-val="{{false}}">
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+        <label style="flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Name</span>
+          <input type="text" value="{{saveName}}" onChange="{{setSaveName}}" placeholder="Audiobooks" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <label style="flex: 2 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Short description (optional)</span>
+          <input type="text" value="{{saveDesc}}" onChange="{{setSaveDesc}}" placeholder="What it is for" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <div style="flex: 1 0 auto; max-width: clamp(236px, calc((640px - 100cqw) * 999), 100%); display: flex; gap: 8px">
+          <button onClick="{{savePreset}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 0; background: var(--accent); color: #1B1005">Save preset</button>
+          <button onClick="{{cancelSave}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 1px solid #5A606D; background: transparent; color: #F2F0EA">Cancel</button>
+        </div>
+      </div>
+      <div style="color: #A9ADB8; font-size: 13px">{{saveHint}}</div>
+    </div>
+  </sc-if>
+</section>
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; gap: 12px">
+    <span aria-hidden="true" style="flex: 0 0 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700">1</span>
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Choose what to save</h2>
+  </div>
+  <div role="group" aria-label="Video or audio" style="display: flex; flex-wrap: wrap; gap: 10px">
+    <sc-for list="{{kinds}}" as="k" hint-placeholder-count="2">
+      <button onClick="{{k.go}}" aria-pressed="{{k.sel}}" style="flex: 1 1 200px; min-height: 44px; padding: 14px 16px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{k.border}}; background: {{k.bg}}">
+        <div style="font-weight: 600; font-size: 16px">{{k.title}}</div>
+        <div style="color: #A9ADB8; font-size: 13px">{{k.sub}}</div>
+      </button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{isVideo}}" hint-placeholder-val="{{true}}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">Picture quality</h3>
+    <p style="margin: 0 0 -6px; color: #A9ADB8; font-size: 13px">These come straight from the site. Nothing is converted.</p>
+    <div role="group" aria-label="Picture quality" style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{qualities}}" as="q" hint-placeholder-count="4">
+        <button onClick="{{q.go}}" aria-pressed="{{q.sel}}" style="flex: 1 1 140px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{q.border}}; background: {{q.bg}}">
+          <div style="font-weight: 600">{{q.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{q.sub}}</div>
+          <div style="margin-top: 6px; font-size: 13px; color: #D9D7D0">{{q.size}}</div>
+        </button>
+      </sc-for>
+    </div>
+    <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">File type</h3>
+    <p style="margin: 0 0 -6px; color: #A9ADB8; font-size: 13px">This only changes the wrapper around the video. The picture is not converted.</p>
+    <div role="group" aria-label="File type" style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{containers}}" as="c" hint-placeholder-count="3">
+        <button onClick="{{c.go}}" aria-pressed="{{c.sel}}" style="flex: 1 1 140px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{c.border}}; background: {{c.bg}}">
+          <div style="font-weight: 600">{{c.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{c.sub}}</div>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{isAudio}}" hint-placeholder-val="{{false}}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">Sound format</h3>
+    <p style="margin: 0 0 -6px; color: #A9ADB8; font-size: 13px">{{soundNote}}</p>
+    <div role="group" aria-label="Sound format" style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{afmts}}" as="a" hint-placeholder-count="4">
+        <button onClick="{{a.go}}" aria-pressed="{{a.sel}}" style="flex: 1 1 140px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{a.border}}; background: {{a.bg}}">
+          <div style="font-weight: 600">{{a.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{a.sub}}</div>
+          <div style="margin-top: 6px; font-size: 13px; color: #D9D7D0">{{a.size}}</div>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+  </sc-if>
+
+  <button onClick="{{toggleAll}}" aria-expanded="{{showAll}}" style="align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: var(--accent); font-weight: 600">{{allLabel}}</button>
+  <sc-if value="{{showAll}}" hint-placeholder-val="{{false}}">
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <p style="margin: 0; color: #A9ADB8; font-size: 14px">{{listHint}}</p>
+    <div style="overflow-x: auto; border: 1px solid #2E323B; border-radius: 12px; scrollbar-width: thin; scrollbar-color: #5A606D transparent">
+      <div style="min-width: 500px; display: flex; flex-direction: column">
+        <div style="display: grid; grid-template-columns: 20px 52px minmax(0, 1fr) minmax(0, 1.3fr) 72px; gap: 10px; padding: 10px 14px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A9ADB8">
+          <span></span><span>ID</span><span>Quality</span><span>Made with</span><span style="text-align: right">Size</span>
+        </div>
+        <sc-for list="{{formats}}" as="fm" hint-placeholder-count="7">
+          <button onClick="{{fm.go}}" aria-pressed="{{fm.sel}}" style="display: grid; grid-template-columns: 20px 52px minmax(0, 1fr) minmax(0, 1.3fr) 72px; gap: 10px; align-items: center; min-height: 44px; padding: 8px 14px; border: 0; border-top: 1px solid #2E323B; text-align: left; color: #F2F0EA; font-size: 14px; background: {{fm.bg}}">
+            <span aria-hidden="true" style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid {{fm.dot}}; background: {{fm.dotFill}}; box-shadow: inset 0 0 0 3px #191B20"></span>
+            <span style="font-family: ui-monospace, Consolas, monospace; color: {{fm.idColor}}">{{fm.id}}</span><span>{{fm.q}}</span><span style="color: #A9ADB8">{{fm.codec}}</span><span style="text-align: right">{{fm.size}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+</section>
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 6px">
+  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px">
+    <span aria-hidden="true" style="flex: 0 0 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700">2</span>
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Add the extras</h2>
+  </div>
+  <sc-for list="{{extras}}" as="x" hint-placeholder-count="5">
+    <div style="border-top: 1px solid #2E323B; padding: 12px 0; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 14px">
+        <div style="flex: 1 1 auto; min-width: 0">
+          <div id="{{x.labelId}}" style="font-weight: 600; color: {{x.titleColor}}">{{x.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{x.sub}}</div>
+        </div>
+        <button role="switch" aria-checked="{{x.on}}" aria-labelledby="{{x.labelId}}" disabled="{{x.off}}" onClick="{{x.flip}}" style="flex: 0 0 52px; width: 52px; height: 44px; padding: 7px 0; border: 0; background: transparent">
+          <span style="display: block; width: 52px; height: 30px; border-radius: 999px; box-sizing: border-box; padding: 3px; background: {{x.track}}; transition: background 0.15s">
+            <span style="display: block; width: 24px; height: 24px; border-radius: 50%; background: {{x.knobColor}}; margin-left: {{x.knob}}; transition: margin-left 0.15s"></span>
+          </span>
+        </button>
+      </div>
+      <sc-if value="{{x.hasChips}}" hint-placeholder-val="{{false}}">
+        <div role="group" aria-label="{{x.chipsLabel}}" style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{x.chips}}" as="ch" hint-placeholder-count="3">
+            <button onClick="{{ch.go}}" aria-pressed="{{ch.sel}}" style="min-height: 44px; padding: 8px 14px; border-radius: 999px; color: #F2F0EA; font-size: 14px; border: 1.5px solid {{ch.border}}; background: {{ch.bg}}">{{ch.label}}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </sc-for>
+</section>
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; gap: 12px">
+    <span aria-hidden="true" style="flex: 0 0 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700">3</span>
+    <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Split and name your files</h2>
+  </div>
+
+  <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">What becomes a file?</h3>
+  <div role="group" aria-label="What becomes a file" style="display: flex; flex-wrap: wrap; gap: 10px">
+    <sc-for list="{{splits}}" as="sp" hint-placeholder-count="2">
+      <button onClick="{{sp.go}}" aria-pressed="{{sp.sel}}" style="flex: 1 1 220px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{sp.border}}; background: {{sp.bg}}">
+        <div style="font-weight: 600">{{sp.title}}</div>
+        <div style="color: #A9ADB8; font-size: 13px">{{sp.sub}}</div>
+      </button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{showSrc}}" hint-placeholder-val="{{true}}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <h3 style="margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: #A9ADB8">Where do the artist and album names come from?</h3>
+    <div role="group" aria-label="Where names come from" style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{srcs}}" as="sr" hint-placeholder-count="2">
+        <button onClick="{{sr.go}}" aria-pressed="{{sr.sel}}" style="flex: 1 1 220px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{sr.border}}; background: {{sr.bg}}">
+          <div style="font-weight: 600">{{sr.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{sr.sub}}</div>
+        </button>
+      </sc-for>
+    </div>
+    <p style="margin: -6px 0 0; color: #A9ADB8; font-size: 13px">Extras like "(Full Album)" are removed from the names.</p>
+  </div>
+  </sc-if>
+
+  <h3 style="margin: 8px 0 -8px; font-size: 16px; font-weight: 600">Build the folders and the file name</h3>
+  <p style="margin: 0; color: #A9ADB8">Each row is one level. Folders sit inside each other from top to bottom, and the last row is the file itself.</p>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Start from a ready-made layout</span>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px">
+      <sc-for list="{{recipes}}" as="rc" hint-placeholder-count="4">
+        <button onClick="{{rc.go}}" aria-pressed="{{rc.sel}}" style="min-height: 44px; padding: 8px 14px; border-radius: 12px; color: #F2F0EA; font-size: 14px; text-align: left; border: 1.5px solid {{rc.border}}; background: {{rc.bg}}">{{rc.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{levels}}" as="lv" hint-placeholder-count="3">
+      <div style="position: relative; margin-left: {{lv.indent}}; padding: 10px 12px; border-radius: 12px; background: #101114; border: 1.5px solid {{lv.border}}; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <span style="flex: 0 0 96px; min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #A9ADB8">
+            <sc-if value="{{lv.isFolder}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></sc-if>
+            <sc-if value="{{lv.isFile}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M14 3v5h5"></path></svg></sc-if>
+            {{lv.name}}
+          </span>
+          <div style="flex: 1 1 calc((640px - 100cqw) * 999); min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-right: clamp(0px, calc((100cqw - 640px) * 999), 104px)">
+          <sc-for list="{{lv.used}}" as="u" hint-placeholder-count="1">
+            <button onClick="{{u.remove}}" aria-label="{{u.aria}}" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px 8px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #1B1005; font-weight: 600">
+              {{u.label}}
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
+            </button>
+          </sc-for>
+          <sc-if value="{{lv.empty}}" hint-placeholder-val="{{false}}">
+            <span style="color: #A9ADB8; font-size: 13px">{{lv.emptyText}}</span>
+          </sc-if>
+          <button onClick="{{lv.toggleAdd}}" aria-expanded="{{lv.open}}" style="min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1.5px dashed #5A606D; background: transparent; color: var(--accent); font-weight: 600">{{lv.addLabel}}</button>
+          </div>
+          <div style="position: absolute; top: 10px; right: 12px; display: flex; gap: 8px">
+          <sc-if value="{{lv.canUp}}" hint-placeholder-val="{{false}}">
+            <button onClick="{{lv.up}}" aria-label="{{lv.upAria}}" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #3A3F4A; background: transparent; color: #A9ADB8; display: flex; align-items: center; justify-content: center">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M6 11l6-6 6 6"></path></svg>
+            </button>
+          </sc-if>
+          <sc-if value="{{lv.canRemove}}" hint-placeholder-val="{{true}}">
+            <button onClick="{{lv.remove}}" aria-label="{{lv.removeAria}}" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #3A3F4A; background: transparent; color: #A9ADB8; display: flex; align-items: center; justify-content: center">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
+            </button>
+          </sc-if>
+        </div>
+        </div>
+        <sc-if value="{{lv.open}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid #2E323B">
+            <sc-for list="{{lv.avail}}" as="p" hint-placeholder-count="4">
+              <button onClick="{{p.add}}" style="min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1.5px dashed #5A606D; background: transparent; color: #F2F0EA; text-align: left">+ {{p.label}} <span style="color: #A9ADB8; font-size: 13px">{{p.eg}}</span></button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+    <button onClick="{{addFolder}}" style="align-self: flex-start; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1.5px dashed #5A606D; background: transparent; color: #F2F0EA">+ Add a folder</button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px; max-width: 460px">
+    <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Join pieces with</span>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <sc-for list="{{seps}}" as="se" hint-placeholder-count="3">
+        <button onClick="{{se.go}}" aria-pressed="{{se.sel}}" style="min-height: 44px; padding: 8px 10px; border-radius: 12px; color: #F2F0EA; font-size: 14px; text-align: center; border: 1.5px solid {{se.border}}; background: {{se.bg}}"><span style="display: block">{{se.label}}</span><span style="display: block; color: #A9ADB8; font-family: ui-monospace, Consolas, monospace; font-size: 13px">{{se.eg}}</span></button>
+      </sc-for>
+    </div>
+  </div>
+
+  <sc-if value="{{showClash}}" hint-placeholder-val="{{false}}">
+  <div role="alert" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px; border-radius: 12px; border: 1.5px solid var(--warn); background: var(--warn-bg)">
+    <div style="flex: 1 1 240px; min-width: 0">
+      <div style="font-weight: 600; color: var(--warn)">Several files would get the same name</div>
+      <div style="color: #D9D7D0; font-size: 14px">{{clashText}}</div>
+    </div>
+    <button onClick="{{fixClash}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 0; background: var(--warn); color: var(--on-warn); font-weight: 600">Fix it for me</button>
+  </div>
+  </sc-if>
+
+  <div style="display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; background: #20232A">
+    <div style="font-size: 13px; font-weight: 600; color: var(--ok); margin-bottom: 4px">This is what you will get</div>
+    <sc-for list="{{tree}}" as="ln" hint-placeholder-count="8">
+      <div style="display: flex; align-items: flex-start; gap: 8px; padding-left: {{ln.pad}}; color: {{ln.color}}; font-weight: {{ln.weight}}; font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 21px">
+        <sc-if value="{{ln.isFolder}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: var(--accent)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></sc-if>
+        <sc-if value="{{ln.isFile}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: #A9ADB8"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M14 3v5h5"></path></svg></sc-if>
+        <span style="min-width: 0; overflow-wrap: anywhere; text-decoration: {{ln.deco}}; text-underline-offset: 3px">{{ln.text}}</span>
+      </div>
+    </sc-for>
+    <sc-if value="{{hasMore}}" hint-placeholder-val="{{true}}">
+      <div style="color: #A9ADB8; font-size: 13px; margin-top: 4px">{{moreText}}</div>
+    </sc-if>
+  </div>
+</section>
+
+</div>
+
+<aside style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Ready to go</h2>
+  <dl style="margin: 0; display: flex; flex-direction: column">
+    <sc-for list="{{summary}}" as="r" hint-placeholder-count="5">
+      <div style="display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid #2E323B">
+        <dt style="flex: 0 0 76px; color: #A9ADB8; font-size: 13px; padding-top: 1px">{{r.k}}</dt>
+        <dd style="margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere">{{r.v}}</dd>
+      </div>
+    </sc-for>
+  </dl>
+  <button onClick="{{goReview}}" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--accent); color: #1B1005; font-weight: 600; font-size: 17px">
+    
+    {{nextLabel}}
+  </button>
+  <p style="margin: -4px 0 0; color: #A9ADB8; font-size: 13px">Nothing downloads yet. You confirm on the next screen.</p>
+  <button onClick="{{toggleCmd}}" aria-expanded="{{showCmd}}" style="align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #A9ADB8; text-decoration: underline; text-underline-offset: 3px">{{cmdLabel}}</button>
+  <sc-if value="{{showCmd}}" hint-placeholder-val="{{false}}">
+    <pre style="margin: 0; padding: 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B; color: #D9D7D0; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere">{{cmd}}</pre>
+  </sc-if>
+</section>
+</sc-if>
+
+<section id="fetch-downloads" style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 4px">
+  <h2 style="margin: 0 0 8px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Downloads</h2>
+  <sc-for list="{{queue}}" as="d" hint-placeholder-count="3">
+    <div style="border-top: 1px solid #2E323B; padding: 12px 0; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 10px; align-items: flex-start; justify-content: space-between">
+        <div style="min-width: 0">
+          <div style="font-weight: 600; overflow-wrap: anywhere">{{d.title}}</div>
+          <div style="color: #A9ADB8; font-size: 13px">{{d.meta}}</div>
+        </div>
+        <span style="flex: 0 0 auto; font-size: 13px; font-weight: 600; color: {{d.color}}">{{d.label}}</span>
+      </div>
+      <div role="progressbar" aria-label="{{d.title}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{d.pct}}" style="height: 6px; border-radius: 999px; background: #2E323B; overflow: hidden">
+        <div style="height: 100%; border-radius: 999px; width: {{d.w}}; background: {{d.color}}; transition: width 0.35s linear"></div>
+      </div>
+      <sc-if value="{{d.failed}}" hint-placeholder-val="{{false}}">
+        <div role="alert" style="display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; border: 1.5px solid var(--bad); background: var(--bad-bg)">
+          <div style="display: flex; gap: 10px; align-items: flex-start">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 1px; color: var(--bad)"><path d="M12 3l10 18H2z"></path><path d="M12 10v5"></path><path d="M12 18v.5"></path></svg>
+            <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
+              <div style="font-weight: 600">{{d.errTitle}}</div>
+              <div style="color: #D9D7D0; font-size: 14px">{{d.errWhy}}</div>
+              <div style="font-size: 14px"><strong style="font-weight: 600">What to do:</strong> {{d.errFix}}</div>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-if value="{{d.canRetry}}" hint-placeholder-val="{{true}}">
+              <button onClick="{{d.retry}}" style="min-height: 44px; padding: 8px 14px; border-radius: 10px; font-weight: 600; border: 0; background: var(--accent); color: #1B1005">Try again</button>
+            </sc-if>
+            <button onClick="{{d.remove}}" style="min-height: 44px; padding: 8px 14px; border-radius: 10px; font-weight: 600; border: 1px solid #5A606D; background: transparent; color: #F2F0EA">Remove</button>
+            <button onClick="{{d.toggleDetail}}" aria-expanded="{{d.showDetail}}" style="min-height: 44px; padding: 8px 14px; border-radius: 10px; font-weight: 600; border: 0; background: transparent; color: #D9D7D0; text-decoration: underline; text-underline-offset: 3px; padding: 8px 4px">{{d.detailLabel}}</button>
+          </div>
+          <sc-if value="{{d.showDetail}}" hint-placeholder-val="{{false}}">
+            <pre style="margin: 0; padding: 10px; border-radius: 8px; background: #101114; border: 1px solid #2E323B; color: #D9D7D0; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere">{{d.detail}}</pre>
+          </sc-if>
+        </div>
+      </sc-if>
+    </div>
+  </sc-for>
+</section>
+
+</aside>
+</div>
+
+</div>
+</sc-if>
+<sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <button onClick="{{goSettings}}" style="align-self: flex-start; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 18px 8px 14px; border-radius: 999px; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, #191B20); color: #F2F0EA; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"></path><path d="M11 6l-6 6 6 6"></path></svg>Back to settings</button>
+  <div style="margin: 4px 0 -8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ok)">Step 4 · Last stop before saving</div>
+  <h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(25px, 3.4cqw, 36px); line-height: 1.1; letter-spacing: -0.02em">Check the names before you save</h1>
+  <p style="margin: 0; color: #A9ADB8; max-width: 700px; text-wrap: pretty">These names came from the video titles and chapter lists. Fix anything that looks wrong now. Once the files are saved, FrostByte leaves them alone.</p>
+  <div style="color: #A9ADB8">Folder layout from step 3: <strong style="color: #F2F0EA; font-weight: 600">{{layoutLabel}}</strong>. It stays as it is. You are only correcting the names that go into it.</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Quick clean-ups</h2>
+  <p style="margin: -8px 0 0; color: #A9ADB8">These apply to every name at once. Anything you type yourself always wins.</p>
+  
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #101114; border: 1px solid #2E323B">
+    <sc-if value="{{saveClosed}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <span style="flex: 1 1 220px; min-width: 0; color: #D9D7D0; font-size: 14px">{{presetStatus}}</span>
+        <button onClick="{{openSave}}" disabled="{{isMatched}}" style="flex: 1 0 auto; max-width: clamp(230px, calc((640px - 100cqw) * 999), 100%); min-height: 48px; padding: 8px 16px; border-radius: 12px; font-weight: 600; border: 1.5px solid {{saveBorder}}; background: transparent; color: {{saveColor}}">Save as a preset</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{saveOpen}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+        <label style="flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Name</span>
+          <input type="text" value="{{saveName}}" onChange="{{setSaveName}}" placeholder="Audiobooks" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <label style="flex: 2 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Short description (optional)</span>
+          <input type="text" value="{{saveDesc}}" onChange="{{setSaveDesc}}" placeholder="What it is for" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #191B20; color: #F2F0EA; font: inherit">
+        </label>
+        <div style="flex: 1 0 auto; max-width: clamp(236px, calc((640px - 100cqw) * 999), 100%); display: flex; gap: 8px">
+          <button onClick="{{savePreset}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 0; background: var(--accent); color: #1B1005">Save preset</button>
+          <button onClick="{{cancelSave}}" style="flex: 1 1 auto; height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; border: 1px solid #5A606D; background: transparent; color: #F2F0EA">Cancel</button>
+        </div>
+      </div>
+      <div style="color: #A9ADB8; font-size: 13px">{{saveHint}}</div>
+    </sc-if>
+  </div>
+  <div role="group" aria-label="Quick clean-ups" style="display: flex; flex-wrap: wrap; gap: 10px">
+    <sc-for list="{{cleans}}" as="c" hint-placeholder-count="3">
+      <button onClick="{{c.go}}" aria-pressed="{{c.sel}}" style="flex: 1 1 220px; min-height: 44px; padding: 12px 14px; border-radius: 12px; text-align: left; color: #F2F0EA; border: 1.5px solid {{c.border}}; background: {{c.bg}}">
+        <div style="font-weight: 600">{{c.title}}</div>
+        <div style="color: #A9ADB8; font-size: 13px">{{c.eg}}</div>
+      </button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+    <label style="flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Find</span>
+      <input type="text" value="{{find}}" onChange="{{setFind}}" placeholder="(Remastered)" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #101114; color: #F2F0EA; font: inherit">
+    </label>
+    <label style="flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">Replace with</span>
+      <input type="text" value="{{repl}}" onChange="{{setRepl}}" placeholder="Leave empty to remove it" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid #3A3F4A; background: #101114; color: #F2F0EA; font: inherit">
+    </label>
+    <button onClick="{{addRep}}" style="flex: 1 0 auto; height: 48px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font-weight: 600">Replace everywhere</button>
+  </div>
+  <sc-if value="{{hasReps}}" hint-placeholder-val="{{false}}">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+      <span style="color: #A9ADB8; font-size: 13px">Replacing</span>
+      <sc-for list="{{reps}}" as="r" hint-placeholder-count="1">
+        <button onClick="{{r.remove}}" aria-label="{{r.aria}}" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px 8px 14px; border-radius: 10px; border: 1px solid #3A3F4A; background: #20232A; color: #F2F0EA; font-family: ui-monospace, Consolas, monospace; font-size: 13px">
+          {{r.label}}
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
+        </button>
+      </sc-for>
+    </div>
+  </sc-if>
+</section>
+
+<sc-if value="{{showMerge}}" hint-placeholder-val="{{true}}">
+<div role="status" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 12px; border: 1.5px solid var(--warn); background: var(--warn-bg)">
+  <div style="flex: 1 1 280px; min-width: 0">
+    <div style="font-weight: 600; color: var(--warn)">One artist, two spellings</div>
+    <div style="color: #D9D7D0; font-size: 14px">{{mergeText}}</div>
+  </div>
+  <button onClick="{{merge}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 0; background: var(--warn); color: var(--on-warn); font-weight: 600; text-align: left">{{mergeLabel}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{showYear}}" hint-placeholder-val="{{false}}">
+<div role="status" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 12px; border: 1.5px solid var(--warn); background: var(--warn-bg)">
+  <div style="flex: 1 1 280px; min-width: 0">
+    <div style="font-weight: 600; color: var(--warn)">Check the year</div>
+    <div style="color: #D9D7D0; font-size: 14px">{{yearText}}</div>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+    <sc-if value="{{hasYearUse}}" hint-placeholder-val="{{true}}">
+      <button onClick="{{yearUse}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 0; background: var(--warn); color: var(--on-warn); font-weight: 600">{{yearUseLabel}}</button>
+    </sc-if>
+    <button onClick="{{yearKeep}}" style="min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1.5px solid var(--warn); background: transparent; color: var(--warn); font-weight: 600">{{yearKeepLabel}}</button>
+  </div>
+</div>
+</sc-if>
+
+<sc-for list="{{albums}}" as="al" hint-placeholder-count="4">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 14px">
+  <button onClick="{{al.toggle}}" aria-expanded="{{al.open}}" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px; border: 0; background: transparent; color: #F2F0EA; text-align: left">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; color: var(--accent)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+    <span style="flex: 1 1 auto; min-width: 0">
+      <span style="display: block; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; overflow-wrap: anywhere">{{al.title}}</span>
+      <span style="display: block; color: #A9ADB8; font-size: 13px">{{al.sub}}</span>
+    </span>
+    <span style="flex: 0 0 auto; color: var(--accent); font-weight: 600">{{al.toggleLabel}}</span>
+  </button>
+  <sc-if value="{{al.open}}" hint-placeholder-val="{{false}}">
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; flex-wrap: wrap; gap: 10px">
+      <sc-for list="{{al.fields}}" as="f" hint-placeholder-count="3">
+        <label style="flex: {{f.flex}}; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">{{f.label}}</span>
+          <input type="text" value="{{f.val}}" onChange="{{f.set}}" onFocus="{{f.focus}}" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1.5px solid {{f.border}}; background: #101114; color: #F2F0EA; font: inherit; font-weight: 600">
+          <span style="font-size: 12px; color: #A9ADB8; min-height: 17px; overflow-wrap: anywhere">{{f.was}}</span>
+        </label>
+      </sc-for>
+    </div>
+    <sc-if value="{{al.hasSongs}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column">
+      <div style="display: flex; gap: 12px; padding: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A9ADB8">
+        <span style="flex: 0 0 28px">No.</span><span style="flex: 1 1 240px">{{songHead}}</span><span style="flex: 1 1 220px; max-width: clamp(0px, calc((100cqw - 640px) * 999), 600px); overflow: hidden; white-space: nowrap">File name</span>
+      </div>
+      <sc-for list="{{al.songs}}" as="sg" hint-placeholder-count="8">
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #2E323B">
+          <span style="flex: 0 0 28px; line-height: 44px; color: #A9ADB8; font-family: ui-monospace, Consolas, monospace; font-size: 13px">{{sg.n}}</span>
+          <div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+            <input type="text" aria-label="{{sg.aria}}" value="{{sg.val}}" onChange="{{sg.set}}" onFocus="{{sg.focus}}" style="box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border-radius: 10px; border: 1.5px solid {{sg.border}}; background: #101114; color: #F2F0EA; font: inherit">
+            <sc-if value="{{sg.changed}}" hint-placeholder-val="{{false}}">
+              <span style="font-size: 12px; color: #A9ADB8; overflow-wrap: anywhere">Was: {{sg.raw}}</span>
+            </sc-if>
+          </div>
+          <div style="flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: clamp(24px, calc((100cqw - 640px) * 999), 44px); margin-left: clamp(0px, calc((640px - 100cqw) * 999), 40px)">
+            <span style="flex: 1 1 auto; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; color: {{sg.fileColor}}">{{sg.file}}</span>
+            <sc-if value="{{sg.manual}}" hint-placeholder-val="{{false}}">
+              <button onClick="{{sg.undo}}" style="flex: 0 0 auto; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid #3A3F4A; background: transparent; color: #A9ADB8">Undo</button>
+            </sc-if>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{al.single}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding-top: 12px; border-top: 1px solid #2E323B">
+        <span style="font-size: 13px; font-weight: 600; color: #A9ADB8">File name</span>
+        <span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; color: {{al.fileColor}}">{{al.file}}</span>
+      </div>
+    </sc-if>
+  </div>
+  </sc-if>
+</section>
+</sc-for>
+
+</div>
+
+<aside style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 12px">
+  <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">{{changedLabel}}</h2>
+  <p style="margin: -4px 0 0; color: #A9ADB8">{{note}}</p>
+  <button onClick="{{download}}" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--accent); color: #1B1005; font-weight: 600; font-size: 17px">{{actionLabel}}</button>
+  <sc-if value="{{hasBarStatus}}" hint-placeholder-val="{{false}}">
+    <div role="status" style="color: var(--ok); font-weight: 600">{{barStatus}}</div>
+    <button onClick="{{goSettings}}" style="align-self: flex-start; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid #3A3F4A; background: transparent; color: #F2F0EA">See all downloads</button>
+  </sc-if>
+  <button onClick="{{reset}}" style="align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #A9ADB8; text-decoration: underline; text-underline-offset: 3px">Put every name back the way it was</button>
+</section>
+</sc-if>
+
+<sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 4px">
+  <h2 style="margin: 0 0 4px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Folders and files</h2>
+  <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A9ADB8; margin-bottom: 6px">
+    <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: var(--ok)"></span>{{changedLegend}}
+  </div>
+  <sc-for list="{{rtree}}" as="ln" hint-placeholder-count="12">
+    <div style="display: flex; align-items: flex-start; gap: 8px; padding-left: {{ln.pad}}; color: {{ln.color}}; font-weight: {{ln.weight}}; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; line-height: 21px">
+      <sc-if value="{{ln.isFolder}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: var(--accent)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></sc-if>
+      <sc-if value="{{ln.isFile}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: #A9ADB8"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M14 3v5h5"></path></svg></sc-if>
+      <span style="min-width: 0; overflow-wrap: anywhere; text-decoration: {{ln.deco}}; text-underline-offset: 3px">{{ln.text}}</span>
+    </div>
+  </sc-for>
+</section>
+</sc-if>
+
+<section style="background: #191B20; border: 1px solid #2E323B; border-radius: 16px; padding: clamp(16px, 2.4cqw, 24px); display: flex; flex-direction: column; gap: 10px">
+  <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">What your player will show</h2>
+  <p style="margin: -4px 0 0; color: #A9ADB8">The tags inside each file come from the same names, so fixing a name fixes both. Example: <span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: #D9D7D0; overflow-wrap: anywhere">{{tagFile}}</span></p>
+  <dl style="margin: 0; display: flex; flex-direction: column">
+    <sc-for list="{{tags}}" as="t" hint-placeholder-count="5">
+      <div style="display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid #2E323B">
+        <dt style="flex: 0 0 64px; color: #A9ADB8; font-size: 13px; padding-top: 1px">{{t.k}}</dt>
+        <dd style="margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere">{{t.v}}</dd>
+      </div>
+    </sc-for>
+  </dl>
+</section>
+
+</aside>
+</div>
+
+</div>
+</sc-if>
+</div>
+<div style="display: {{barDisplay}}; position: sticky; bottom: 0; z-index: 5; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: #191B20; border-top: 1px solid #3A3F4A; box-shadow: 0 -12px 24px rgba(0, 0, 0, 0.5)">
+  <sc-if value="{{sheetOpen}}" hint-placeholder-val="{{false}}">
+    <div style="max-height: 480px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px">{{sheetTitle}}</h2>
+        <sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+          <button onClick="{{reset}}" style="min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #A9ADB8; text-decoration: underline; text-underline-offset: 3px">Undo all changes</button>
+        </sc-if>
+      </div>
+      <sc-if value="{{isSettings}}" hint-placeholder-val="{{true}}">
+        <dl style="margin: 0; display: flex; flex-direction: column">
+          <sc-for list="{{summary}}" as="r" hint-placeholder-count="6">
+            <div style="display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid #2E323B">
+              <dt style="flex: 0 0 72px; color: #A9ADB8; font-size: 13px; padding-top: 1px">{{r.k}}</dt>
+              <dd style="margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 14px">{{r.v}}</dd>
+            </div>
+          </sc-for>
+        </dl>
+      </sc-if>
+      <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 10px; background: #101114; border: 1px solid #2E323B">
+        <div style="font-size: 13px; font-weight: 600; color: var(--ok); margin-bottom: 4px">{{treeLabel}}</div>
+        <sc-for list="{{barTree}}" as="ln" hint-placeholder-count="8">
+        <div style="display: flex; align-items: flex-start; gap: 8px; padding-left: {{ln.pad}}; color: {{ln.color}}; font-weight: {{ln.weight}}; font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px">
+          <sc-if value="{{ln.isFolder}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: var(--accent)"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></sc-if>
+          <sc-if value="{{ln.isFile}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="flex: 0 0 auto; margin-top: 2px; color: #A9ADB8"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M14 3v5h5"></path></svg></sc-if>
+          <span style="min-width: 0; overflow-wrap: anywhere; text-decoration: {{ln.deco}}; text-underline-offset: 3px">{{ln.text}}</span>
+        </div>
+        </sc-for>
+        <sc-if value="{{showMore}}" hint-placeholder-val="{{true}}">
+          <div style="color: #A9ADB8; font-size: 13px; margin-top: 4px">{{moreText}}</div>
+        </sc-if>
+      </div>
+      <sc-if value="{{isSettings}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <button onClick="{{toggleCmd}}" aria-expanded="{{showCmd}}" style="align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #A9ADB8; text-decoration: underline; text-underline-offset: 3px">{{cmdLabel}}</button>
+          <sc-if value="{{showCmd}}" hint-placeholder-val="{{false}}">
+            <pre style="margin: 0; padding: 12px; border-radius: 10px; background: #101114; border: 1px solid #2E323B; color: #D9D7D0; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere">{{cmd}}</pre>
+          </sc-if>
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{sheetClosed}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #A9ADB8"><span>{{barLabel}}</span><span style="color: var(--ok)">{{barCount}}</span></div>
+      <div style="font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: {{liveDirColor}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{liveDir}}</div>
+      <div style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; font-weight: 600; color: {{liveFileColor}}; overflow-wrap: anywhere">{{liveFile}}</div>
+    </div>
+  </sc-if>
+  <div style="display: flex; gap: 8px">
+    <sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+      <button onClick="{{goSettings}}" aria-label="Back to settings" style="flex: 0 0 48px; height: 48px; border-radius: 12px; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, #191B20); color: #F2F0EA; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"></path><path d="M11 6l-6 6 6 6"></path></svg></button>
+    </sc-if>
+    <button onClick="{{toggleSheet}}" aria-expanded="{{sheetOpen}}" style="flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 10px; border-radius: 12px; border: 1.5px solid #5A606D; background: transparent; color: #F2F0EA; font-weight: 600; font-size: 14px">{{sheetLabel}}</button>
+    <button onClick="{{barAction}}" style="flex: 1.2 1 0; min-width: 0; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; background: var(--accent); color: #1B1005; font-weight: 600; font-size: 15px">{{barButton}}</button>
+  </div>
+  <sc-if value="{{hasBarStatus}}" hint-placeholder-val="{{false}}">
+    <div role="status" style="color: var(--ok); font-weight: 600; font-size: 14px">{{barStatus}}</div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF8A3D","options":["#FF8A3D","#7CC4FF","#B8E356","#F4A6C6"]},"start":{"editor":"enum","options":["settings","review"],"default":"settings"},"compact":{"editor":"boolean","default":false},"demo":{"editor":"boolean","default":false},"theme":{"editor":"enum","options":["color","mono"],"default":"color"},"panel":{"editor":"enum","options":["none","settings"],"default":"none"},"$preview":{"width":1360,"height":3470}}'>
+class Component extends DCLogic {
+  state = {
+    screen: null,
+    sample: 'playlist', url: 'https://youtube.com/playlist?list=sample-albums',
+    kind: 'audio', quality: '1080', container: 'mp4', afmt: 'mp3', showAll: false, fmtId: null,
+    ex: { meta: true, thumb: true, subs: true, chapters: true, sponsor: false },
+    langs: { en: true }, cats: { sponsor: true, selfpromo: true },
+    split: true, folders: [['artist'], ['title']], file: ['track', 'song'], openLevel: null, sep: ' - ', src: 'title',
+    picked: [true, true, true, true],
+    destOpen: false, dest: 1, showCmd: false, sheet: false, nextId: 3,
+    clean: { nums: true, brackets: false, caps: false }, find: '', repl: '', reps: [], edits: {}, open: {}, last: null, yearOk: {},
+    dests: [{ name: 'Videos', path: 'D:\\Media\\Videos' }, { name: 'Music', path: 'D:\\Media\\Music' }, { name: 'Movies', path: 'D:\\Media\\Movies' }],
+    newName: '', newPath: '', destError: '', errOpen: {}, lookupError: false,
+    theme: null, settingsOpen: null, presets: Component.starter(), presetOpen: false, presetFilter: '', editId: null, saveOpen: false, saveName: '', saveDesc: '',
+    queue: [
+      { id: 1, title: 'Pour-over coffee, start to finish', meta: 'Video \u00b7 720p \u00b7 MP4', pct: 64, status: 'run', hold: true },
+      { id: -1, title: 'Evening news roundup', meta: 'Video \u00b7 1080p \u00b7 MP4', pct: 37, status: 'fail', err: { title: 'The connection dropped', why: 'Office PC lost its internet connection partway through.', fix: 'Check that Office PC is online, then press Try again.', detail: 'ERROR: unable to download video data: <urlopen error [Errno 11001] getaddrinfo failed>', retry: true } },
+      { id: -2, title: 'Members-only studio tour', meta: 'Video \u00b7 720p \u00b7 MP4', pct: 0, status: 'fail', err: { title: 'This video is private', why: 'The uploader has restricted it, so it cannot be downloaded.', fix: 'Nothing can be saved for now. If it becomes public again, paste the link and try once more.', detail: "ERROR: [youtube] sample: Private video. Sign in if you've been granted access to this video", retry: false } },
+      { id: 2, title: 'Morning focus mix', meta: 'Audio \u00b7 MP3', pct: 100, status: 'done' }
+    ]
+  };
+
+  static starter() {
+    const base = { kind: 'av', quality: '1080', container: 'mp4', afmt: 'mp3', ex: { meta: true, thumb: true, subs: true, chapters: true, sponsor: false }, langs: { en: true }, cats: { sponsor: true, selfpromo: true }, split: false, folders: [], file: ['title'], sep: ' - ', src: 'title', clean: { nums: true, brackets: false, caps: false }, reps: [], destName: 'Videos' };
+    const make = (over) => Object.assign(JSON.parse(JSON.stringify(base)), over);
+    return [
+      { id: 'music', name: 'Music albums', desc: 'One file per song, in Artist and Album folders', data: make({ kind: 'audio', split: true, folders: [['artist'], ['title']], file: ['track', 'song'], destName: 'Music' }) },
+      { id: 'movies', name: 'Movies', desc: 'A folder and file named Title (Year)', data: make({ folders: [['movie']], file: ['movie'], clean: { nums: true, brackets: true, caps: false }, destName: 'Movies' }) },
+      { id: 'video', name: 'Quick video', desc: 'One MP4, named by its title', data: make({}) },
+      { id: 'podcasts', name: 'Podcasts', desc: 'Audio only, a folder per channel, dated', data: make({ kind: 'audio', afmt: 'm4a', folders: [['artist']], file: ['date', 'title'], destName: 'Music' }) },
+      { id: 'lectures', name: 'Lectures by chapter', desc: 'Each chapter becomes its own video', data: make({ quality: '720', split: true, folders: [['artist'], ['title']], file: ['track', 'song'] }) },
+      { id: 'small', name: 'Small phone copies', desc: '480p to save space', data: make({ quality: '480' }) }
+    ];
+  }
+
+  snapshot() {
+    const s = this.state;
+    const o = {};
+    ['kind', 'quality', 'container', 'afmt', 'ex', 'langs', 'cats', 'split', 'folders', 'file', 'sep', 'src', 'clean', 'reps'].forEach((k) => { o[k] = s[k]; });
+    o.destName = s.dests[Math.min(s.dest, s.dests.length - 1)].name;
+    return JSON.parse(JSON.stringify(o));
+  }
+
+  usePreset(id, extra) {
+    const pr = this.state.presets.find((x) => x.id === id);
+    if (!pr) return;
+    const d = JSON.parse(JSON.stringify(pr.data));
+    const at = this.state.dests.findIndex((x) => x.name === d.destName);
+    delete d.destName;
+    this.setState(Object.assign(d, { dest: at >= 0 ? at : this.state.dest, openLevel: null, fmtId: null }, extra || {}));
+  }
+
+  componentDidMount() {
+    if (this.props.demo) this.setState({ destOpen: true, lookupError: true, url: 'cool video about boats', errOpen: { '-1': true }, newName: 'Documentaries', newPath: 'Media\\Docs', destError: 'That is not a full folder path. It should look like D:\\Media\\Movies' });
+  }
+
+  componentDidUpdate() {
+    if (this.state.saveOpen && this.matched) this.setState({ saveOpen: false });
+  }
+
+  componentWillUnmount() { clearInterval(this.timer); }
+
+  tick() {
+    let any = false;
+    const queue = this.state.queue.map((d) => {
+      if (d.status !== 'run' || d.hold) return d;
+      any = true;
+      const pct = Math.min(100, d.pct + 4);
+      return Object.assign({}, d, { pct: pct, status: pct >= 100 ? 'done' : 'run' });
+    });
+    if (any) this.setState({ queue: queue });
+    else { clearInterval(this.timer); this.timer = null; }
+  }
+
+  load(sample) {
+    const pl = sample === 'playlist';
+    const mv = sample === 'movie';
+    const extra = {
+      sample: sample,
+      url: pl ? 'https://youtube.com/playlist?list=sample-albums' : mv ? 'https://archive.org/details/sample-old-movie' : 'https://youtube.com/watch?v=sample-video',
+      edits: {}, open: {}, last: null, yearOk: {}, lookupError: false
+    };
+    const id = pl ? 'music' : mv ? 'movies' : 'video';
+    if (this.state.presets.some((x) => x.id === id)) this.usePreset(id, extra);
+    else this.setState(extra);
+  }
+
+  go(screen, target) {
+    this.setState({ screen: screen, sheet: false });
+    setTimeout(() => { const el = document.getElementById(target || 'fetch-top'); if (el && el.scrollIntoView) el.scrollIntoView(); }, 0);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const A = 'var(--accent)';
+    const OK = 'var(--ok)';
+    const pick = (sel) => ({ sel: sel, border: sel ? A : '#3A3F4A', bg: sel ? 'color-mix(in srgb, var(--accent) 15%, #191B20)' : '#191B20' });
+    const size = (mb) => (mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB');
+    const pad = (n) => String(n).padStart(2, '0');
+    const isReview = (s.screen || this.props.start || 'settings') === 'review';
+    const compact = !!this.props.compact;
+    const mono = (s.theme || this.props.theme || 'color') === 'mono';
+    const settingsOpen = s.settingsOpen === null ? this.props.panel === 'settings' : s.settingsOpen;
+    const themeVars = mono
+      ? '--accent: #F2F0EA; --ok: #F2F0EA; --warn: #F2F0EA; --bad: #F2F0EA; --warn-bg: #20232A; --bad-bg: #20232A; --on-warn: #101114'
+      : '--accent: ' + (this.props.accent ?? '#FF8A3D') + '; --ok: #4FD1B0; --warn: #F4D35E; --bad: #FF8FA0; --warn-bg: #26230F; --bad-bg: #2A1619; --on-warn: #1B1605';
+    const changedLegend = mono ? 'Underlined names have been changed' : 'Green names have been changed';
+    const isPl = s.sample === 'playlist';
+    const isAudio = s.kind === 'audio';
+    const isMovie = s.sample === 'movie';
+    const CHN = isPl ? 'Blue Hour Records' : isMovie ? 'Silent Era Archive' : 'Harbor Light Workshop';
+    const PLNAME = 'Late Night Jazz Albums';
+    const PL = [
+      { artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', date: '2024-05-17', dur: '41:08', songs: ['01. low tide', '02. Salt And Brass (Remastered)', '03. HARBOR LIGHTS', '04. Gull Song', '05. Who Knows?', '06. Night Ferry [Live]', '07. the long pier', '08. Lanterns Out'] },
+      { artist: 'MARA LINDQVIST TRIO', album: 'Northern Line', date: '2021-10-02', dur: '44:51', songs: ['Northern Line', 'Platform Two', 'Last Train Home', 'Signal Box', 'Snow On The Tracks', 'Carriage Nine', 'Slow Curve', 'Terminus', 'Northern Line (Alternate Take)'] },
+      { artist: 'Oskar Benneth', album: 'Paper Moons', date: '2022-03-11', dur: '38:26', songs: ['1 - Paper Moons', '2 - Half Past Blue', '3 - Sidewalk Waltz', '4 - Corner Table', '5 - Rain Check', '6 - Paper Moons Pt. 2', '7 - Borrowed Umbrella', '8 - Quiet Hands', '9 - Second Set', '10 - Closing Time'] },
+      { artist: 'The Velvet Hours', album: 'Slow Rooms', date: '2025-01-24', dur: '36:40', songs: ['Slow Rooms', 'Lamp Light', 'After the Rain', 'Blue Wallpaper', 'Stairwell', 'Half Asleep', 'Morning, Eventually'] }
+    ];
+    const V = { title: 'Restoring a 1968 Wooden Sailboat', date: '2026-03-14', songs: ['1. The plan', '2. Stripping the old paint', '3. Replacing the ribs', '4. Steam bending', '5. New planking', '6. Caulking the seams', '7. Paint and varnish', '8. Rigging', '9. Launch day'] };
+    const MV = { title: "The Lighthouse Keeper's Daughter (1925) [Full Silent Film, HD Restoration]", date: '2019-06-02', songs: [] };
+    const ONE = isMovie ? MV : V;
+    const fromTitle = isPl && isAudio && s.src === 'title';
+    const sk = fromTitle ? '.t' : '.c';
+    const ITEMS = isPl
+      ? PL.map((p) => ({ rawArtist: fromTitle ? p.artist : CHN, rawTitle: fromTitle ? p.album : p.artist + ' - ' + p.album, rawYear: p.date.slice(0, 4), date: p.date, songs: p.songs }))
+      : [{ rawArtist: CHN, rawTitle: ONE.title, rawYear: ONE.date.slice(0, 4), date: ONE.date, songs: ONE.songs }];
+    const hasChapters = ITEMS.some((it) => it.songs.length > 0);
+    const split = s.split && hasChapters;
+    const pickedIdx = isPl ? s.picked.map((on, i) => (on ? i : -1)).filter((i) => i >= 0) : [0];
+    const count = pickedIdx.length;
+    const firstIdx = count ? pickedIdx[0] : 0;
+
+    const DESTS = s.dests;
+    const di = Math.min(s.dest, DESTS.length - 1);
+    const DEST = DESTS[di];
+
+    const QS = [
+      { id: 'best', title: 'Best available', sub: '4K \u00b7 2160p', mb: 3100 },
+      { id: '1080', title: 'Full HD', sub: '1080p \u00b7 great on TVs', mb: 820 },
+      { id: '720', title: 'HD', sub: '720p \u00b7 good on phones', mb: 410 },
+      { id: '480', title: 'Small file', sub: '480p \u00b7 saves space', mb: 210 }
+    ];
+    const CS = [
+      { id: 'mp4', title: 'MP4', sub: 'Plays on almost anything' },
+      { id: 'mkv', title: 'MKV', sub: 'Holds every extra' },
+      { id: 'webm', title: 'WebM', sub: 'Open format, no cover picture' }
+    ];
+    const AS = [
+      { id: 'mp3', title: 'MP3', sub: 'Plays on everything', mb: 58 },
+      { id: 'm4a', title: 'M4A', sub: 'Good for Apple devices', mb: 39 },
+      { id: 'opus', title: 'Opus', sub: 'The original, not converted', mb: 38 },
+      { id: 'flac', title: 'FLAC', sub: 'Large files, no extra quality', mb: 240 }
+    ];
+    const FS = [
+      { id: '401', q: '2160p \u00b7 60 fps', codec: 'AV1 \u00b7 mp4 \u00b7 video only', mb: 2900 },
+      { id: '313', q: '2160p \u00b7 30 fps', codec: 'VP9 \u00b7 webm \u00b7 video only', mb: 3000 },
+      { id: '137', q: '1080p \u00b7 30 fps', codec: 'H.264 \u00b7 mp4 \u00b7 video only', mb: 780 },
+      { id: '136', q: '720p \u00b7 30 fps', codec: 'H.264 \u00b7 mp4 \u00b7 video only', mb: 372 },
+      { id: '135', q: '480p \u00b7 30 fps', codec: 'H.264 \u00b7 mp4 \u00b7 video only', mb: 172 },
+      { id: '251', q: 'Audio \u00b7 160 kbps', codec: 'Opus \u00b7 webm \u00b7 audio only', mb: 38, ext: 'opus' },
+      { id: '140', q: 'Audio \u00b7 128 kbps', codec: 'AAC \u00b7 m4a \u00b7 audio only', mb: 39, ext: 'm4a' }
+    ];
+    const srcA = FS.find((f) => f.codec.indexOf('audio only') >= 0);
+    const srcAudio = srcA.codec.split(' ')[0] + ', ' + srcA.q.split(' \u00b7 ')[1];
+    const qSel = QS.find((q) => q.id === s.quality);
+    const fRaw = FS.find((f) => f.id === s.fmtId);
+    const isAud = (f) => f.codec.indexOf('audio only') >= 0;
+    const fSel = fRaw && isAud(fRaw) === isAudio ? fRaw : null;
+    const aSel = AS.find((a) => a.id === s.afmt);
+    const qShort = s.quality === 'best' ? '2160p' : s.quality + 'p';
+
+    const thumbOff = !isAudio && s.container === 'webm';
+    const subsOff = isAudio;
+    const exOn = { meta: s.ex.meta, thumb: s.ex.thumb && !thumbOff, subs: s.ex.subs && !subsOff, chapters: s.ex.chapters, sponsor: s.ex.sponsor };
+    const LANGS = [{ id: 'en', label: 'English' }, { id: 'es', label: 'Spanish' }, { id: 'auto', label: 'English (auto-made)' }];
+    const CATS = [{ id: 'sponsor', label: 'Sponsor reads' }, { id: 'selfpromo', label: 'Self-promotion' }, { id: 'interaction', label: '"Like and subscribe" reminders' }, { id: 'intro', label: 'Intros' }, { id: 'outro', label: 'Outros' }];
+    const chipSet = (list, key) => list.map((c) => Object.assign({ label: c.label, go: () => this.setState({ [key]: Object.assign({}, s[key], { [c.id]: !s[key][c.id] }) }) }, pick(!!s[key][c.id])));
+    const EX = [
+      { id: 'meta', title: 'Details inside the file', sub: 'Title, channel, date and description travel with the file.' },
+      { id: 'thumb', title: 'Cover picture', sub: thumbOff ? 'Not available for WebM files. Pick MP4 or MKV to use it.' : 'Use the thumbnail as the cover art.' },
+      { id: 'subs', title: 'Subtitles', sub: subsOff ? 'Only for video files.' : 'Built into the file. Turn them on in your player.', chips: chipSet(LANGS, 'langs'), chipsLabel: 'Subtitle languages' },
+      { id: 'chapters', title: 'Chapters', sub: 'Jump between sections from your player.' },
+      { id: 'sponsor', title: 'Skip sponsors', sub: 'Cut out marked segments using SponsorBlock community data.', chips: chipSet(CATS, 'cats'), chipsLabel: 'Segments to cut' }
+    ];
+    const extras = EX.map((x) => {
+      const off = (x.id === 'thumb' && thumbOff) || (x.id === 'subs' && subsOff);
+      const on = exOn[x.id];
+      return {
+        title: x.title, sub: x.sub, on: on, off: off, labelId: 'ex-' + x.id,
+        titleColor: off ? '#A9ADB8' : '#F2F0EA',
+        track: on ? A : '#3A3F4A', knob: on ? '22px' : '0px', knobColor: on ? '#1B1005' : '#D9D7D0',
+        flip: () => this.setState({ ex: Object.assign({}, s.ex, { [x.id]: !s.ex[x.id] }) }),
+        hasChips: !!x.chips && on, chips: x.chips || [], chipsLabel: x.chipsLabel || ''
+      };
+    });
+
+    /* ---- names: what the link gave us, clean-ups, and anything typed by hand ---- */
+    const numRe = /^\s*\d+\s*[.\-)\]:]+\s*/;
+    const brRe = /\s*[(\[][^)\]]*[)\]]/g;
+    const tcase = (t) => t.toLowerCase().replace(/(^|[\s\-(\[])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    const safe = (t) => t.replace(/[\\/:*?"<>|]/g, '').trim();
+    const clean = (raw, isSong) => {
+      let t = raw;
+      if (s.clean.nums && isSong) t = t.replace(numRe, '');
+      if (s.clean.brackets) t = t.replace(brRe, '');
+      if (s.clean.caps) t = tcase(t);
+      s.reps.forEach((r) => { t = t.split(r.find).join(r.repl); });
+      return t.trim();
+    };
+    const get = (key, raw, isSong, asIs) => {
+      const manual = Object.prototype.hasOwnProperty.call(s.edits, key);
+      const val = manual ? s.edits[key] : asIs ? raw : clean(raw, isSong);
+      return { key: key, val: val, manual: manual, changed: val !== raw };
+    };
+    const setEdit = (key, last) => (e) => this.setState({ edits: Object.assign({}, s.edits, { [key]: e.target.value }), last: last });
+    const undo = (key) => () => { const e = Object.assign({}, s.edits); delete e[key]; this.setState({ edits: e }); };
+    const onto = (last) => () => { if (!s.last || s.last.i !== last.i || s.last.j !== last.j) this.setState({ last: last }); };
+    const D = ITEMS.map((p, i) => ({
+      artist: get('a' + i + '.artist' + sk, p.rawArtist),
+      title: get('a' + i + '.title' + sk, p.rawTitle),
+      year: get('a' + i + '.year', p.rawYear, false, true),
+      songs: p.songs.map((raw, j) => get('s' + i + '.' + j, raw, true))
+    }));
+
+    /* ---- step 3: split, folders and file name ---- */
+    const L = {
+      artist: isAudio ? 'Artist' : 'Channel',
+      title: isAudio && split ? 'Album' : 'Title',
+      movie: (isAudio && split ? 'Album' : 'Title') + ' (Year)',
+      track: isAudio ? 'Track number' : 'Chapter number',
+      song: isAudio ? 'Song' : 'Chapter title',
+      year: 'Year', date: 'Date', playlist: 'Playlist', plnum: 'Number in playlist', quality: 'Quality'
+    };
+    const PIECES = [
+      { id: 'artist', tpl: fromTitle ? '%(artist)s' : '%(channel)s' },
+      { id: 'title', tpl: fromTitle ? '%(album)s' : '%(title)s' },
+      { id: 'movie', tpl: (fromTitle ? '%(album)s' : '%(title)s') + ' (%(upload_date>%Y)s)' },
+      { id: 'track', tpl: '%(section_number)02d', need: 'split' },
+      { id: 'song', tpl: '%(section_title)s', need: 'split' },
+      { id: 'year', tpl: '%(upload_date>%Y)s' },
+      { id: 'date', tpl: '%(upload_date>%Y-%m-%d)s' },
+      { id: 'playlist', tpl: '%(playlist_title)s', need: 'pl' },
+      { id: 'plnum', tpl: '%(playlist_index)02d', need: 'pl' },
+      { id: 'quality', tpl: '%(height)sp', need: 'video' }
+    ].filter((p) => !p.need || (p.need === 'split' && split) || (p.need === 'pl' && isPl) || (p.need === 'video' && !isAudio));
+    const ok = (id) => PIECES.some((p) => p.id === id);
+    const folders = s.folders.map((f) => f.filter(ok));
+    const file = s.file.filter(ok);
+    const effFile = file.length ? file : split ? ['track', 'song'] : ['title'];
+    const ext = isAudio ? (fSel ? fSel.ext : s.afmt) : s.container;
+    const vals = (i, c, raw) => {
+      const p = ITEMS[i];
+      const d = D[i];
+      return {
+        artist: raw ? p.rawArtist : d.artist.val, title: raw ? p.rawTitle : d.title.val,
+        track: pad(c + 1), song: raw ? p.songs[c] || '' : d.songs[c] ? d.songs[c].val : '',
+        movie: (raw ? p.rawTitle : d.title.val) + ' (' + (raw ? p.rawYear : d.year.val) + ')',
+        year: raw ? p.rawYear : d.year.val, date: p.date, playlist: PLNAME, plnum: pad(i + 1),
+        quality: fSel ? fSel.q.split(' ')[0] : qShort
+      };
+    };
+    const segs = (i, c, raw) => {
+      const v = vals(i, c, raw);
+      const out = folders.filter((f) => f.length).map((f) => safe(f.map((id) => v[id]).join(s.sep)));
+      out.push(safe(effFile.map((id) => v[id]).join(s.sep)) + '.' + ext);
+      return out;
+    };
+    const nOf = (i) => (split ? ITEMS[i].songs.length : 1);
+    const total = pickedIdx.reduce((n, i) => n + nOf(i), 0);
+    const fileWord = split ? (isAudio ? 'songs' : 'chapter files') : 'files';
+    const unit = total === 1 ? 'file' : fileWord;
+    const mkTree = (idxs, per, mark) => {
+      const lines = [{ text: DEST.path, pad: '0px', color: '#A9ADB8', weight: 400, isFolder: true, isFile: false }];
+      const paths = [];
+      let prev = [];
+      idxs.forEach((i) => {
+        const n = nOf(i);
+        const k = Math.min(n, per);
+        let depth = 1;
+        for (let c = 0; c < k; c++) {
+          const p = segs(i, c, false);
+          const r = mark ? segs(i, c, true) : p;
+          paths.push(p.join('\\'));
+          let diff = false;
+          p.forEach((seg, d) => {
+            const last = d === p.length - 1;
+            const hit = seg !== r[d];
+            if (!last && (diff || prev[d] !== seg)) { diff = true; lines.push({ text: seg, pad: (d + 1) * 18 + 'px', color: hit ? OK : '#D9D7D0', weight: 400, isFolder: true, isFile: false }); }
+            if (last) { depth = d + 1; lines.push({ text: seg, pad: depth * 18 + 'px', color: hit ? OK : '#F2F0EA', weight: 600, isFolder: false, isFile: true }); }
+          });
+          prev = p.slice(0, -1);
+        }
+        if (mark && n > k) lines.push({ text: 'and ' + (n - k) + ' more', pad: depth * 18 + 24 + 'px', color: '#A9ADB8', weight: 400, isFolder: false, isFile: false });
+      });
+      return { lines: lines.map((l) => Object.assign({ deco: mono && l.color === OK ? 'underline' : 'none' }, l)), paths: paths };
+    };
+    const st = mkTree(pickedIdx.slice(0, split ? 2 : 4), 3, false);
+    const rt = mkTree(pickedIdx, 3, true);
+    const seen = {};
+    let clash = false;
+    st.paths.forEach((k) => { if (seen[k]) clash = true; seen[k] = 1; });
+    const first = count ? segs(firstIdx, 0, false) : null;
+
+    const mkLevel = (ids, key) => {
+      const isFile = key === 'file';
+      const open = s.openLevel === key;
+      const put = (next) => (isFile ? { file: next } : { folders: folders.map((f, j) => (j === key ? next : f)) });
+      return {
+        name: isFile ? 'File name' : 'Folder ' + (key + 1),
+        isFile: isFile, isFolder: !isFile,
+        indent: Math.min(isFile ? folders.length : key, 4) * 14 + 'px',
+        border: open ? A : '#3A3F4A',
+        used: ids.map((id, n) => ({ label: L[id], aria: 'Remove ' + L[id], remove: () => this.setState(put(ids.filter((x, m) => m !== n))) })),
+        empty: ids.length === 0,
+        emptyText: isFile ? 'Nothing picked, so ' + effFile.map((id) => L[id]).join(' and ') + ' will be used.' : 'Empty, so this folder is skipped.',
+        open: open, addLabel: open ? 'Done' : '+ Add',
+        toggleAdd: () => this.setState({ openLevel: open ? null : key }),
+        avail: PIECES.filter((p) => ids.indexOf(p.id) < 0).map((p) => ({ label: L[p.id], eg: vals(firstIdx, 0, false)[p.id], add: () => this.setState(put(ids.concat([p.id]))) })),
+        canUp: !isFile && key > 0, upAria: isFile ? '' : 'Move folder ' + (key + 1) + ' up',
+        up: () => { const f = folders.slice(); const t = f[key - 1]; f[key - 1] = f[key]; f[key] = t; this.setState({ folders: f, openLevel: null }); },
+        canRemove: !isFile, removeAria: isFile ? '' : 'Remove folder ' + (key + 1),
+        remove: () => this.setState({ folders: folders.filter((f, j) => j !== key), openLevel: null })
+      };
+    };
+    const levels = folders.map((f, i) => mkLevel(f, i)).concat([mkLevel(file, 'file')]);
+
+    const short = { track: '01', plnum: '01' };
+    const rl = (id) => short[id] || L[id];
+    const layoutOf = (fs, fl, sep) => fs.filter((f) => f.length).map((f) => f.map(rl).join(sep)).concat([fl.map(rl).join(sep)]).join('  /  ');
+    const RECIPES = split ? [
+      { folders: [['artist'], ['title']], file: ['track', 'song'] },
+      { folders: [['year'], ['artist'], ['title']], file: ['track', 'song'] },
+      { folders: [['artist', 'title']], file: ['track', 'song'] },
+      { folders: [], file: ['artist', 'title', 'track', 'song'] }
+    ] : [
+      { folders: [], file: ['title'] },
+      { folders: [['artist']], file: ['title'] },
+      { folders: [], file: ['date', 'title'] },
+      { tag: 'Movie:  ', folders: [['movie']], file: ['movie'] }
+    ].concat(isPl ? [{ folders: [['playlist']], file: ['plnum', 'title'] }] : []);
+    const cur = JSON.stringify([folders, file]);
+    const recipes = RECIPES.map((r) => Object.assign({
+      label: (r.tag || '') + layoutOf(r.folders, r.file, ' - '),
+      go: () => this.setState({ folders: r.folders, file: r.file, openLevel: null })
+    }, pick(JSON.stringify([r.folders, r.file]) === cur)));
+    const SEPS = [{ v: ' - ', label: 'Dash', eg: 'A - B' }, { v: '_', label: 'Underscore', eg: 'A_B' }, { v: ' ', label: 'Space', eg: 'A B' }];
+
+    /* ---- step 4: review the names ---- */
+    const usesYear = folders.concat([effFile]).some((f) => f.indexOf('year') >= 0 || f.indexOf('movie') >= 0);
+    const yearPending = (i) => usesYear && !D[i].year.manual && !s.yearOk[i];
+    const titleYear = (i) => { const m = /\((1[89]\d\d|20[0-2]\d)\)/.exec(ITEMS[i].rawTitle); return m && m[1] !== ITEMS[i].rawYear ? m[1] : null; };
+    const pend = pickedIdx.filter(yearPending);
+    const yi = pend.find((i) => titleYear(i));
+    const yFound = yi === undefined ? null : titleYear(yi);
+    let totalChanged = 0;
+    const albums = pickedIdx.map((i) => {
+      const p = ITEMS[i];
+      const d = D[i];
+      const open = s.open[i] === undefined ? i === firstIdx : s.open[i];
+      const songs = split ? d.songs : [];
+      const chg = [d.artist, d.title, d.year].concat(songs).filter((x) => x.changed).length;
+      totalChanged += chg;
+      const field = (label, g, raw, flex) => ({ label: label, val: g.val, flex: flex, border: g.changed ? OK : '#3A3F4A', was: g.changed ? 'Was: ' + raw : '', set: setEdit(g.key, { i: i, j: null }), focus: onto({ i: i, j: null }) });
+      const f0 = segs(i, 0, false);
+      const r0 = segs(i, 0, true);
+      return {
+        title: d.artist.val + ' / ' + d.title.val,
+        sub: (split ? songs.length + ' ' + fileWord : '1 file') + ' \u00b7 ' + d.year.val + (chg ? ' \u00b7 ' + chg + ' changed' : ''),
+        open: open, toggleLabel: open ? 'Close' : 'Open',
+        toggle: () => this.setState({ open: Object.assign({}, s.open, { [i]: !open }) }),
+        fields: [field(L.artist, d.artist, p.rawArtist, '2 1 200px'), field(L.title, d.title, p.rawTitle, '2 1 200px'), Object.assign(field('Year', d.year, p.rawYear, '1 1 90px'), yearPending(i) ? { border: 'var(--warn)', was: 'From the upload date' } : {})],
+        hasSongs: split, single: !split,
+        file: f0[f0.length - 1], fileColor: f0[f0.length - 1] !== r0[r0.length - 1] ? OK : '#A9ADB8',
+        songs: songs.map((g, j) => {
+          const f = segs(i, j, false);
+          const r = segs(i, j, true);
+          const fn = f[f.length - 1];
+          return { n: pad(j + 1), val: g.val, raw: p.songs[j], changed: g.changed, manual: g.manual, aria: L.song + ' ' + (j + 1), border: g.changed ? OK : '#3A3F4A', file: fn, fileColor: fn !== r[r.length - 1] ? OK : '#A9ADB8', set: setEdit(g.key, { i: i, j: j }), focus: onto({ i: i, j: j }), undo: undo(g.key) };
+        })
+      };
+    });
+    const groups = {};
+    pickedIdx.forEach((i) => { const k = D[i].artist.val.trim().toLowerCase(); (groups[k] = groups[k] || []).push(i); });
+    const dup = Object.keys(groups).map((k) => groups[k]).find((g) => g.some((i) => D[i].artist.val !== D[g[0]].artist.val));
+    const target = dup ? D[dup[0]].artist.val : '';
+    const other = dup ? D[dup.find((i) => D[i].artist.val !== target)].artist.val : '';
+    const last = s.last && pickedIdx.indexOf(s.last.i) >= 0 ? s.last : { i: firstIdx, j: null };
+    const lj = split && last.j != null ? Math.min(last.j, ITEMS[last.i].songs.length - 1) : 0;
+    const ld = D[last.i];
+    const lf = segs(last.i, lj, false);
+    const lr = segs(last.i, lj, true);
+    const tags = [{ k: 'Title', v: split ? ld.songs[lj].val : ld.title.val }, { k: L.artist, v: ld.artist.val }]
+      .concat(split ? [{ k: L.title, v: ld.title.val }, { k: 'Track', v: (lj + 1) + ' of ' + ITEMS[last.i].songs.length }] : [])
+      .concat([{ k: 'Year', v: ld.year.val }]);
+    const dirOf = (p) => (p.length > 1 ? p.slice(0, -1).join(' / ') : 'No folders, straight into ' + DEST.path);
+
+    /* ---- summary, command, downloads ---- */
+    const what = isAudio ? 'Audio \u00b7 ' + (fSel ? 'exact format ' + fSel.id : aSel.title) : 'Video \u00b7 ' + (fSel ? 'exact format ' + fSel.id : qShort) + ' \u00b7 ' + s.container.toUpperCase();
+    const mb = (fSel ? fSel.mb : isAudio ? aSel.mb : qSel.mb) * count;
+    const exNames = [];
+    if (exOn.meta) exNames.push('details');
+    if (exOn.thumb) exNames.push('cover picture');
+    if (exOn.subs) exNames.push('subtitles');
+    if (exOn.chapters) exNames.push('chapters');
+    const cutNames = CATS.filter((c) => s.cats[c.id]).map((c) => c.label.toLowerCase());
+    const vidWord = isAudio && split ? ' albums' : ' videos';
+    const summary = [
+      { k: 'Saving', v: (isPl ? count + vidWord + ' \u00b7 ' : '') + what },
+      { k: 'Files', v: total + ' ' + unit + (split ? ', one per chapter' : '') },
+      { k: 'Extras', v: exNames.length ? exNames.join(', ') : 'none' },
+      { k: 'Skipping', v: exOn.sponsor && cutNames.length ? cutNames.join(', ') : 'nothing' },
+      { k: 'Size', v: 'About ' + size(mb) },
+      { k: 'First file', v: first ? DEST.path + '\\' + first.join('\\') : 'Nothing picked yet' }
+    ];
+
+    const q = (t) => '"' + t + '"';
+    const cmd = ['yt-dlp'];
+    if (isAudio) cmd.push(fSel ? '-f ' + fSel.id + ' -x' : '-x --audio-format ' + s.afmt);
+    else {
+      const f = fSel ? fSel.id + '+ba/b' : s.quality === 'best' ? 'bv*+ba/b' : 'bv*[height<=' + s.quality + ']+ba/b[height<=' + s.quality + ']';
+      cmd.push('-f ' + q(f), '--merge-output-format ' + s.container);
+    }
+    if (exOn.meta) cmd.push('--embed-metadata');
+    if (exOn.thumb) cmd.push('--embed-thumbnail');
+    if (exOn.subs) {
+      const lg = [];
+      if (s.langs.en || s.langs.auto) lg.push('en');
+      if (s.langs.es) lg.push('es');
+      cmd.push('--embed-subs --sub-langs ' + (lg.join(',') || 'en') + (s.langs.auto ? ' --write-auto-subs' : ''));
+    }
+    if (exOn.chapters) cmd.push('--embed-chapters');
+    if (exOn.sponsor && cutNames.length) cmd.push('--sponsorblock-remove ' + CATS.filter((c) => s.cats[c.id]).map((c) => c.id).join(','));
+    if (fromTitle) cmd.push('--replace-in-metadata ' + q('title') + ' ' + q(' ?\\(Full Album\\)') + ' ' + q(''), '--parse-metadata ' + q('title:%(artist)s - %(album)s'));
+    if (split) cmd.push('--split-chapters');
+    const tplOf = (ids) => ids.map((id) => PIECES.find((p) => p.id === id).tpl).join(s.sep);
+    cmd.push('-o ' + q((split ? 'chapter:' : '') + folders.filter((f) => f.length).map(tplOf).concat([tplOf(effFile)]).join('/') + '.%(ext)s'));
+    cmd.push(q(s.url));
+
+    const allPicked = s.picked.every(Boolean);
+    const norm = (v) => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.keys(v).sort().filter((k) => v[k] !== false).reduce((o, k) => { o[k] = norm(v[k]); return o; }, {}) : v);
+    const snap = this.snapshot();
+    const snapStr = JSON.stringify(norm(snap));
+    const match = s.presets.find((x) => JSON.stringify(norm(x.data)) === snapStr);
+    this.matched = !!match;
+    const sumOf = (d) => {
+      const au = d.kind === 'audio';
+      const t = au && d.split ? 'Album' : 'Title';
+      const w = { artist: au ? 'Artist' : 'Channel', title: t, movie: t + ' (Year)', track: '01', song: au ? 'Song' : 'Chapter', year: 'Year', date: 'Date', playlist: 'Playlist', plnum: '01', quality: 'Quality' };
+      const lay = d.folders.filter((f) => f.length).map((f) => f.map((id) => w[id]).join(d.sep)).concat([d.file.map((id) => w[id]).join(d.sep)]).join(' / ');
+      return (au ? 'Audio \u00b7 ' + d.afmt.toUpperCase() : 'Video \u00b7 ' + (d.quality === 'best' ? 'Best' : d.quality + 'p') + ' \u00b7 ' + d.container.toUpperCase()) + ' \u00b7 ' + lay + ' \u00b7 saves to ' + d.destName;
+    };
+    const descOf = (x) => x.desc || sumOf(x.data);
+    const nameOf = (x) => x.name.trim() || 'Untitled preset';
+    const upd = (id, patch) => this.setState({ presets: s.presets.map((x) => (x.id === id ? Object.assign({}, x, patch) : x)) });
+    const flt = s.presetFilter.trim().toLowerCase();
+    const shownPresets = s.presets.filter((x) => !flt || (x.name + ' ' + x.desc).toLowerCase().indexOf(flt) >= 0);
+    const sameName = s.presets.find((x) => x.name.trim().toLowerCase() === s.saveName.trim().toLowerCase() && s.saveName.trim());
+    const optBg = (sel) => (sel ? 'color-mix(in srgb, var(--accent) 15%, #20232A)' : 'transparent');
+    const act = s.queue.find((d) => !d.hold && d.id >= 3);
+    const download = () => {
+      if (count === 0) return;
+      const item = { id: s.nextId, title: isPl ? PLNAME : D[0].title.val, meta: (isPl ? count + vidWord + ' \u00b7 ' : '') + what + (split ? ' \u00b7 ' + total + ' files' : ''), pct: 0, status: 'run' };
+      this.setState({ queue: [item].concat(s.queue), nextId: s.nextId + 1 });
+      if (!this.timer) this.timer = setInterval(() => this.tick(), 350);
+    };
+    const goReview = () => { if (count > 0) this.go('review'); };
+
+    return {
+      themeVars: themeVars,
+      settingsOpen: settingsOpen, toggleSettings: () => this.setState({ settingsOpen: !settingsOpen }),
+      themes: [
+        Object.assign({ title: 'Color', sub: 'The standard look', go: () => this.setState({ theme: 'color' }) }, pick(!mono)),
+        Object.assign({ title: 'Monochrome', sub: 'No color at all, to match a phone set to grayscale', go: () => this.setState({ theme: 'mono' }) }, pick(mono))
+      ],
+      isCustom: !match, isMatched: !!match,
+      presetName: match ? nameOf(match) : 'Custom',
+      presetDesc: match ? descOf(match) : 'Your current settings, not saved as a preset',
+      presetBorder: s.presetOpen ? A : '#3A3F4A',
+      presetOpen: s.presetOpen, togglePreset: () => this.setState({ presetOpen: !s.presetOpen, presetFilter: '' }),
+      showFilter: s.presets.length > 5, presetFilter: s.presetFilter, setPresetFilter: (e) => this.setState({ presetFilter: e.target.value }),
+      presetOptions: (match || flt ? [] : [{ name: 'Custom', desc: 'Your current settings', sel: true, bg: optBg(true), go: () => this.setState({ presetOpen: false }) }])
+        .concat(shownPresets.map((x) => { const sel = !!match && match.id === x.id; return { name: nameOf(x), desc: descOf(x), sel: sel, bg: optBg(sel), go: () => this.usePreset(x.id, { presetOpen: false }) }; })),
+      noOptions: shownPresets.length === 0,
+      openManager: () => { this.setState({ presetOpen: false, settingsOpen: true }); setTimeout(() => { const el = document.getElementById('fetch-top'); if (el && el.scrollIntoView) el.scrollIntoView(); }, 0); },
+      managed: s.presets.map((x) => {
+        const inUse = !!match && match.id === x.id;
+        const editing = s.editId === x.id;
+        return Object.assign({
+          name: x.name, desc: x.desc, shown: nameOf(x), shownDesc: descOf(x), auto: sumOf(x.data), inUse: inUse, tag: inUse ? 'In use' : '',
+          dot: inUse ? A : '#5A606D', dotFill: inUse ? A : 'transparent',
+          use: () => this.usePreset(x.id), setName: (e) => upd(x.id, { name: e.target.value }), setDesc: (e) => upd(x.id, { desc: e.target.value }),
+          editing: editing, editColor: editing ? A : '#D9D7D0', editAria: 'Rename or describe ' + nameOf(x), edit: () => this.setState({ editId: editing ? null : x.id }),
+          locked: s.presets.length < 2, removeColor: s.presets.length < 2 ? '#5A606D' : '#D9D7D0', removeAria: 'Delete the preset ' + nameOf(x),
+          remove: () => { if (s.presets.length > 1) this.setState({ presets: s.presets.filter((y) => y.id !== x.id), editId: null }); }
+        }, pick(inUse));
+      }),
+      saveOpen: s.saveOpen && !match, saveClosed: !(s.saveOpen && !match),
+      saveBorder: match ? '#3A3F4A' : A, saveColor: match ? '#7B818E' : A,
+      presetStatus: match ? 'These settings are your preset ' + nameOf(match) + '.' : 'These settings do not match a saved preset.', saveName: s.saveName, saveDesc: s.saveDesc,
+      openSave: () => this.setState({ saveOpen: true, saveName: '', saveDesc: '' }), cancelSave: () => this.setState({ saveOpen: false }),
+      setSaveName: (e) => this.setState({ saveName: e.target.value }), setSaveDesc: (e) => this.setState({ saveDesc: e.target.value }),
+      saveHint: sameName ? 'You already have a preset called ' + sameName.name + '. Saving will replace it.' : 'It will contain: ' + sumOf(snap),
+      savePreset: () => {
+        const name = s.saveName.trim();
+        if (!name) return;
+        const desc = s.saveDesc.trim();
+        const next = sameName ? s.presets.map((x) => (x.id === sameName.id ? Object.assign({}, x, { data: snap, desc: desc || x.desc }) : x)) : s.presets.concat([{ id: 'p' + Date.now(), name: name, desc: desc, data: snap }]);
+        this.setState({ presets: next, saveOpen: false });
+      },
+      presetNote: match ? 'These clean-ups are part of your preset ' + nameOf(match) + ' and load with it.' : '',
+      isSettings: !isReview, isReview: isReview,
+      goReview: goReview, goSettings: () => this.go('settings'),
+      nextLabel: count === 0 ? 'Pick at least one video' : 'Next: check the names',
+      url: s.url,
+      setUrl: (e) => this.setState({ url: e.target.value, lookupError: false }),
+      lookup: () => { if (!/^https?:\/\/\S+\.\S+/.test(s.url.trim())) this.setState({ lookupError: true }); else this.load(s.url.indexOf('list=') >= 0 ? 'playlist' : s.url.indexOf('archive.org') >= 0 ? 'movie' : 'video'); },
+      lookupError: s.lookupError,
+      samples: [
+        Object.assign({ label: 'A sample video', go: () => this.load('video') }, pick(!isPl && !isMovie)),
+        Object.assign({ label: 'A sample album playlist', go: () => this.load('playlist') }, pick(isPl)),
+        Object.assign({ label: 'A sample old movie', go: () => this.load('movie') }, pick(isMovie))
+      ],
+      destOpen: s.destOpen, destPath: DEST.path,
+      toggleDest: () => this.setState({ destOpen: !s.destOpen }),
+      dests: DESTS.map((d, i) => Object.assign({
+        name: d.name, path: d.path, tag: i === di ? 'In use' : '', dot: i === di ? A : '#5A606D', dotFill: i === di ? A : 'transparent',
+        go: () => this.setState({ dest: i }),
+        locked: DESTS.length < 2, removeColor: DESTS.length < 2 ? '#5A606D' : '#D9D7D0', removeAria: 'Remove ' + d.name + ' from the list',
+        remove: () => { if (DESTS.length > 1) this.setState({ dests: DESTS.filter((x, j) => j !== i), dest: i < di ? di - 1 : i === di ? 0 : di }); }
+      }, pick(i === di))),
+      newName: s.newName, newPath: s.newPath, destError: s.destError, hasDestError: !!s.destError,
+      setNewName: (e) => this.setState({ newName: e.target.value, destError: '' }),
+      setNewPath: (e) => this.setState({ newPath: e.target.value, destError: '' }),
+      addDest: () => {
+        const name = s.newName.trim();
+        const folder = s.newPath.trim();
+        if (!name || !folder) return this.setState({ destError: 'Type both a name and a folder path.' });
+        if (!/^([A-Za-z]:[\\/]|\\\\|\/)/.test(folder)) return this.setState({ destError: 'That is not a full folder path. It should look like D:\\Media\\Movies' });
+        if (DESTS.some((d) => d.name.toLowerCase() === name.toLowerCase())) return this.setState({ destError: 'You already have a place called ' + name + '.' });
+        this.setState({ dests: DESTS.concat([{ name: name, path: folder }]), dest: DESTS.length, newName: '', newPath: '', destError: '' });
+      },
+      isPl: isPl, isAudio: isAudio, isVideo: !isAudio,
+      foundLabel: isPl ? 'Found a playlist' : 'Found a video',
+      title: isPl ? PLNAME : ONE.title, channel: CHN,
+      facts: isPl ? ['4 videos', '2 h 41 min in total', '34 chapters'] : isMovie ? ['1 h 22 min', 'Uploaded 2 Jun 2019', 'No chapters', 'Subtitles: English'] : ['42 min 18 s', 'Uploaded 14 Mar 2026', '9 chapters', 'Subtitles: English, Spanish'],
+      pickedLabel: count + ' of 4 picked',
+      allPickedLabel: allPicked ? 'Clear all' : 'Pick all',
+      toggleAllPicked: () => this.setState({ picked: PL.map(() => !allPicked) }),
+      plItems: PL.map((p, i) => ({ n: pad(i + 1), title: p.artist + ' - ' + p.album + ' (Full Album)', dur: p.dur, on: s.picked[i], toggle: () => this.setState({ picked: s.picked.map((v, j) => (j === i ? !v : v)) }) })),
+      kinds: [
+        Object.assign({ title: 'Video', sub: 'Picture and sound together', go: () => this.setState({ kind: 'av', fmtId: null }) }, pick(!isAudio)),
+        Object.assign({ title: 'Audio only', sub: 'Music, podcasts and talks', go: () => this.setState({ kind: 'audio', fmtId: null }) }, pick(isAudio))
+      ],
+      qualities: QS.map((x) => Object.assign({ title: x.title, sub: x.sub, size: 'About ' + size(x.mb), go: () => this.setState({ quality: x.id, fmtId: null }) }, pick(!fSel && s.quality === x.id))),
+      containers: CS.map((x) => Object.assign({ title: x.title, sub: x.sub, go: () => this.setState({ container: x.id }) }, pick(s.container === x.id))),
+      afmts: AS.map((x) => Object.assign({ title: x.title, sub: x.sub, size: 'About ' + size(x.mb), go: () => this.setState({ afmt: x.id, fmtId: null }) }, pick(!fSel && s.afmt === x.id))),
+      showAll: s.showAll, allLabel: s.showAll ? 'Hide the format list' : fSel ? 'Using exact format ' + fSel.id + '. Show the format list' : isAudio ? 'See every audio format this link offers' : 'See every video format this link offers',
+      toggleAll: () => this.setState({ showAll: !s.showAll }),
+      formats: FS.filter((f) => isAud(f) === isAudio).map((f) => {
+        const sel = !!fSel && fSel.id === f.id;
+        return {
+          id: f.id, q: f.q, codec: f.codec, size: size(f.mb), sel: sel,
+          bg: sel ? 'color-mix(in srgb, var(--accent) 15%, #191B20)' : 'transparent', idColor: sel ? A : '#A9ADB8',
+          dot: sel ? A : '#5A606D', dotFill: sel ? A : 'transparent',
+          go: () => this.setState({ fmtId: sel ? null : f.id })
+        };
+      }),
+      hasExact: !!fSel,
+      exactTitle: fSel ? 'Using exact format ' + fSel.id : '',
+      exactText: !fSel ? '' : fSel.q + ' \u00b7 ' + fSel.codec + (isAudio ? '' : '. ') + (isAudio ? '' : 'Sound is added automatically.'),
+      clearExact: () => this.setState({ fmtId: null }),
+      fileTypeNote: fSel && !isAudio ? ' \u00b7 still applies: this is the container the video is saved in' : '',
+      listHint: isAudio ? 'These are the original sound formats. Nothing is converted. Pick one to use it instead of a Sound format above.' : 'These are the original video formats. Nothing is converted. Pick one to use it instead of a Picture quality above. Sound is added automatically.',
+      soundNote: 'The original sound is ' + srcAudio + '. Any other choice here is converted from it.',
+      extras: extras,
+      splits: [
+        Object.assign({ title: 'One file per video', sub: isAudio ? 'Each video stays whole, like an album in one long file' : 'Each video stays in one piece', go: () => { if (split) this.setState({ split: false, folders: isPl ? [['artist']] : [], file: ['title'], openLevel: null }); } }, pick(!split)),
+        Object.assign({ title: 'One file per chapter', sub: !hasChapters ? 'Not available: this link has no chapters' : isAudio ? 'Each chapter becomes its own file, like one song per file' : 'Each chapter becomes its own file', go: () => { if (!split && hasChapters) this.setState({ split: true, folders: [['artist'], ['title']], file: ['track', 'song'], openLevel: null }); } }, pick(split))
+      ],
+      showSrc: isPl && isAudio,
+      srcs: [
+        Object.assign({ title: 'From the video title', sub: '"Artist - Album" is split into artist and album', go: () => this.setState({ src: 'title' }) }, pick(s.src === 'title')),
+        Object.assign({ title: 'From the channel', sub: 'The channel is the artist, the video title is the album', go: () => this.setState({ src: 'channel' }) }, pick(s.src === 'channel'))
+      ],
+      recipes: recipes,
+      levels: levels,
+      addFolder: () => this.setState({ folders: folders.concat([[]]), openLevel: folders.length }),
+      seps: SEPS.map((x) => Object.assign({ label: x.label, eg: x.eg, go: () => this.setState({ sep: x.v }) }, pick(s.sep === x.v))),
+      showClash: clash,
+      clashText: split ? 'Add ' + L.song + ' or ' + L.track + ' to the file name so each one is different.' : 'Add the title or a number to the file name so each one is different.',
+      fixClash: () => this.setState({ file: split ? file.filter((x) => x !== 'track' && x !== 'song').concat(['track', 'song']) : file.concat(isPl && file.indexOf('plnum') < 0 ? ['plnum'] : []).concat(file.indexOf('title') < 0 ? ['title'] : []) }),
+      tree: st.lines,
+      hasMore: total > st.paths.length,
+      moreText: 'and ' + (total - st.paths.length) + ' more ' + fileWord + ', named the same way',
+      summary: summary,
+      showCmd: s.showCmd, cmdLabel: s.showCmd ? 'Hide the yt-dlp command' : 'Show the yt-dlp command',
+      toggleCmd: () => this.setState({ showCmd: !s.showCmd }),
+      cmd: cmd.join(' \\\n  '),
+      queue: s.queue.map((d) => {
+        const failed = d.status === 'fail';
+        const e = d.err || {};
+        return {
+          title: d.title, meta: d.meta, pct: d.pct, w: d.pct + '%', failed: failed,
+          color: failed ? 'var(--bad)' : d.status === 'done' ? 'var(--ok)' : A,
+          label: failed ? 'Failed' : d.status === 'done' ? 'Saved' : d.hold ? d.pct + '% \u00b7 1 min left' : d.pct + '%',
+          errTitle: e.title, errWhy: e.why, errFix: e.fix, detail: e.detail, canRetry: !!e.retry,
+          showDetail: !!s.errOpen[d.id], detailLabel: s.errOpen[d.id] ? 'Hide details' : 'Details',
+          toggleDetail: () => this.setState({ errOpen: Object.assign({}, s.errOpen, { [d.id]: !s.errOpen[d.id] }) }),
+          retry: () => { this.setState({ queue: s.queue.map((x) => (x.id === d.id ? Object.assign({}, x, { status: 'run', err: null }) : x)) }); if (!this.timer) this.timer = setInterval(() => this.tick(), 350); },
+          remove: () => this.setState({ queue: s.queue.filter((x) => x.id !== d.id) })
+        };
+      }),
+      hasFails: s.queue.some((d) => d.status === 'fail'),
+      failsLabel: (() => { const n = s.queue.filter((d) => d.status === 'fail').length; return n + (n === 1 ? ' download failed' : ' downloads failed'); })(),
+      showDownloads: () => this.go('settings', 'fetch-downloads'),
+
+      layoutLabel: layoutOf(folders, effFile, s.sep),
+      cleans: [
+        { id: 'nums', title: 'Remove leading numbers', eg: '"03. Low Tide" becomes "Low Tide"' },
+        { id: 'brackets', title: 'Remove text in brackets', eg: 'Drops "(Remastered)" and "[Live]"' },
+        { id: 'caps', title: 'Tidy capital letters', eg: '"HARBOR LIGHTS" becomes "Harbor Lights"' }
+      ].map((c) => Object.assign({ title: c.title, eg: c.eg, go: () => this.setState({ clean: Object.assign({}, s.clean, { [c.id]: !s.clean[c.id] }) }) }, pick(s.clean[c.id]))),
+      find: s.find, repl: s.repl,
+      setFind: (e) => this.setState({ find: e.target.value }),
+      setRepl: (e) => this.setState({ repl: e.target.value }),
+      addRep: () => { if (s.find) this.setState({ reps: s.reps.concat([{ find: s.find, repl: s.repl }]), find: '', repl: '' }); },
+      hasReps: s.reps.length > 0,
+      reps: s.reps.map((r, n) => ({ label: '"' + r.find + '" to "' + r.repl + '"', aria: 'Stop replacing ' + r.find, remove: () => this.setState({ reps: s.reps.filter((x, m) => m !== n) }) })),
+      showMerge: !!dup,
+      mergeText: '"' + target + '" and "' + other + '" look like the same artist. Left alone, they would land in two separate folders.',
+      mergeLabel: 'Use "' + target + '" for both',
+      merge: () => { const e = Object.assign({}, s.edits); dup.forEach((i) => { if (D[i].artist.val !== target) e[D[i].artist.key] = target; }); this.setState({ edits: e }); },
+      showYear: pend.length > 0,
+      yearText: yFound ? 'The title mentions ' + yFound + ', but the year we have is ' + ITEMS[yi].rawYear + '. That one is the upload date, which is often not the release year.' : 'The year comes from the upload date, which is often not the release year. Type the right one in a Year box if it is wrong.',
+      hasYearUse: !!yFound, yearUseLabel: 'Use ' + yFound,
+      yearUse: () => this.setState({ edits: Object.assign({}, s.edits, { [D[yi].year.key]: yFound }) }),
+      yearKeepLabel: yFound ? 'Keep ' + ITEMS[yi].rawYear : pend.length > 1 ? 'The years are right' : 'The year is right',
+      yearKeep: () => { const y = Object.assign({}, s.yearOk); (yFound ? [yi] : pend).forEach((i) => { y[i] = true; }); this.setState({ yearOk: y }); },
+      albums: albums,
+      songHead: L.song,
+      rtree: rt.lines,
+      tagFile: lf[lf.length - 1],
+      tags: tags,
+      changedLabel: totalChanged === 0 ? 'No names changed yet' : totalChanged + (totalChanged === 1 ? ' name changed' : ' names changed'),
+      note: 'Nothing has been saved yet. ' + total + ' ' + unit + ' ready to go.',
+      actionLabel: 'Download ' + total + ' ' + unit,
+      download: download,
+      reset: () => this.setState({ clean: { nums: false, brackets: false, caps: false }, reps: [], edits: {}, yearOk: {} }),
+
+      compact: compact, wide: !compact, barDisplay: compact ? 'flex' : 'none',
+      sheetOpen: s.sheet, sheetClosed: !s.sheet,
+      sheetLabel: s.sheet ? 'Hide' : isReview ? 'See all folders' : 'See details',
+      sheetTitle: isReview ? 'Folders and files' : 'Ready to go',
+      toggleSheet: () => this.setState({ sheet: !s.sheet }),
+      barTree: isReview ? rt.lines : st.lines,
+      treeLabel: isReview ? changedLegend : 'This is what you will get',
+      changedLegend: changedLegend,
+      showMore: !isReview && total > st.paths.length,
+      barLabel: isReview ? 'Preview of the name you are on' : 'Your first file',
+      barCount: isReview ? totalChanged + ' changed' : total + ' ' + unit,
+      liveDir: isReview ? dirOf(lf) : first ? dirOf(first) : 'Nothing picked yet',
+      liveDirColor: isReview && lf.slice(0, -1).join('/') !== lr.slice(0, -1).join('/') ? OK : '#A9ADB8',
+      liveFile: isReview ? lf[lf.length - 1] : first ? first[first.length - 1] : 'Pick at least one video',
+      liveFileColor: isReview && lf[lf.length - 1] !== lr[lr.length - 1] ? OK : '#F2F0EA',
+      barButton: isReview ? 'Download' : count === 0 ? 'Pick a video' : 'Next: check names',
+      barAction: isReview ? download : goReview,
+      hasBarStatus: !!act,
+      barStatus: !act ? '' : act.status === 'done' ? 'Saved to Office PC' : 'Downloading \u2026 ' + act.pct + '%'
+    };
+  }
+}
+</script>
+</body>
+</html>

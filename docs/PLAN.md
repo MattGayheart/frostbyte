@@ -1,0 +1,151 @@
+# FrostByte project plan
+
+This is the plan for building FrostByte from the agreed design. What the app must do is in [FEATURES.md](FEATURES.md). What it should look like is in the [prototype](../prototype/README.md).
+
+## Goals
+
+1. **Every feature in FEATURES.md**, looking and behaving like the prototype, on desktop and phone.
+2. **Two-step setup from a clone.** Install two tools, run one script.
+3. **A download for people who do not program.** Unzip, double-click, done. No Python, Node or terminal.
+4. **Stays working.** Video sites change often, so the downloader must be updatable without waiting for a new FrostByte release.
+
+## Not goals
+
+- Renaming or retagging files after they are saved.
+- Editing chapter timings or splitting by hand. (People can use an audio editor for that.)
+- Running on the open internet. FrostByte is for one home network.
+- Accounts, multiple users or cloud storage.
+
+## How it fits together
+
+```
+ Phone or PC browser                        The computer that keeps the files
++---------------------+    home Wi-Fi     +------------------------------------+
+|  Web screens        | <--------------> |  FrostByte server                  |
+|  (React)            |   HTTP + live    |   - serves the web screens         |
+|  builds a "download |   progress       |   - looks up links                 |
+|  plan" from the     |                  |   - runs the download queue        |
+|  user's choices     |                  |   - stores presets and settings    |
++---------------------+                  |        |                 |         |
+                                         |     yt-dlp            ffmpeg       |
+                                         |   (download)   (merge, convert,    |
+                                         |                 split, tag)        |
+                                         +------------------------------------+
+```
+
+One program, one port. The server also serves the built web screens, so there is nothing else to host.
+
+## Technology choices
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Server | Python 3.12 with FastAPI | Approachable, well documented, and the same ecosystem as yt-dlp. |
+| Python tooling | uv | `uv run` installs the right Python and the dependencies in one step, which is what makes clone setup short. |
+| Web screens | React, Vite, TypeScript | Mainstream, good phone support, builds to plain static files the server can serve. |
+| Styling | Plain CSS with theme variables | The prototype is already built this way. Color and monochrome are two sets of variables. |
+| Live progress | Server-Sent Events | One-way updates from server to browser, simpler than WebSockets, reconnects on its own. |
+| Downloading | yt-dlp, run as a separate program | See "Keeping yt-dlp fresh" below. |
+| Media work | ffmpeg, run as a separate program | Merging, converting, embedding, chapter splitting and tagging. |
+| Storage | JSON files in the app's data folder | Presets, save locations, settings and the Downloads list are small. JSON is easy to back up and inspect. |
+| Windows build | PyInstaller, one-folder, zipped | No Python needed on the user's PC. One-folder builds start faster and trip antivirus less often than one-file builds. |
+| Releases | GitHub Actions, on a version tag | Builds the web screens and the Windows package and attaches them to a GitHub Release. |
+
+### Keeping yt-dlp fresh
+
+This is the most important design decision for a downloadable release. Sites change, yt-dlp ships fixes often, and a copy frozen inside an `.exe` would stop working within weeks.
+
+So FrostByte does **not** bundle yt-dlp into its own program. Instead:
+
+- On first run it downloads the official yt-dlp program and an ffmpeg build into a `tools` folder inside its data folder.
+- It runs yt-dlp as a separate process: `--dump-single-json` to look up a link, and `--newline` with `--progress-template` to report progress.
+- Settings has an "Update downloader" button, and FrostByte checks for a newer yt-dlp on start. The official yt-dlp program can update itself with `-U`.
+- People running from source can point FrostByte at their own yt-dlp and ffmpeg instead.
+
+All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
+
+### The browser builds the plan, the server carries it out
+
+The folder-and-file-name builder needs to preview names instantly as the user types, so that logic has to live in the browser. To avoid writing it twice, the browser is the single place where names are worked out.
+
+When the user presses Download, the browser sends a **download plan**: the link, the chosen format and extras, and for every file its folder, its name and its tags. The server checks the plan (safe characters, no duplicate names, folders inside an allowed save location) and then carries it out.
+
+Once the plan is sent, the phone can be closed. The computer finishes the job.
+
+### Splitting and tagging
+
+yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved on the "Check the names" screen (title, artist, album, track number, year, cover picture).
+
+*To confirm while building:* whether yt-dlp's built-in splitter writes per-chapter tags. If it does, part of this step gets simpler.
+
+### Safety on the home network
+
+- By default FrostByte listens only on the computer itself.
+- A switch in Settings turns on "Allow phones on my network". It then shows the address and a QR code.
+- An optional PIN protects it from other people on the same Wi-Fi.
+- The server only ever writes inside the save locations the user added.
+- The README will say plainly not to forward a port to it. Tailscale is the suggested way to reach it from outside the house.
+
+## Repository layout
+
+```
+frostbyte/
+  README.md
+  docs/           PLAN.md, FEATURES.md
+  prototype/      the design prototype (reference only)
+  server/         Python package "frostbyte"
+    frostbyte/
+      app.py          FastAPI app, serves the API and the built web screens
+      tools.py        finds, downloads and updates yt-dlp and ffmpeg
+      ytdlp.py        the only module that runs yt-dlp
+      media.py        the only module that runs ffmpeg (split, tag, embed)
+      jobs.py         download queue and progress events
+      plan.py         checks a download plan before it runs
+      store.py        presets, save locations, settings, history (JSON files)
+      errors.py       turns raw errors into "what happened / what to do"
+      tray.py         tray icon for the packaged app
+    tests/
+    pyproject.toml
+  web/            React app
+    src/
+      naming/         pieces, layouts, clean-ups, safe names (pure functions, well tested)
+      presets/        matching, Custom, save
+      screens/        Settings flow, Check the names, Settings panel
+      theme/          color and monochrome variables
+    package.json
+  scripts/        start.ps1, start.sh, build-release.ps1
+  .github/workflows/release.yml
+```
+
+## Build stages
+
+Each stage ends with something that runs and can be tried.
+
+| Stage | What gets built | Done when |
+| --- | --- | --- |
+| 0. Foundations | This repository, the README, the plan, the feature list, the prototype. | Committed. **(this commit)** |
+| 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. |
+| 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. |
+| 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. |
+| 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. |
+| 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |
+| 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |
+| 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
+| 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer, a default preset per site. | As wanted. |
+
+## How releases will be made
+
+1. Bump the version and push a tag such as `v0.1.0`.
+2. GitHub Actions builds the web screens, runs the tests, and packages the Windows app with PyInstaller.
+3. The workflow attaches `FrostByte-windows.zip` to a GitHub Release for that tag.
+4. The README's download steps always point at the latest release.
+
+The packaged app contains the server and the web screens. It downloads yt-dlp and ffmpeg itself on first run, which keeps the download small and those tools current.
+
+## Open questions
+
+| Question | Why it matters | Default if undecided |
+| --- | --- | --- |
+| Which license? | A public repository without one cannot legally be reused by others. | None yet. MIT is the usual choice for a project like this. |
+| Code signing for the Windows app? | Unsigned apps show a SmartScreen warning on first run. Signing costs money every year. | Ship unsigned and explain the warning in the README. |
+| Where does ffmpeg come from? | It has to be a trustworthy, regularly updated build. | The builds published by the yt-dlp project, to be confirmed in stage 1. |
+| Port number | Needs to be memorable and unlikely to clash. | 8787, changeable in Settings. |

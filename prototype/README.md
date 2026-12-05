@@ -1,0 +1,24 @@
+# Design prototype
+
+These files are the clickable prototype that FrostByte's screens and behaviour were designed in. They are the visual and behavioural reference for the real app. They are not the app, and none of this code ships.
+
+## What is here
+
+| File | What it is |
+| --- | --- |
+| `project/Main.dc.html` | The whole flow in one component: settings screen, "Check the names" screen, Settings panel, phone layout and both themes. Markup at the top, logic in the script at the bottom. |
+| `project/Phone.dc.html`, `Review*.dc.html`, `Features*.dc.html`, `Mono*.dc.html` | Thin wrappers that show `Main` at phone size, opened on a particular screen, or in the monochrome theme. |
+| `project/canvas.json` | The layout of those frames on the design canvas. |
+
+## How to read it
+
+The files use a small template format from the design tool they were made in, so they do not open directly in a browser. They are still plain text and worth reading:
+
+- **Markup** shows the exact structure, wording, spacing and colors of every screen.
+- **`renderVals()`** in the script holds the behaviour: how names are built from pieces, how clean-ups apply, how a preset is matched, what the summary and the yt-dlp command look like, and which states exist.
+
+All data in it is made up (sample videos, sizes, formats and failed downloads). Nothing is saved between visits.
+
+## Using it while building
+
+Treat [../docs/FEATURES.md](../docs/FEATURES.md) as the checklist and this prototype as the answer to "what exactly should that look like?". Where the two disagree, the feature list wins, because it records the later decisions.

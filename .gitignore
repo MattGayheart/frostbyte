@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Build and release output
+build/
+dist/
+release/
+*.spec.bak
+
+# FrostByte runtime data when run from the repo (settings, presets, tools, logs)
+data/
+tools/
+*.log
+
+# Downloaded media should never be committed
+*.mp4
+*.mkv
+*.webm
+*.mp3
+*.m4a
+*.opus
+*.flac
+*.part
+*.ytdl
+
+# Local editor and assistant settings
+.vscode/
+.idea/
+.claude/
+
+# Secrets
+.env
+.env.*
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

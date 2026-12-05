@@ -5,35 +5,52 @@ import { SaveLocationsPanel } from './screens/SaveLocationsPanel.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
-import { useTheme } from './theme/theme.ts'
 import { useDownloads } from './useDownloads.ts'
 import { useHealth } from './useHealth.ts'
+import { useMemory } from './useMemory.ts'
 
 /**
  * The app shell: header and the panels it opens. Until both helper tools are
  * ready it shows the setup card; after that, the settings screen and the
- * Downloads list.
+ * Downloads list. What is remembered (the setup, presets, save locations and
+ * the theme) comes from the computer running FrostByte.
  */
 export default function App() {
-  const [theme, setTheme] = useTheme()
+  const memory = useMemory()
   const { health, error, checking, fetching, check, getTools } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [screen, setScreen] = useState<'settings' | 'names'>('settings')
-  const savingTo = health ? health.saving_to : null
   const ready = !!health?.ready
   const { downloads, refresh, retry, remove } = useDownloads(ready)
   const failed = failedCount(downloads)
 
+  // The place in use, as this page knows it; the server's answer until then.
+  const place = memory.places.find((p) => p.id === memory.setup.place)
+  const savingTo = place
+    ? { computer: health?.saving_to.computer ?? 'this computer', folder: place.path }
+    : health
+      ? health.saving_to
+      : null
+
+  function scrollTo(id: string) {
+    setTimeout(() => {
+      const target = document.getElementById(id)
+      if (!target) return
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      target.focus({ preventScroll: true })
+    }, 0)
+  }
+
   function showDownloads() {
     // The Downloads list is on the settings screen.
     setScreen('settings')
-    setTimeout(() => {
-      const list = document.getElementById('downloads')
-      if (!list) return
-      list.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-      list.focus({ preventScroll: true })
-    }, 0)
+    scrollTo('downloads')
+  }
+
+  function managePresets() {
+    setSettingsOpen(true)
+    scrollTo('settings-panel')
   }
 
   return (
@@ -48,27 +65,30 @@ export default function App() {
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
-        {settingsOpen && (
-          <SettingsPanel
-            theme={theme}
-            onTheme={setTheme}
-            health={health}
-            onDone={() => setSettingsOpen(false)}
+        {settingsOpen && <SettingsPanel memory={memory} health={health} onDone={() => setSettingsOpen(false)} />}
+        {saveOpen && (
+          <SaveLocationsPanel
+            memory={memory}
+            computer={health ? health.saving_to.computer : null}
+            onDone={() => setSaveOpen(false)}
           />
         )}
-        {saveOpen && <SaveLocationsPanel savingTo={savingTo} onDone={() => setSaveOpen(false)} />}
         <main className="main">
           {health?.ready ? (
-            <SettingsScreen
-              saveFolder={health.saving_to.folder}
-              downloads={downloads}
-              onRetry={retry}
-              onRemove={remove}
-              onStarted={refresh}
-              screen={screen}
-              onScreen={setScreen}
-              onShowDownloads={showDownloads}
-            />
+            memory.loaded && (
+              <SettingsScreen
+                memory={memory}
+                saveFolder={savingTo?.folder ?? health.saving_to.folder}
+                downloads={downloads}
+                onRetry={retry}
+                onRemove={remove}
+                onStarted={refresh}
+                screen={screen}
+                onScreen={setScreen}
+                onShowDownloads={showDownloads}
+                onManagePresets={managePresets}
+              />
+            )
           ) : (
             <StatusCard
               health={health}

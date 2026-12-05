@@ -1,5 +1,3 @@
-import { useCallback, useState } from 'react'
-
 export type Theme = 'color' | 'mono'
 
 export const THEMES: { id: Theme; title: string; sub: string }[] = [
@@ -7,8 +5,9 @@ export const THEMES: { id: Theme; title: string; sub: string }[] = [
   { id: 'mono', title: 'Monochrome', sub: 'No color at all, to match a phone set to grayscale' },
 ]
 
-// For now the choice is remembered by this browser. Stage 5 of the plan moves
-// it to the server, so the phone and the PC share it.
+// The theme is kept on the computer running FrostByte (see useMemory), so the
+// phone and the PC share it. This browser keeps a copy too, so the page opens
+// in the right theme before the server has answered.
 const STORAGE_KEY = 'frostbyte.theme'
 
 export function loadTheme(): Theme {
@@ -19,27 +18,15 @@ export function loadTheme(): Theme {
   }
 }
 
+export function rememberTheme(theme: Theme): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, theme)
+  } catch {
+    // Private browsing can block storage. The theme still changes for this visit.
+  }
+}
+
 /** Switch the whole page to a theme. The variables are in themes.css. */
 export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme
-}
-
-export function useTheme(): [Theme, (theme: Theme) => void] {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = loadTheme()
-    applyTheme(saved)
-    return saved
-  })
-
-  const setTheme = useCallback((next: Theme) => {
-    applyTheme(next)
-    setThemeState(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-      // Private browsing can block storage. The theme still changes for this visit.
-    }
-  }, [])
-
-  return [theme, setTheme]
 }

@@ -17,10 +17,14 @@ import {
   type PlannedFile,
   type VideoNames,
 } from '../naming/naming.ts'
+import type { Memory } from '../useMemory.ts'
 import { FolderTree } from './FolderTree.tsx'
 import { ProblemBox } from './LinkCard.tsx'
+import { PresetStatus } from './PresetCard.tsx'
 
 interface NamesScreenProps {
+  /** For the preset row: these clean-ups are part of the setup. */
+  memory: Memory
   prepared: Prepared
   naming: Naming
   onNaming: (naming: Naming) => void
@@ -49,6 +53,7 @@ const problemOf = (error: unknown): Problem => (error instanceof LookupFailed ? 
  * typed by hand always wins. Download starts the job.
  */
 export function NamesScreen({
+  memory,
   prepared,
   naming,
   onNaming,
@@ -248,6 +253,7 @@ export function NamesScreen({
                 ))}
               </div>
             )}
+            <PresetStatus memory={memory} />
           </section>
 
           {spelling && (

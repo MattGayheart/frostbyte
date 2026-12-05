@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, lookUpDetails, type Found, type Job, type Problem } from '../api.ts'
-import { DEFAULT_CHOICE, fitChoice, type Choice } from '../lookup/choice.ts'
-import { DEFAULT_EXTRAS, type Extras } from '../lookup/extras.ts'
+import { fitChoice, type Choice } from '../lookup/choice.ts'
+import type { Extras } from '../lookup/extras.ts'
 import { prepare, type DetailsCache, type Naming } from '../lookup/plan.ts'
 import { cleanLink, sizeScale } from '../lookup/words.ts'
-import { DEFAULT_CLEANUPS, DEFAULT_LAYOUT, needsDetails } from '../naming/naming.ts'
+import { needsDetails, type Edits } from '../naming/naming.ts'
+import type { Memory } from '../useMemory.ts'
 import { ChooseCard } from './ChooseCard.tsx'
 import { DownloadsCard } from './DownloadsCard.tsx'
 import { ExtrasCard } from './ExtrasCard.tsx'
@@ -13,9 +14,12 @@ import { LinkCard } from './LinkCard.tsx'
 import { NamesScreen } from './NamesScreen.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
+import { PresetCard } from './PresetCard.tsx'
 import { SummaryCard } from './SummaryCard.tsx'
 
 interface SettingsScreenProps {
+  /** The setup in use, presets and save locations. */
+  memory: Memory
   /** The folder files are saved in. */
   saveFolder: string
   /** Null until the server has answered. */
@@ -28,7 +32,11 @@ interface SettingsScreenProps {
   screen: 'settings' | 'names'
   onScreen: (screen: 'settings' | 'names') => void
   onShowDownloads: () => void
+  onManagePresets: () => void
 }
+
+const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
+  a.kind === b.kind && a.quality === b.quality && a.container === b.container && a.sound === b.sound
 
 /** How many of a playlist's videos are read at once. */
 const READ_AT_ONCE = 3
@@ -40,6 +48,7 @@ const PREVIEW_READS = 4
  * the extras and the names, then check the names on the second screen and download.
  */
 export function SettingsScreen({
+  memory,
   saveFolder,
   downloads,
   onRetry,
@@ -48,15 +57,31 @@ export function SettingsScreen({
   screen,
   onScreen,
   onShowDownloads,
+  onManagePresets,
 }: SettingsScreenProps) {
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [found, setFound] = useState<Found | null>(null)
   const [picked, setPicked] = useState<boolean[]>([])
-  const [choice, setChoice] = useState<Choice>(DEFAULT_CHOICE)
-  const [extras, setExtras] = useState<Extras>(DEFAULT_EXTRAS)
-  const [naming, setNaming] = useState<Naming>({ layout: DEFAULT_LAYOUT, cleanups: DEFAULT_CLEANUPS, edits: {} })
+  // An exact format and names typed by hand belong to one download. Everything
+  // else is the setup, which is remembered and can be saved as a preset.
+  const [exact, setExact] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Edits>({})
+  const { setup, updateSetup } = memory
+  const choice: Choice = { ...setup.choice, exact }
+  const setChoice = (next: Choice) => {
+    const { exact: nextExact, ...rest } = next
+    setExact(nextExact)
+    updateSetup((current) => ({ ...current, choice: rest }))
+  }
+  const extras = setup.extras
+  const setExtras = (next: Extras) => updateSetup((current) => ({ ...current, extras: next }))
+  const naming: Naming = { layout: setup.layout, cleanups: setup.cleanups, edits }
+  const setNaming = (next: Naming) => {
+    setEdits(next.edits)
+    updateSetup((current) => ({ ...current, layout: next.layout, cleanups: next.cleanups }))
+  }
   const [details, setDetails] = useState<DetailsCache>({})
   // Only the newest lookup may update the screen.
   const latest = useRef(0)
@@ -109,12 +134,13 @@ export function SettingsScreen({
       if (ticket !== latest.current) return
       setFound(answer)
       setPicked(answer.entries.map((e) => e.available))
-      setChoice((current) => fitChoice(current, answer.media))
-      // Subtitle languages belong to one link. The switches themselves are kept.
-      setExtras((current) => ({ ...current, subtitleLanguages: null }))
-      // A playlist of albums usually says "Artist - Album" in each title; one video is
-      // more often a talk or an episode, so its channel is the safer artist.
-      setNaming((current) => ({ ...current, layout: { ...current.layout, source: answer.kind === 'playlist' ? 'title' : 'channel' } }))
+      setExact(null)
+      // Keep the setup where the new link offers its choices. Where it does not
+      // (no 1080p, say), the nearest choice is used and the preset shows as Custom.
+      updateSetup((current) => {
+        const { exact: _none, ...fitted } = fitChoice({ ...current.choice, exact: null }, answer.media)
+        return sameChoice(fitted, current.choice) ? current : { ...current, choice: fitted }
+      })
     } catch (error) {
       if (ticket !== latest.current) return
       setFound(null)
@@ -124,7 +150,7 @@ export function SettingsScreen({
     }
   }
 
-  const prepared = found ? prepare(found, picked, choice, extras, naming, details) : null
+  const prepared = found ? prepare(found, picked, choice, extras, naming, details, setup.place) : null
   const pickedUrls = prepared ? prepared.videos.map((v) => v.video.url) : []
   const isPlaylist = found?.kind === 'playlist'
 
@@ -143,6 +169,7 @@ export function SettingsScreen({
   if (screen === 'names' && found && prepared) {
     return (
       <NamesScreen
+        memory={memory}
         prepared={prepared}
         naming={naming}
         onNaming={setNaming}
@@ -178,6 +205,7 @@ export function SettingsScreen({
               {found.kind === 'playlist' && found.entries.length > 0 && (
                 <PlaylistCard entries={found.entries} picked={picked} onPicked={setPicked} />
               )}
+              <PresetCard memory={memory} onManage={onManagePresets} />
               <ChooseCard
                 key={found.url}
                 media={found.media}

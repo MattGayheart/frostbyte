@@ -11,10 +11,12 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, errors, jobs, paths, plan, store, tools, ytdlp
+from . import __version__, errors, jobs, memory, paths, plan, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer. That stops
 # another website from reaching it through a made-up address.
@@ -45,15 +47,34 @@ def health_report(fetcher: tools.Fetcher) -> dict:
         "ready": all(entry["state"] == "ready" for entry in report.values()),
         "fetching": fetcher.running,
         "tools": report,
-        "saving_to": {
-            "computer": paths.computer_name(),
-            "folder": str(paths.default_save_folder()),
-        },
+        "saving_to": _saving_to(),
     }
 
 
+def _saving_to() -> dict:
+    name, folder = memory.folder_in_use()
+    return {"computer": paths.computer_name(), "name": name, "folder": str(folder)}
+
+
 class SettingsChange(BaseModel):
-    port: int
+    port: int | None = None
+    theme: Literal["color", "mono"] | None = None
+
+
+class NewPreset(BaseModel):
+    name: str
+    description: str = ""
+    setup: memory.Setup
+
+
+class PresetChange(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+class NewPlace(BaseModel):
+    name: str
+    path: str
 
 
 class LookupRequest(BaseModel):
@@ -72,6 +93,7 @@ def settings_report(running_port: int) -> dict:
     """The saved settings, plus what the Settings panel needs to explain them."""
     return {
         "port": store.load_settings()["port"],
+        "theme": store.load_settings()["theme"],
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
         "min_port": store.MIN_PORT,
@@ -149,8 +171,8 @@ def create_app(
 
     def _checked(download_plan: plan.DownloadPlan):
         try:
-            return plan.check(download_plan)
-        except plan.PlanProblem as problem:
+            return plan.check(download_plan, memory.place_folder(download_plan.place))
+        except (plan.PlanProblem, memory.MemoryProblem) as problem:
             raise HTTPException(
                 status_code=422,
                 detail=errors.Problem("FrostByte cannot start this download", problem.message).as_dict(),
@@ -237,6 +259,10 @@ def create_app(
     @app.put("/api/settings")
     def change_settings(change: SettingsChange) -> dict:
         """Save new settings. A new port is used the next time FrostByte starts."""
+        if change.theme is not None:
+            store.save_settings({"theme": change.theme})
+        if change.port is None:
+            return settings_report(app.state.port)
         if not store.valid_port(change.port):
             raise HTTPException(
                 status_code=422,
@@ -250,6 +276,43 @@ def create_app(
             )
         store.save_settings({"port": change.port})
         return settings_report(app.state.port)
+
+    # --- What is remembered ------------------------------------------------
+
+    def _memory(action: Callable[[], dict]) -> dict:
+        try:
+            return action()
+        except memory.MemoryProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message) from problem
+
+    @app.get("/api/remembered")
+    def remembered() -> dict:
+        """The last setup, the presets, the save locations and the theme: all a screen needs to reopen."""
+        return {**memory.remembered(), "theme": store.load_settings()["theme"]}
+
+    @app.put("/api/setup")
+    def save_setup(setup: memory.Setup) -> dict:
+        return {"setup": memory.save_setup(setup)}
+
+    @app.post("/api/presets")
+    def save_preset(preset: NewPreset) -> dict:
+        return _memory(lambda: memory.save_preset(preset.name, preset.description, preset.setup))
+
+    @app.patch("/api/presets/{preset_id}")
+    def change_preset(preset_id: str, change: PresetChange) -> dict:
+        return _memory(lambda: memory.change_preset(preset_id, change.name, change.description))
+
+    @app.delete("/api/presets/{preset_id}")
+    def delete_preset(preset_id: str) -> dict:
+        return _memory(lambda: memory.delete_preset(preset_id))
+
+    @app.post("/api/places")
+    def add_place(place: NewPlace) -> dict:
+        return _memory(lambda: memory.add_place(place.name, place.path))
+
+    @app.delete("/api/places/{place_id}")
+    def remove_place(place_id: str) -> dict:
+        return _memory(lambda: memory.remove_place(place_id))
 
     web = web_dir if web_dir is not None else paths.web_dir()
     if (web / "index.html").is_file():

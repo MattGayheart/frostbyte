@@ -108,6 +108,8 @@ export function prepare(
   extras: Extras,
   naming: Naming,
   cache: DetailsCache,
+  /** The save location's id, or null for the one in use. */
+  place: string | null = null,
 ): Prepared {
   const context = namingContext(found, choice)
   const layout = usableLayout(naming.layout, context)
@@ -148,6 +150,7 @@ export function prepare(
       sound: choice.sound,
       exact: choice.exact,
       extras: extrasPlan(extras, found, choice),
+      place,
       items,
     },
   }

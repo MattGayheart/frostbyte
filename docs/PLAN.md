@@ -103,6 +103,15 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 - **A single file** gets its tags rewritten in place (same copy-without-re-encoding) when Details is on, so the names screen's artist, album and year end up in the file too.
 - Checked with real files: an album playlist of two videos came out as 19 songs in Artist / Album / 01 - Song, each with its own title, artist, album, album artist, track N/T, year and cover picture.
 
+### Remembering
+
+- **One setup.** Steps 1 to 3, the name clean-ups and the save location make up a setup. It is what a preset holds and what FrostByte reopens with. The link, the ticked videos, names typed by hand and an exact format are never part of it.
+- **Kept on the computer, not in the browser** (`memory.py`), so the PC and a phone share it: `setup.json`, `presets.json` and `places.json` in the data folder, with the theme in `settings.json`. A missing or damaged file falls back to defaults: six starter presets and the Downloads folder.
+- **Saved as it changes.** The browser saves the setup shortly after each change, and straight away when the page is hidden or closed. When a page comes back into view, or its window gets focus again, it reloads what is remembered, so a change made on the phone shows on the PC.
+- **Matching** happens in the browser (`web/src/presets/`): the setup is compared with each preset, ignoring the order of keys and of picked languages and sponsor segments. No match means Custom. A fresh setup is the same as the Quick video starter.
+- **A link can change the setup.** When it does not offer a choice (no 1080p, say), the nearest one is used, as before, and the preset shows as Custom.
+- **Save locations by id.** The download plan names a save location by its id and the server looks up the folder, so it only ever writes inside places the user added. A place needs a full folder path; it does not have to exist yet. Removing a place only takes it off the list: the setup and any preset that used it move to the first place left. FrostByte always keeps at least one place and one preset.
+
 ### Safety on the home network
 
 - By default FrostByte listens only on the computer itself.
@@ -127,7 +136,8 @@ frostbyte/
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
-      store.py        settings and the Downloads list now; presets and save locations in stage 5 (JSON files)
+      store.py        settings (port, theme) and the Downloads list (JSON files)
+      memory.py       the last setup, presets and save locations (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
       tray.py         tray icon for the packaged app
     tests/
@@ -136,7 +146,7 @@ frostbyte/
     src/
       naming/         pieces, layouts, clean-ups, safe names, clash and spelling checks (pure functions, well tested)
       lookup/         choices, the download plan, sizes and plain-language wording
-      presets/        matching, Custom, save
+      presets/        a setup, matching presets and Custom, the one-line summary
       screens/        Settings flow, Check the names, Settings panel
       theme/          color and monochrome variables
     package.json
@@ -155,7 +165,7 @@ Each stage ends with something that runs and can be tried.
 | 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. **Done.** |
 | 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. **Done.** |
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
-| 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |
+| 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
 | 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer, a default preset per site. | As wanted. |

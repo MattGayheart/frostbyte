@@ -84,6 +84,9 @@ class DownloadPlan(BaseModel):
     sound: Literal["mp3", "m4a", "opus", "flac"] = "mp3"
     exact: str | None = None
     extras: Extras = Field(default_factory=Extras)
+    # The save location's id. The server looks up its folder, so it only ever
+    # writes inside places the user added. None means the one in use.
+    place: str | None = Field(default=None, max_length=40)
     items: list[PlanItem]
 
 

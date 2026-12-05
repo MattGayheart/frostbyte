@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { DownloadPlan, Found, Health, Job, Settings } from './api.ts'
+import { STARTERS, freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
   return {
@@ -27,7 +28,7 @@ const READY: Health = {
     ytdlp: tool('ytdlp', 'yt-dlp', { version: '2026.11.23' }),
     ffmpeg: tool('ffmpeg', 'ffmpeg', { version: '7.1.1' }),
   },
-  saving_to: { computer: 'Office PC', folder: 'C:\\Users\\me\\Downloads' },
+  saving_to: { computer: 'Office PC', name: 'Downloads', folder: 'C:\\Users\\me\\Downloads' },
 }
 
 const NOTHING_INSTALLED: Health = {
@@ -41,6 +42,7 @@ const NOTHING_INSTALLED: Health = {
 
 const SETTINGS: Settings = {
   port: 8787,
+  theme: 'color',
   running_port: 8787,
   default_port: 8787,
   min_port: 1024,
@@ -50,6 +52,8 @@ const SETTINGS: Settings = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 interface ServerOptions {
+  /** What the server remembers. A fresh first start when left out. */
+  memory?: FakeMemory
   settings?: Settings
   onSave?: (body: { port: number }) => Response
   onLookup?: (body: { url: string }) => Response
@@ -69,11 +73,21 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
   const settings = options.settings ?? SETTINGS
   const onSave = options.onSave ?? ((body) => json({ ...settings, ...body }))
   const onLookup = options.onLookup ?? (() => json({ detail: { what: 'No lookup prepared', todo: '', details: '', retry: false } }, 502))
+  const memory = options.memory ?? freshMemory()
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/settings') {
-      if (init?.method === 'PUT') return onSave(JSON.parse(String(init.body)) as { port: number })
+      if (init?.method === 'PUT') {
+        const change = JSON.parse(String(init.body)) as { port?: number; theme?: 'color' | 'mono' }
+        if (change.theme) {
+          memory.theme = change.theme
+          return json({ ...settings, theme: change.theme })
+        }
+        return onSave(change as { port: number })
+      }
       return json(settings)
     }
+    const remembered = memoryAnswer(path, init, memory)
+    if (remembered) return remembered
     if (path === '/api/lookup') return onLookup(JSON.parse(String(init?.body)) as { url: string })
     if (path === '/api/lookup/details') {
       const onDetails =
@@ -807,5 +821,184 @@ describe('the Downloads list', () => {
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Waiting')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('presets', () => {
+  const presetButton = () => screen.getByRole('button', { name: /^Preset: / })
+  const saveAsPreset = () => screen.getByRole('button', { name: 'Save as a preset' }) as HTMLButtonElement
+
+  it('matches a preset by itself, switches to Custom on a change and back again', async () => {
+    const memory = freshMemory()
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    await screen.findByText('Found a video')
+    expect(presetButton().textContent).toContain('Quick video')
+    expect(saveAsPreset().disabled).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: /^MKV/ }))
+    expect(presetButton().textContent).toContain('Custom')
+    expect(saveAsPreset().disabled).toBe(false)
+    await user.click(screen.getByRole('button', { name: /^MP4/ }))
+    expect(presetButton().textContent).toContain('Quick video')
+
+    await user.click(presetButton())
+    expect(screen.getByRole('option', { name: /^Quick video/ }).getAttribute('aria-selected')).toBe('true')
+    await user.click(screen.getByRole('option', { name: /^Music albums/ }))
+    expect(presetButton().textContent).toContain('Music albums')
+    expect(pressed(screen.getByRole('button', { name: /^Audio only/ }))).toBe(true)
+    expect(pressed(screen.getByRole('button', { name: /^One file per chapter/ }))).toBe(true)
+    // Kept on the computer, so it is there next time.
+    await waitFor(() => expect(memory.setup.kind).toBe('audio'))
+    expect(memory.setup.split).toBe(true)
+  })
+
+  it('saves the settings as a new preset, and warns before replacing one', async () => {
+    const memory = freshMemory()
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    await screen.findByText('Found a video')
+    await user.click(screen.getByRole('button', { name: /^MKV/ }))
+    await user.click(saveAsPreset())
+
+    expect(screen.getByText('It will contain: Video · Best · MKV · Title · saves to Downloads')).toBeTruthy()
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.type(name, 'quick video')
+    expect(screen.getByText('You already have a preset called Quick video. Saving will replace it.')).toBeTruthy()
+    await user.clear(name)
+    await user.click(screen.getByRole('button', { name: 'Save preset' }))
+    expect(screen.getByRole('alert').textContent).toBe('Give the preset a name.')
+
+    await user.type(name, 'Archive')
+    await user.type(screen.getByRole('textbox', { name: 'Short description (optional)' }), 'Keeps every extra')
+    await user.click(screen.getByRole('button', { name: 'Save preset' }))
+    await waitFor(() => expect(presetButton().textContent).toContain('Archive'))
+    expect(presetButton().textContent).toContain('Keeps every extra')
+    expect(saveAsPreset().disabled).toBe(true)
+    expect(memory.presets.map((p) => p.name)).toContain('Archive')
+    expect(memory.presets.find((p) => p.name === 'Archive')?.setup.container).toBe('mkv')
+  })
+
+  it('reopens with the setup and theme it was left with', async () => {
+    const memory = freshMemory()
+    memory.setup = { ...STARTERS[0].setup }
+    memory.theme = 'mono'
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    await lookUpLink(FOUND_VIDEO.url)
+    await screen.findByText('Found a video')
+    expect(theme()).toBe('mono')
+    expect(presetButton().textContent).toContain('Music albums')
+    expect(pressed(screen.getByRole('button', { name: /^Audio only/ }))).toBe(true)
+  })
+
+  it('finds a preset by name once there are more than five', async () => {
+    const memory = freshMemory()
+    for (const name of ['Talks', 'Concerts', 'Cartoons']) {
+      memory.presets.push({ id: name, name, description: '', setup: { ...memory.setup, quality: '720', file: ['year'] } })
+    }
+    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    await screen.findByText('Found a video')
+    await user.click(presetButton())
+    await user.type(screen.getByRole('textbox', { name: 'Find a preset' }), 'phone')
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Small phone copies480p to save space'])
+    await user.type(screen.getByRole('textbox', { name: 'Find a preset' }), 'zzz')
+    expect(screen.getByText('No preset has that in its name.')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('renames, describes and deletes presets in Settings, keeping at least one', async () => {
+    const memory = freshMemory()
+    serverAnswers(READY, { memory })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('textbox', { name: 'Video or playlist link' })
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+
+    expect(pressed(screen.getByRole('button', { name: /^Quick video/ }))).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Rename or describe Small phone copies' }))
+    expect(screen.getByText('Contains: Video · 480p · MP4 · Title · saves to Downloads')).toBeTruthy()
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'Music albums')
+    const editor = screen.getByText(/^Contains:/).closest('form') as HTMLElement
+    await user.click(within(editor).getByRole('button', { name: 'Done' }))
+    expect(within(editor).getByRole('alert').textContent).toBe('You already have a preset called Music albums. Choose another name.')
+    await user.clear(name)
+    await user.type(name, 'Phone')
+    await user.click(within(editor).getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('button', { name: /^Phone/ })).toBeTruthy()
+    expect(memory.presets.find((p) => p.id === 'small')?.name).toBe('Phone')
+
+    // Using a preset from here fills in the settings.
+    await user.click(screen.getByRole('button', { name: /^Phone/ }))
+    await waitFor(() => expect(memory.setup.quality).toBe('480'))
+
+    await user.click(screen.getByRole('button', { name: 'Delete the preset Phone' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete the preset Music albums' }))
+    const last = (await screen.findByRole('button', { name: 'Delete the preset Quick video' })) as HTMLButtonElement
+    expect(last.disabled).toBe(true)
+    expect(memory.presets.map((p) => p.name)).toEqual(['Quick video'])
+    expect(screen.getByText('Starts fresh each time')).toBeTruthy()
+  })
+
+  it('says on the names screen which preset the clean-ups belong to', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    await user.click(await screen.findByRole('button', { name: 'Next: check the names' }))
+    expect(await screen.findByText('These settings are your preset Quick video.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Remove text in brackets/ }))
+    expect(screen.getByText('These settings do not match a saved preset.')).toBeTruthy()
+    expect(saveAsPreset().disabled).toBe(false)
+  })
+})
+
+describe('save locations', () => {
+  it('adds a place, saves into it, and removes it', async () => {
+    const memory = freshMemory()
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      memory,
+      onLookup: () => json(FOUND_VIDEO),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [] }, 202)
+      },
+    })
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    await screen.findByText('Found a video')
+    await user.click(screen.getByRole('button', { name: /^Saving to/ }))
+    expect(pressed(screen.getByRole('button', { name: /^Downloads/ }))).toBe(true)
+    expect((screen.getByRole('button', { name: 'Remove Downloads from the list' }) as HTMLButtonElement).disabled).toBe(true)
+
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    const path = screen.getByRole('textbox', { name: 'Folder path' })
+    await user.click(screen.getByRole('button', { name: 'Add to list' }))
+    expect(screen.getByRole('alert').textContent).toBe('Type both a name and a folder path.')
+    await user.type(name, 'Films')
+    await user.type(path, 'Media\\Films')
+    await user.click(screen.getByRole('button', { name: 'Add to list' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('That is not a full folder path. It should look like D:\\Media\\Movies')
+
+    await user.clear(path)
+    await user.type(path, 'D:\\Media\\Films')
+    await user.click(screen.getByRole('button', { name: 'Add to list' }))
+    const films = await screen.findByRole('button', { name: /^Films/ })
+    expect(pressed(films)).toBe(true)
+    expect((name as HTMLInputElement).value).toBe('')
+    expect(summaryValue('First file')).toBe('D:\\Media\\Films\\Restoring a 1968 Wooden Sailboat.mp4')
+    // A different place makes these settings Custom.
+    expect(screen.getByRole('button', { name: /^Preset: / }).textContent).toContain('Custom')
+
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    await user.click(await screen.findByRole('button', { name: 'Download 1 file' }))
+    await waitFor(() => expect(plans).toHaveLength(1))
+    expect(plans[0].place).toBe('place1')
+
+    await user.click(screen.getByRole('button', { name: 'Remove Films from the list' }))
+    await waitFor(() => expect(pressed(screen.getByRole('button', { name: /^Downloads/ }))).toBe(true))
+    expect(screen.queryByRole('button', { name: /^Films/ })).toBeNull()
+    expect(memory.places.map((p) => p.name)).toEqual(['Downloads'])
   })
 })

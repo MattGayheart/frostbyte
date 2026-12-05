@@ -28,7 +28,8 @@ export interface Health {
   ready: boolean
   fetching: boolean
   tools: { ytdlp: ToolStatus; ffmpeg: ToolStatus }
-  saving_to: { computer: string; folder: string }
+  /** The computer running FrostByte, and the save location in use. */
+  saving_to: { computer: string; name: string; folder: string }
 }
 
 async function request(path: string, init?: RequestInit): Promise<Health> {
@@ -55,6 +56,7 @@ export function isBusy(tool: ToolStatus): boolean {
 export interface Settings {
   /** The port saved in Settings. FrostByte uses it the next time it starts. */
   port: number
+  theme: 'color' | 'mono'
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -67,7 +69,7 @@ export function getSettings(): Promise<Settings> {
 }
 
 /** Save settings. Rejects with the server's own explanation when it refuses. */
-export function saveSettings(change: { port: number }): Promise<Settings> {
+export function saveSettings(change: { port?: number; theme?: 'color' | 'mono' }): Promise<Settings> {
   return send<Settings>('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -288,6 +290,8 @@ export interface DownloadPlan {
   sound: SoundChoice
   exact: string | null
   extras: ExtrasPlan
+  /** The save location's id. The server looks up its folder. */
+  place: string | null
   items: PlanItem[]
 }
 
@@ -363,4 +367,87 @@ export function retryDownload(id: string): Promise<{ downloads: Job[] }> {
 
 export function removeDownload(id: string): Promise<{ downloads: Job[] }> {
   return call(`/api/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+// --- What is remembered. Mirrors server/frostbyte/memory.py. ---
+
+export type PieceName = 'artist' | 'title' | 'movie' | 'track' | 'song' | 'year' | 'date' | 'playlist' | 'plnum' | 'quality'
+
+/** Steps 1 to 3, the name clean-ups and the save location, as the server keeps them. */
+export interface SetupWire {
+  kind: 'video' | 'audio'
+  quality: 'best' | '1080' | '720' | '480'
+  container: 'mp4' | 'mkv' | 'webm'
+  sound: SoundChoice
+  extras: {
+    details: boolean
+    cover: boolean
+    subtitles: boolean
+    subtitle_languages: string[] | null
+    chapters: boolean
+    sponsors: boolean
+    sponsor_segments: string[]
+  }
+  split: boolean
+  source: 'title' | 'channel'
+  folders: PieceName[][]
+  file: PieceName[]
+  separator: ' - ' | '_' | ' '
+  cleanups: { numbers: boolean; brackets: boolean; capitals: boolean; replacements: { find: string; replace: string }[] }
+  place: string
+}
+
+export interface Preset {
+  id: string
+  name: string
+  description: string
+  setup: SetupWire
+}
+
+export interface Place {
+  id: string
+  name: string
+  path: string
+}
+
+export interface Remembered {
+  setup: SetupWire
+  presets: Preset[]
+  places: Place[]
+  theme: 'color' | 'mono'
+}
+
+const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export function getRemembered(): Promise<Remembered> {
+  return send<Remembered>('/api/remembered')
+}
+
+/** Save the setup in use. keepalive lets it finish while the page closes. */
+export function saveSetup(setup: SetupWire, keepalive = false): Promise<{ setup: SetupWire }> {
+  return send<{ setup: SetupWire }>('/api/setup', { ...jsonBody('PUT', setup), keepalive })
+}
+
+export function savePreset(name: string, description: string, setup: SetupWire): Promise<{ presets: Preset[]; saved: string }> {
+  return send('/api/presets', jsonBody('POST', { name, description, setup }))
+}
+
+export function changePreset(id: string, change: { name?: string; description?: string }): Promise<{ presets: Preset[] }> {
+  return send(`/api/presets/${encodeURIComponent(id)}`, jsonBody('PATCH', change))
+}
+
+export function deletePreset(id: string): Promise<{ presets: Preset[] }> {
+  return send(`/api/presets/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function addPlace(name: string, path: string): Promise<{ places: Place[]; added: string }> {
+  return send('/api/places', jsonBody('POST', { name, path }))
+}
+
+export function removePlace(id: string): Promise<{ places: Place[]; presets: Preset[]; setup: SetupWire }> {
+  return send(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

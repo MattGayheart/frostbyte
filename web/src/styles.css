@@ -1759,3 +1759,342 @@ a:hover {
     transition: none;
   }
 }
+
+/* ---------- Presets ---------- */
+
+/* The preset card floats its menu over the cards below it. */
+.preset-card {
+  position: relative;
+  z-index: 4;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.preset-picker {
+  position: relative;
+  flex: 1 1 300px;
+  max-width: 620px;
+  min-width: 0;
+}
+
+.preset-toggle {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+}
+
+.preset-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+
+.preset-toggle-text,
+.preset-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.preset-toggle-name {
+  display: block;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+/* One line only, so nothing on the page moves when the preset flips to Custom. */
+.preset-toggle-sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-chevron {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.preset-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-bright);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preset-filter {
+  width: 100%;
+  height: 44px;
+  background: var(--bg);
+  font-weight: 400;
+}
+
+.preset-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-bright) transparent;
+}
+
+.preset-option {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.preset-option:hover,
+.preset-option[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
+}
+
+.preset-tick {
+  flex: 0 0 18px;
+  height: 18px;
+  color: var(--accent);
+}
+
+.preset-option-name {
+  display: block;
+  font-weight: 600;
+}
+
+.preset-option-sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.preset-none {
+  padding: 12px 10px;
+}
+
+.preset-manage {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  border-radius: 0 0 8px 8px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+}
+
+.button-outline {
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+.button-outline:disabled {
+  border-color: var(--line-strong);
+  color: var(--text-muted);
+}
+
+.preset-save {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.preset-form,
+.preset-status,
+.add-place {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.preset-status-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  align-self: center;
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.preset-form-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.preset-form-field {
+  flex: 1 1 170px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-form-wide {
+  flex: 2 1 240px;
+}
+
+.preset-form-wider {
+  flex: 3 1 260px;
+}
+
+.preset-form-field .field {
+  width: 100%;
+  background: var(--surface);
+  font-weight: 400;
+}
+
+.preset-form-buttons {
+  flex: 1 0 auto;
+  display: flex;
+  gap: 8px;
+}
+
+.preset-form-buttons .button {
+  flex: 1 1 auto;
+}
+
+.field-mono {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+/* Rows in the preset manager and the save locations list. */
+.preset-list,
+.place-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset-entry-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.place-choice {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--text);
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.place-choice .place-dot {
+  border-color: var(--line-bright);
+  background: transparent;
+}
+
+.place-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+
+.place-choice[aria-pressed='true'] .place-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.place-sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.icon-button-tall {
+  flex: 0 0 48px;
+  width: 48px;
+  height: auto;
+  border-radius: 12px;
+  color: var(--text-soft);
+}
+
+.remembered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.remembered-list {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.remembered-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.remembered-list ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-soft);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* On a phone the preset buttons fill the width. */
+@container (max-width: 640px) {
+  .preset-save,
+  .preset-form-buttons {
+    flex: 1 1 100%;
+  }
+}

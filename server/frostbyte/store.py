@@ -1,7 +1,7 @@
 """FrostByte's saved settings, kept as a small JSON file in its data folder.
 
-It holds the settings the server itself needs, such as its port, and the
-Downloads list. Presets and save locations join it in stage 5.
+It holds the settings, such as the port and the theme, and the Downloads
+list. Presets, save locations and the last setup are in memory.py.
 """
 
 from __future__ import annotations
@@ -18,7 +18,9 @@ DEFAULT_PORT = 8787
 MIN_PORT = 1024
 MAX_PORT = 65535
 
-_DEFAULTS: dict = {"port": DEFAULT_PORT}
+THEMES = ("color", "mono")
+
+_DEFAULTS: dict = {"port": DEFAULT_PORT, "theme": "color"}
 
 
 def settings_path() -> Path:
@@ -42,6 +44,8 @@ def load_settings() -> dict:
         return settings
     if isinstance(saved, dict) and valid_port(saved.get("port")):
         settings["port"] = saved["port"]
+    if isinstance(saved, dict) and saved.get("theme") in THEMES:
+        settings["theme"] = saved["theme"]
     return settings
 
 

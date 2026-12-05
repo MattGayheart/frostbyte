@@ -420,6 +420,22 @@ def test_command_preview(client: TestClient):
     assert "--ffmpeg-location" not in body["command"]
 
 
+def test_a_download_goes_to_the_save_location_it_names(client: TestClient, tmp_path: Path):
+    added = client.post("/api/places", json={"name": "Films", "path": str(tmp_path / "Films")}).json()["added"]
+    client.post("/api/downloads", json=plan_json(place=added))
+    job = client.app.state.queue._jobs[0]
+    assert Path(job.save_root) == (tmp_path / "Films").resolve()
+    # Without a place, it goes to the one in use.
+    client.post("/api/downloads", json=plan_json())
+    assert Path(client.app.state.queue._jobs[1].save_root) == (tmp_path / "Downloads").resolve()
+
+
+def test_a_save_location_that_is_gone_is_refused(client: TestClient):
+    response = client.post("/api/downloads", json=plan_json(place="nowhere"))
+    assert response.status_code == 422
+    assert "no longer in the list" in response.json()["detail"]["todo"]
+
+
 # --- Chapters and tags ------------------------------------------------------
 
 

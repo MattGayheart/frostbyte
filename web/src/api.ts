@@ -392,7 +392,7 @@ export function removeDownload(id: string): Promise<{ downloads: Job[] }> {
 
 export type PieceName = 'artist' | 'title' | 'movie' | 'track' | 'song' | 'year' | 'date' | 'playlist' | 'plnum' | 'quality'
 
-/** Steps 1 to 3, the name clean-ups and the save location, as the server keeps them. */
+/** Steps 1 to 3 with the name clean-ups, step 4's switch and the save location, as the server keeps them. */
 export interface SetupWire {
   kind: 'video' | 'audio'
   quality: 'best' | '1080' | '720' | '480'

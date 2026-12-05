@@ -1,6 +1,6 @@
 // Builds the download plan the server carries out, and the "Ready to go" summary.
-// The browser is the one place names are worked out, so the summary and the
-// "Check the names" screen show exactly what is saved.
+// The browser is the one place names are worked out, so step 3's file list, the
+// details in step 4 and the summary show exactly what is saved.
 
 import type { DownloadPlan, Found, PlanItem, Problem, VideoDetails } from '../api.ts'
 import {
@@ -15,6 +15,7 @@ import {
   type NamingContext,
   type NamingVideo,
   type PlannedFile,
+  type TagEdits,
   type VideoNames,
 } from '../naming/naming.ts'
 import { safeName } from '../naming/safe.ts'
@@ -24,11 +25,12 @@ import { aboutSize, qualityWords, scaled, sizeScale } from './words.ts'
 
 export { safeName }
 
-/** Step 3 and the names screen's settings. */
+/** Steps 3 and 4: the layout and clean-ups, names typed by hand, and details typed for inside the files. */
 export interface Naming {
   layout: Layout
   cleanups: Cleanups
   edits: Edits
+  tags: TagEdits
 }
 
 /** What is known about each video's details, by link. */
@@ -115,7 +117,7 @@ export function prepare(
   const context = namingContext(found, choice)
   const layout = usableLayout(naming.layout, context)
   const videos = namingVideos(found, picked, cache).map((v) => videoNames(v, layout, context, naming.cleanups, naming.edits))
-  const perVideo = videos.map((names) => videoFiles(names, layout, context))
+  const perVideo = videos.map((names) => videoFiles(names, layout, context, naming.tags))
   const files = perVideo.flat()
   const items: PlanItem[] = videos.map((names, i) => {
     const own = perVideo[i]
@@ -158,7 +160,6 @@ export function prepare(
 }
 
 const EXTRA_NAMES: [keyof DownloadPlan['extras'], string][] = [
-  ['details', 'details'],
   ['cover', 'cover picture'],
   ['subtitles', 'subtitles'],
   ['chapters', 'chapters'],
@@ -215,7 +216,7 @@ export function summaryRows(
     { label: 'Saving', value: (found.kind === 'playlist' ? `${count} ${count === 1 ? 'video' : 'videos'} · ` : '') + what },
     {
       label: 'Files',
-      // Chapters are counted once each video's details are read, on the names screen.
+      // Chapters are counted once each video's details are read.
       value:
         prepared.layout.split && prepared.videos.some((v) => v.video.chapters === null)
           ? `${count} ${count === 1 ? 'video' : 'videos'}, one file per chapter`
@@ -223,6 +224,7 @@ export function summaryRows(
     },
     { label: 'Extras', value: extras.length ? extras.join(', ') : 'none' },
     { label: 'Skipping', value: skipping.length ? skipping.join(', ') : 'nothing' },
+    { label: 'Metadata', value: plan.extras.details ? 'On' : 'Off' },
     { label: 'Size', value: count ? aboutSize(bytes) : 'Nothing picked yet' },
     { label: 'First file', value: firstPath },
   ]

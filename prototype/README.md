@@ -9,6 +9,7 @@ These files are the clickable prototype that FrostByte's screens and behaviour w
 | `project/Main.dc.html` | The whole flow in one component: settings screen, "Check the names" screen, Settings panel, phone layout and both themes. Markup at the top, logic in the script at the bottom. |
 | `project/Phone.dc.html`, `Review*.dc.html`, `Features*.dc.html`, `Mono*.dc.html` | Thin wrappers that show `Main` at phone size, opened on a particular screen, or in the monochrome theme. |
 | `project/canvas.json` | The layout of those frames on the design canvas. |
+| `names-redesign.html` | The redesign that replaced the "Check the names" screen, now built: the file list in step 3 can be edited, pieces and folders are dragged into order, and step 4 holds the details inside the file (metadata). Where it and the app differ, the app wins. Unlike the files above, it opens in a browser. It borrows the app's styles from `web/src`; run `npm install` in `web/` first so its fonts load too. |
 
 ## How to read it
 

@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="en" data-theme="color">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FrostByte prototype: naming in step 3, details in step 4</title>
+    <!--
+      A clickable prototype of a redesign: the "Check the names" screen is folded
+      into step 3, where the file list itself can be edited, and a new step 4
+      holds the details written inside the files (metadata).
+
+      Open this file in a browser. It borrows the real app's colors and styles
+      (web/src), so it looks like FrostByte. All data is made up, nothing is
+      saved and nothing downloads. None of this code ships.
+    -->
+    <link rel="stylesheet" href="../web/node_modules/@fontsource-variable/inter/wght.css" />
+    <link rel="stylesheet" href="../web/node_modules/@fontsource/space-grotesk/700.css" />
+    <link rel="stylesheet" href="../web/src/theme/themes.css" />
+    <link rel="stylesheet" href="../web/src/styles.css" />
+    <style>
+      /* ---------- The prototype's own controls (not part of the design) ---------- */
+      .proto-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        align-items: center;
+        margin: 12px;
+        padding: 10px 14px;
+        border: 1.5px dashed var(--line-bright);
+        border-radius: 12px;
+        background: var(--bg);
+        color: var(--text-muted);
+        font: 13px/1.4 var(--font-body);
+      }
+      .proto-bar strong {
+        color: var(--text);
+      }
+      .proto-group {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .proto-bar button {
+        min-height: 32px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--line-strong);
+        background: transparent;
+        color: var(--text);
+        font-size: 13px;
+      }
+      .proto-bar button[aria-pressed='true'] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .proto-try {
+        flex-basis: 100%;
+      }
+      .device-phone {
+        width: 390px;
+        margin: 0 auto 40px;
+        border: 1px solid var(--line-strong);
+        border-radius: 28px;
+        overflow: hidden;
+      }
+
+      /* ---------- New in this design ---------- */
+
+      .stub {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .stub-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .stub-note {
+        font-size: 12px;
+        color: var(--text-muted);
+        border: 1px dashed var(--line-bright);
+        border-radius: 999px;
+        padding: 2px 10px;
+      }
+
+      .files {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+      }
+      .files-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 6px 12px;
+      }
+      .files-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .files-hint {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .cleanups {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .cleanups .chip-pick {
+        min-height: 36px;
+        font-size: 13px;
+      }
+      .cleanups .text-button {
+        min-height: 36px;
+        font-size: 13px;
+      }
+      .replace-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .replace-row .field {
+        flex: 1 1 150px;
+        height: 40px;
+        font-weight: 400;
+        background: var(--surface);
+      }
+      .replace-row .button-quiet {
+        min-height: 40px;
+      }
+
+      /* A name in the file list. The underlined parts can be typed over. */
+      .tree-line {
+        align-items: center;
+      }
+      /* A name that can be renamed: a tinted pill with a pencil, so it reads as
+         something to click, unlike the fixed parts (numbers, quality, dates). */
+      .tok {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin: 1px 0;
+        padding: 2px 7px;
+        border-radius: 7px;
+        border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .tok svg {
+        flex: 0 0 auto;
+        color: var(--accent);
+      }
+      .tok:hover,
+      .tok:focus-visible {
+        background: color-mix(in srgb, var(--accent) 24%, transparent);
+        border-color: var(--accent);
+      }
+      .tok-changed {
+        color: var(--ok);
+        border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+        background: color-mix(in srgb, var(--ok) 12%, transparent);
+      }
+      .tok-changed svg {
+        color: var(--ok);
+      }
+      :root[data-theme='mono'] .tok-changed {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .rename-hint {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--text-soft);
+      }
+      .rename-hint .tok {
+        pointer-events: none;
+        font-size: 13px;
+      }
+      .fixed {
+        color: var(--text-muted);
+        font-weight: 400;
+      }
+      .tok-edit {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .tok-edit-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .tok-edit input {
+        box-sizing: border-box;
+        min-width: 10ch;
+        max-width: 100%;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 1.5px solid var(--accent);
+        background: var(--surface-raised);
+        color: var(--text);
+        font: inherit;
+      }
+      .tok-edit .link-button {
+        min-height: 30px;
+        padding: 2px 4px;
+        font-size: 12px;
+      }
+      .tree .tree-more button {
+        margin-top: 4px;
+      }
+
+      /* ---------- Dragging pieces and folders ---------- */
+      .drag-hint {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: -4px 0 0;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .drag-hint svg {
+        flex: 0 0 auto;
+        color: var(--accent);
+      }
+      /* A piece: a handle to drag (or move with the arrow keys) and a separate x to remove it. */
+      .level-pieces .piece {
+        padding: 0;
+        gap: 0;
+        overflow: hidden;
+      }
+      .piece-handle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 8px 8px 8px 8px;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font-weight: 600;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+      }
+      .piece-handle svg {
+        opacity: 0.55;
+      }
+      .piece-x {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 36px;
+        min-height: 44px;
+        padding: 0 10px 0 6px;
+        border: 0;
+        border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
+        background: transparent;
+        color: inherit;
+      }
+      .piece-x:hover {
+        background: color-mix(in srgb, var(--on-accent) 15%, transparent);
+      }
+      .row-grip {
+        flex: 0 0 28px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: grab;
+        touch-action: none;
+      }
+      .row-grip:hover {
+        color: var(--accent);
+        background: var(--surface-raised);
+      }
+      .row-grip-fixed {
+        cursor: default;
+      }
+      /* While dragging: the original fades, a copy follows the pointer, and a bar shows where it lands. */
+      body.is-dragging,
+      body.is-dragging * {
+        cursor: grabbing !important;
+        user-select: none;
+      }
+      .drag-source {
+        opacity: 0.35;
+      }
+      .drag-ghost {
+        position: fixed;
+        z-index: 10;
+        pointer-events: none;
+        transform: rotate(-2deg);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      }
+      .drop-mark {
+        flex: 0 0 4px;
+        align-self: stretch;
+        min-height: 44px;
+        border-radius: 2px;
+        background: var(--accent);
+      }
+      .drop-mark-row {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--accent);
+      }
+      .level-pieces.drop-here {
+        outline: 1.5px dashed var(--accent);
+        outline-offset: 4px;
+        border-radius: 8px;
+      }
+      .level-flash {
+        animation: flash 0.6s ease-out;
+      }
+      @keyframes flash {
+        from {
+          border-color: var(--accent);
+          background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+        }
+      }
+
+      /* Step 4 */
+      .details-video {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--bg);
+      }
+      .details-video-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .details-video-title .note {
+        font-weight: 400;
+      }
+      .tag-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex: 2 1 200px;
+        min-width: 0;
+      }
+      .tag-field-short {
+        flex: 1 1 90px;
+      }
+      .tag-field .field {
+        height: 44px;
+        font-weight: 400;
+      }
+      .tag-field .field.overridden {
+        border-color: var(--accent);
+      }
+      .tag-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+      .link-state {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+      .link-state-off {
+        color: var(--accent);
+      }
+      .link-state .link-button {
+        min-height: 28px;
+        padding: 0 2px;
+        font-size: 12px;
+      }
+      .tag-songs {
+        display: flex;
+        flex-direction: column;
+      }
+      .tag-song {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+      .tag-song-number {
+        flex: 0 0 64px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .tag-song .tag-field {
+        flex: 1 1 240px;
+      }
+      .player {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        padding: 14px;
+        border-radius: 12px;
+        background: var(--surface-raised);
+      }
+      .player-art {
+        flex: 0 0 56px;
+        height: 56px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--accent), var(--line-strong));
+      }
+      .player-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .player-title {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+      .player-sub {
+        font-size: 13px;
+        color: var(--text-muted);
+        overflow-wrap: anywhere;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        padding: 12px 18px;
+        border-radius: 12px;
+        background: var(--surface-raised);
+        border: 1px solid var(--line-bright);
+        color: var(--text);
+        font: 14px var(--font-body);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // ---------------------------------------------------------------------
+      // Sample data (made up apart from the Blender film's title)
+      // ---------------------------------------------------------------------
+
+      const SAMPLES = {
+        single: {
+          label: 'One video',
+          kind: 'video',
+          container: 'mp4',
+          quality: '1080p',
+          saving: 'Video · Full HD (1080p) · MP4',
+          isPlaylist: false,
+          playlistTitle: '',
+          videos: [{ id: 'v1', index: 1, title: 'Caminandes 3: Llamigos', channel: 'Blender', upload: '2016-01-12', chapters: [] }],
+          layout: { split: false, folders: [], file: ['title'] },
+        },
+        album: {
+          label: 'An album as one long video',
+          kind: 'audio',
+          container: 'mp3',
+          quality: '',
+          saving: 'Audio · MP3',
+          isPlaylist: false,
+          playlistTitle: '',
+          videos: [
+            {
+              id: 'a1',
+              index: 1,
+              title: 'Mara Lindqvist Trio - Harbor Lights (Full Album)',
+              channel: 'Blue Hour Records',
+              upload: '2024-05-17',
+              chapters: [
+                '01. low tide',
+                '02. Paper Moons',
+                '03. Signal Box (Remastered)',
+                '04. HARBOR LIGHTS',
+                '05. Night Ferry [Live]',
+                '06. Northern Line',
+                '07) Salt Air',
+                '08. Last Tram Home',
+              ],
+            },
+          ],
+          layout: { split: true, folders: [['artist'], ['title']], file: ['track', 'song'] },
+        },
+        playlist: {
+          label: 'A playlist of albums',
+          kind: 'audio',
+          container: 'mp3',
+          quality: '',
+          saving: '3 videos · Audio · MP3',
+          isPlaylist: true,
+          playlistTitle: 'Late Night Jazz Albums',
+          videos: [
+            {
+              id: 'p1',
+              index: 1,
+              title: 'Mara Lindqvist Trio - Harbor Lights (Full Album)',
+              channel: 'Blue Hour Records',
+              upload: '2024-05-17',
+              chapters: ['01. low tide', '02. Paper Moons', '03. Signal Box (Remastered)', '04. HARBOR LIGHTS', '05. Night Ferry [Live]'],
+            },
+            {
+              id: 'p2',
+              index: 2,
+              title: 'mara lindqvist trio - Northern Line (Full Album)',
+              channel: 'Blue Hour Records',
+              upload: '2023-11-02',
+              chapters: ['1 - Platform Two', '2 - Late Signal', '3 - Copper Rails', '4 - Last Stop'],
+            },
+            { id: 'p3', index: 3, title: 'Ostrander Quartet - Blue Weather', channel: 'Ostrander Quartet', upload: '2022-03-09', chapters: [] },
+          ],
+          layout: { split: true, folders: [['artist'], ['title']], file: ['track', 'song'] },
+        },
+      }
+
+      const SAVE_FOLDER = 'E:\\Development\\Music'
+      const SHOWN_FILES = 7
+
+      // ---------------------------------------------------------------------
+      // State
+      // ---------------------------------------------------------------------
+
+      const S = {
+        sample: 'single',
+        phone: false,
+        theme: 'color',
+        layout: null,
+        sep: ' - ',
+        cleanups: { numbers: true, brackets: false, capitals: false, replacements: [] },
+        findOpen: false,
+        edits: {}, // name edits, by key: "<id>|artist", "<id>|title", "<id>|year", "<id>|song|<n>"
+        tags: {}, // details typed in step 4, by key: "<id>|tag|..."
+        details: true,
+        editing: null, // the name being typed over in the file list
+        adding: null, // the builder row whose "+ Add" is open
+        showAll: false,
+        yearOk: false,
+        player: null, // { id, chapter } of the file shown in "What your player will show"
+        toast: null,
+      }
+
+      function loadSample(name) {
+        const sample = SAMPLES[name]
+        Object.assign(S, {
+          sample: name,
+          layout: structuredClone(sample.layout),
+          sep: ' - ',
+          cleanups: { numbers: true, brackets: false, capitals: false, replacements: [] },
+          findOpen: false,
+          edits: {},
+          tags: {},
+          details: true,
+          editing: null,
+          adding: null,
+          showAll: false,
+          yearOk: false,
+          player: null,
+        })
+      }
+      loadSample('single')
+
+      const sample = () => SAMPLES[S.sample]
+
+      // ---------------------------------------------------------------------
+      // Names (the same rules as web/src/naming/naming.ts, shortened)
+      // ---------------------------------------------------------------------
+
+      const esc = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      const safe = (text) => text.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim()
+      const pad = (n, of) => String(n).padStart(Math.max(2, String(of).length), '0')
+
+      const EXTRAS = /\s*[([](?:full album|official video|official audio|hd|hq)[)\]]/gi
+      const withoutExtras = (t) => t.replace(EXTRAS, '').trim()
+      function splitArtistTitle(t) {
+        const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(withoutExtras(t))
+        return m ? { artist: m[1].trim(), title: m[2].trim() } : null
+      }
+      const tidyCapitals = (t) => t.toLowerCase().replace(/(^|[\s\-([/"])(\p{L})/gu, (_, b, l) => b + l.toUpperCase())
+      function clean(text, isSong) {
+        let t = text
+        if (S.cleanups.numbers && isSong) t = t.replace(/^\s*\d{1,3}\s*[.\-)\]:]+\s*/, '')
+        if (S.cleanups.brackets) t = t.replace(/\s*[([][^)\]]*[)\]]/g, '')
+        if (S.cleanups.capitals) t = tidyCapitals(t)
+        for (const r of S.cleanups.replacements) t = t.split(r.find).join(r.replace)
+        return t.replace(/\s+/g, ' ').trim()
+      }
+
+      function rawNames(v) {
+        const parsed = sample().kind === 'audio' ? splitArtistTitle(v.title) : null
+        return {
+          artist: parsed ? parsed.artist : v.channel,
+          title: parsed ? parsed.title : withoutExtras(v.title),
+          year: v.upload.slice(0, 4),
+        }
+      }
+
+      /** One name: what the link gave, what it is now, and whether it was typed by hand. */
+      function nameOf(v, field, n = null) {
+        const key = n === null ? `${v.id}|${field}` : `${v.id}|song|${n}`
+        const raw = n === null ? rawNames(v)[field] : v.chapters[n]
+        const auto = field === 'year' ? raw : clean(raw, n !== null)
+        const manual = Object.prototype.hasOwnProperty.call(S.edits, key)
+        const value = manual ? S.edits[key] : auto
+        return { key, raw, auto, value, manual, changed: value !== raw }
+      }
+
+      function labels() {
+        const audio = sample().kind === 'audio'
+        const split = S.layout.split
+        const title = audio && split ? 'Album' : 'Title'
+        return {
+          artist: audio ? 'Artist' : 'Channel',
+          title,
+          movie: `${title} (Year)`,
+          track: audio ? 'Track number' : 'Chapter number',
+          song: audio ? 'Song' : 'Chapter title',
+          year: 'Year',
+          date: 'Date',
+          playlist: 'Playlist',
+          plnum: 'Number in playlist',
+          quality: 'Quality',
+        }
+      }
+
+      const canSplit = () => sample().isPlaylist || sample().videos.some((v) => v.chapters.length > 0)
+
+      function available() {
+        return ['artist', 'title', 'movie', 'track', 'song', 'year', 'date', 'playlist', 'plnum', 'quality'].filter((id) => {
+          if (id === 'track' || id === 'song') return S.layout.split
+          if (id === 'playlist' || id === 'plnum') return sample().isPlaylist
+          if (id === 'quality') return sample().kind === 'video'
+          return true
+        })
+      }
+
+      const fileRow = () => (S.layout.file.length ? S.layout.file : S.layout.split ? ['track', 'song'] : ['title'])
+
+      function recipes() {
+        const l = labels()
+        const word = (id) => (id === 'track' || id === 'plnum' ? '01' : l[id])
+        const make = (folders, file, prefix = '') => ({
+          label: prefix + [...folders, file].map((row) => row.map(word).join(' - ')).join(' / '),
+          folders,
+          file,
+        })
+        if (S.layout.split)
+          return [
+            make([['artist'], ['title']], ['track', 'song']),
+            make([['year'], ['artist'], ['title']], ['track', 'song']),
+            make([['artist', 'title']], ['track', 'song']),
+            make([], ['artist', 'title', 'track', 'song']),
+          ]
+        const out = [make([], ['title']), make([['artist']], ['title']), make([], ['date', 'title']), make([['movie']], ['movie'], 'Movie: ')]
+        if (sample().isPlaylist) out.push(make([['playlist']], ['plnum', 'title']))
+        return out
+      }
+
+      /**
+       * A row of the layout as pieces of text. Names that can be typed over are
+       * "tok" parts; the rest (numbers, quality, dates) are fixed.
+       */
+      function rowParts(row, v, chapter) {
+        const l = labels()
+        const tok = (name, label) => ({ type: 'tok', key: name.key, label, value: name.value, changed: name.changed, manual: name.manual })
+        const fixed = (text) => ({ type: 'fixed', text })
+        const pieces = []
+        for (const id of row) {
+          let parts = []
+          if (id === 'artist') parts = [tok(nameOf(v, 'artist'), l.artist)]
+          else if (id === 'title') parts = [tok(nameOf(v, 'title'), l.title)]
+          else if (id === 'song') parts = [chapter === null ? tok(nameOf(v, 'title'), l.title) : tok(nameOf(v, 'song', chapter), l.song)]
+          else if (id === 'year') parts = [tok(nameOf(v, 'year'), 'Year')]
+          else if (id === 'movie') parts = [tok(nameOf(v, 'title'), l.title), fixed(' ('), tok(nameOf(v, 'year'), 'Year'), fixed(')')]
+          else if (id === 'track') parts = chapter === null ? [] : [fixed(pad(chapter + 1, v.chapters.length))]
+          else if (id === 'date') parts = [fixed(v.upload)]
+          else if (id === 'quality') parts = [fixed(sample().quality)]
+          else if (id === 'playlist') parts = [fixed(sample().playlistTitle)]
+          else if (id === 'plnum') parts = [fixed(pad(v.index, sample().videos.length))]
+          parts = parts.filter((p) => (p.type === 'tok' ? safe(p.value) : p.text.trim()))
+          if (parts.length) pieces.push(parts)
+        }
+        const out = []
+        pieces.forEach((parts, i) => {
+          if (i) out.push({ type: 'sep', text: S.sep })
+          out.push(...parts)
+        })
+        return out
+      }
+
+      const partsText = (parts) => safe(parts.map((p) => (p.type === 'tok' ? safe(p.value) : p.text)).join(''))
+
+      /** Every file the picked videos become. */
+      function allFiles() {
+        const files = []
+        for (const v of sample().videos) {
+          const chapters = S.layout.split && v.chapters.length ? v.chapters.map((_, j) => j) : [null]
+          for (const chapter of chapters) {
+            const folders = S.layout.folders.map((row) => rowParts(row, v, chapter)).filter((p) => p.length)
+            let name = rowParts(fileRow(), v, chapter)
+            if (!name.length) name = [{ type: 'tok', ...nameOf(v, 'title'), label: labels().title }]
+            files.push({ v, chapter, folders, name, path: [...folders.map(partsText), partsText(name)] })
+          }
+        }
+        return files
+      }
+
+      // ---------------------------------------------------------------------
+      // Details inside the file, the metadata (step 4)
+      // ---------------------------------------------------------------------
+
+      /** A detail: the name it follows, unless something was typed here. */
+      function detail(key, follows) {
+        const typed = Object.prototype.hasOwnProperty.call(S.tags, key)
+        return { key, value: typed ? S.tags[key] : follows, follows, typed }
+      }
+
+      function tagsOf(v, chapter) {
+        const split = chapter !== null
+        return {
+          title: split ? detail(`${v.id}|tag|song|${chapter}`, nameOf(v, 'song', chapter).value) : detail(`${v.id}|tag|title`, nameOf(v, 'title').value),
+          artist: detail(`${v.id}|tag|artist`, nameOf(v, 'artist').value),
+          album: split ? detail(`${v.id}|tag|album`, nameOf(v, 'title').value) : null,
+          track: split ? `${chapter + 1} of ${v.chapters.length}` : null,
+          year: detail(`${v.id}|tag|year`, nameOf(v, 'year').value),
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // Rendering
+      // ---------------------------------------------------------------------
+
+      const FILE_ICON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>'
+      const FOLDER_ICON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
+      const PENCIL_ICON =
+        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'
+      const GRIP_ICON =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>'
+      const CLOSE_ICON =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>'
+
+      function partsHtml(parts) {
+        return parts
+          .map((p) => {
+            if (p.type === 'sep') return `<span>${esc(p.text)}</span>`
+            if (p.type === 'fixed') return `<span class="fixed">${esc(p.text)}</span>`
+            if (S.editing === p.key) {
+              return `<span class="tok-edit"><span class="tok-edit-label">${esc(p.label)}</span><input id="edit-${esc(p.key)}" data-editing="${esc(p.key)}" aria-label="${esc(p.label)}" value="${esc(p.value)}" size="${Math.max(10, p.value.length + 2)}" />${
+                p.manual ? `<button type="button" class="link-button" data-undo="${esc(p.key)}">Put back</button>` : ''
+              }</span>`
+            }
+            return `<button type="button" class="tok${p.changed ? ' tok-changed' : ''}" data-edit="${esc(p.key)}" aria-label="Rename ${esc(p.label)}: ${esc(
+              safe(p.value),
+            )}" title="Rename this ${esc(p.label.toLowerCase())}${p.changed ? `. It was: ${esc(nameRaw(p.key))}` : ''}">${esc(safe(p.value))}${PENCIL_ICON}</button>`
+          })
+          .join('')
+      }
+
+      function nameRaw(key) {
+        const [id, field, n] = key.split('|')
+        const v = sample().videos.find((x) => x.id === id)
+        return field === 'song' ? v.chapters[Number(n)] : rawNames(v)[field]
+      }
+
+      function treeHtml(files) {
+        const shown = S.showAll ? files : files.slice(0, SHOWN_FILES)
+        const lines = [`<div class="tree-line tree-folder tree-root">${FOLDER_ICON}<span>${esc(SAVE_FOLDER)}</span></div>`]
+        let previous = []
+        for (const f of shown) {
+          let differs = false
+          f.folders.forEach((parts, d) => {
+            const text = partsText(parts)
+            if (differs || previous[d] !== text) {
+              differs = true
+              lines.push(`<div class="tree-line tree-folder" style="padding-left:${(d + 1) * 18}px">${FOLDER_ICON}<span>${partsHtml(parts)}</span></div>`)
+            }
+          })
+          previous = f.folders.map(partsText)
+          lines.push(
+            `<div class="tree-line tree-file" style="padding-left:${(f.folders.length + 1) * 18}px">${FILE_ICON}<span>${partsHtml(f.name)}<span class="fixed">.${sample().container}</span></span></div>`,
+          )
+        }
+        if (files.length > SHOWN_FILES) {
+          lines.push(
+            `<div class="tree-more"><button type="button" class="link-button" data-act="show-all">${
+              S.showAll ? 'Show fewer' : `Show all ${files.length} files`
+            }</button></div>`,
+          )
+        }
+        return `<div class="tree" role="group" aria-label="Your files">${lines.join('')}</div>`
+      }
+
+      function checksHtml(files) {
+        const out = []
+        const l = labels()
+        // Two files with the same name.
+        const seen = new Set()
+        const clash = files.some((f) => {
+          const k = f.path.join('/').toLowerCase()
+          if (seen.has(k)) return true
+          seen.add(k)
+          return false
+        })
+        if (clash)
+          out.push(`<div class="alert alert-bad" role="alert"><div class="alert-text"><div class="alert-title">Several files would get the same name</div>
+            <div class="alert-todo">${S.layout.split ? `Add ${l.song} or ${l.track} to the file name.` : 'Add the title or a number to the file name.'}</div></div></div>`)
+        // One artist, two spellings, when the artist is in use.
+        const usesArtist = [...S.layout.folders.flat(), ...fileRow()].includes('artist') || S.details
+        const artists = sample().videos.map((v) => nameOf(v, 'artist'))
+        const first = artists[0]
+        const other = artists.find((a) => a.value !== first.value && a.value.toLowerCase() === first.value.toLowerCase())
+        if (usesArtist && other)
+          out.push(`<div class="notice notice-warn" role="status"><div class="alert-text"><div class="alert-title">One ${l.artist.toLowerCase()}, two spellings</div>
+            <div>"${esc(first.value)}" and "${esc(other.value)}" look like the same ${l.artist.toLowerCase()}. Left alone, they would land in two folders.</div></div>
+            <button type="button" class="button button-warn" data-act="spelling">Use "${esc(first.value)}" for both</button></div>`)
+        // The year comes from the upload date.
+        const usesYear = [...S.layout.folders.flat(), ...fileRow()].some((id) => id === 'year' || id === 'movie')
+        const fromUpload = sample().videos.some((v) => !nameOf(v, 'year').manual)
+        if (usesYear && fromUpload && !S.yearOk)
+          out.push(`<div class="notice notice-warn" role="status"><div class="alert-text"><div class="alert-title">Check the year</div>
+            <div>The year comes from the upload date, which is often not the release year. Click it in a name below to change it.</div></div>
+            <button type="button" class="button button-quiet" data-act="year-ok">The year is right</button></div>`)
+        return out.join('')
+      }
+
+      function builderHtml() {
+        const l = labels()
+        const rows = [...S.layout.folders.map((pieces, i) => ({ key: i, pieces })), { key: 'file', pieces: S.layout.file }]
+        const offered = available()
+        return rows
+          .map(({ key, pieces }, position) => {
+            const isFile = key === 'file'
+            const name = isFile ? 'File name' : `Folder ${key + 1}`
+            const open = S.adding === key
+            // Folders can be dragged by their grip; the file row always stays last.
+            const grip = isFile
+              ? `<span class="row-grip row-grip-fixed" aria-hidden="true"></span>`
+              : `<button type="button" class="row-grip" data-row-grip="${key}" aria-label="Move ${name}. Drag it, or press the up and down arrow keys" title="Drag to move this folder">${GRIP_ICON}</button>`
+            return `<div class="level${open ? ' level-open' : ''}" data-row="${key}" style="margin-left:${Math.min(position, 4) * 14}px">
+              <div class="level-row">
+                ${grip}
+                <span class="level-name">${isFile ? FILE_ICON : FOLDER_ICON}${name}</span>
+                <div class="level-pieces" data-drop-row="${key}">
+                  ${pieces
+                    .map(
+                      (id, n) => `<span class="piece" data-piece="${key}:${n}">
+                        <button type="button" class="piece-handle" data-piece-key="${key}:${n}" aria-label="${l[id]} in ${name}. Drag it, or press the arrow keys to move it" title="Drag to move">${GRIP_ICON}${l[id]}</button>
+                        <button type="button" class="piece-x" data-remove="${key}:${n}" aria-label="Remove ${l[id]} from ${name}" title="Remove">${CLOSE_ICON}</button>
+                      </span>`,
+                    )
+                    .join('')}
+                  ${!pieces.length ? `<span class="level-empty">${isFile ? 'Nothing here, so the title will be used. Drag a piece here or add one.' : 'Empty, so this folder is skipped. Drag a piece here or add one.'}</span>` : ''}
+                  <button type="button" class="piece-add" data-add="${key}">${open ? 'Done' : '+ Add'}</button>
+                </div>
+                ${!isFile ? `<div class="level-tools"><button type="button" class="icon-button" data-drop="${key}" aria-label="Remove folder ${key + 1}" title="Remove this folder">${CLOSE_ICON}</button></div>` : ''}
+              </div>
+              ${
+                open
+                  ? `<div class="piece-options">${offered
+                      .filter((id) => !pieces.includes(id))
+                      .map((id) => `<button type="button" class="piece-option" data-put="${key}:${id}">+ ${l[id]}</button>`)
+                      .join('')}</div>`
+                  : ''
+              }
+            </div>`
+          })
+          .join('')
+      }
+
+      function step3Html(files) {
+        const audio = sample().kind === 'audio'
+        const split = S.layout.split
+        const changed = files.length && Object.keys(S.edits).length
+        return `<section class="card naming" aria-labelledby="step3-title">
+          <div class="step-head"><span class="step-number">3</span><h2 id="step3-title" class="panel-title">Split and name your files</h2></div>
+
+          <h3 class="panel-label">What becomes a file?</h3>
+          <div class="choices">
+            <button type="button" class="choice" aria-pressed="${!split}" data-split="0">
+              <div class="choice-title">One file per video</div><div class="choice-sub">${audio ? 'Each video becomes one sound file' : 'Each video stays whole'}</div></button>
+            <button type="button" class="choice" aria-pressed="${split}" data-split="1" ${canSplit() ? '' : 'disabled'}>
+              <div class="choice-title">One file per chapter</div><div class="choice-sub">${
+                canSplit() ? `Each chapter becomes its own file${audio ? ', like one song per file' : ''}` : 'Not available: this link has no chapters'
+              }</div></button>
+          </div>
+
+          <h3 class="panel-label">Build the folders and the file name</h3>
+          <div class="recipes"><span class="recipes-label">Start from a ready-made layout</span>
+            <div class="chip-picks">${recipes()
+              .map(
+                (r, i) =>
+                  `<button type="button" class="chip-pick" data-recipe="${i}" aria-pressed="${
+                    JSON.stringify([r.folders, r.file]) === JSON.stringify([S.layout.folders, S.layout.file])
+                  }">${esc(r.label)}</button>`,
+              )
+              .join('')}</div></div>
+          <p class="drag-hint">${GRIP_ICON}<span>Drag a piece to change its order or move it to another row. Drag a folder by its handle to move it up or down.</span></p>
+          <div class="levels">${builderHtml()}<button type="button" class="text-button" data-act="add-folder">+ Add a folder</button></div>
+
+          <div class="separators"><span class="recipes-label">Join pieces with</span>
+            <div class="choices">${[
+              [' - ', 'Dash', 'A - B'],
+              ['_', 'Underscore', 'A_B'],
+              [' ', 'Space', 'A B'],
+            ]
+              .map(
+                ([value, label, example]) =>
+                  `<button type="button" class="choice choice-small" data-sep="${value}" aria-pressed="${S.sep === value}"><span class="choice-title">${label}</span> <span class="choice-sub">${example}</span></button>`,
+              )
+              .join('')}</div></div>
+
+          <div class="files">
+            <div class="files-head">
+              <h3 class="files-title">Your files</h3>
+              <span class="rename-hint"><span class="tok">Name${PENCIL_ICON}</span> Click any name like this to rename it</span>
+            </div>
+            <div class="cleanups" role="group" aria-label="Quick clean-ups">
+              ${[
+                ['numbers', 'Remove leading numbers', '"03. Low Tide" becomes "Low Tide"'],
+                ['brackets', 'Remove text in brackets', 'Drops "(Remastered)" and "[Live]"'],
+                ['capitals', 'Tidy capital letters', '"HARBOR LIGHTS" becomes "Harbor Lights"'],
+              ]
+                .map(([id, title, hint]) => `<button type="button" class="chip-pick" data-cleanup="${id}" aria-pressed="${S.cleanups[id]}" title="${esc(hint)}">${title}</button>`)
+                .join('')}
+              <button type="button" class="text-button" data-act="find">${S.findOpen ? 'Close find and replace' : 'Find and replace…'}</button>
+            </div>
+            ${
+              S.findOpen
+                ? `<form class="replace-row" id="replace-form"><input class="field" name="find" placeholder="Find, e.g. (Remastered)" aria-label="Find" />
+                   <input class="field" name="replace" placeholder="Replace with (empty removes it)" aria-label="Replace with" />
+                   <button class="button-quiet">Replace everywhere</button></form>`
+                : ''
+            }
+            ${
+              S.cleanups.replacements.length
+                ? `<div class="cleanups">${S.cleanups.replacements
+                    .map((r, n) => `<button type="button" class="piece" data-unreplace="${n}">${r.replace ? `"${esc(r.find)}" to "${esc(r.replace)}"` : `Remove "${esc(r.find)}"`}${CLOSE_ICON}</button>`)
+                    .join('')}</div>`
+                : ''
+            }
+            ${checksHtml(files)}
+            ${treeHtml(files)}
+            <p class="note"><span class="tree-legend-mark" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>Changed names are green.
+              ${changed ? '<button type="button" class="link-button" data-act="undo-all" style="min-height:0;padding:0 4px">Put every name back</button>' : ''}</p>
+          </div>
+        </section>`
+      }
+
+      function tagFieldHtml(d, label, short = false) {
+        return `<label class="tag-field${short ? ' tag-field-short' : ''}">
+          <span class="tag-label">${esc(label)}</span>
+          <input class="field${d.typed ? ' overridden' : ''}" id="tag-${esc(d.key)}" data-tag="${esc(d.key)}" data-follows="${esc(d.follows)}" value="${esc(d.value)}" />
+          ${
+            d.typed
+              ? `<span class="link-state link-state-off">Only inside the file. The name says "${esc(d.follows)}". <button type="button" class="link-button" data-relink="${esc(d.key)}">Use the name</button></span>`
+              : `<span class="link-state">Same as the name</span>`
+          }
+        </label>`
+      }
+
+      function step4Html(files) {
+        const l = labels()
+        let body = ''
+        if (!S.details) {
+          body = `<p class="note">Off: only the folder and file names are saved. Your player will show the file name and little else.</p>`
+        } else {
+          const blocks = sample().videos.map((v) => {
+            const own = files.filter((f) => f.v === v)
+            const split = own[0].chapter !== null
+            const t = tagsOf(v, split ? 0 : null)
+            const head = `<h3 class="details-video-title">${esc(safe(nameOf(v, 'title').value))} <span class="note">· ${own.length === 1 ? '1 file' : `${own.length} files`}</span></h3>`
+            if (!split) {
+              return `<div class="details-video">${head}<div class="name-fields">${tagFieldHtml(t.title, 'Title')}${tagFieldHtml(t.artist, 'Artist')}${tagFieldHtml(t.year, 'Year', true)}</div></div>`
+            }
+            const songs = own
+              .map((f) => {
+                const tt = tagsOf(v, f.chapter)
+                return `<div class="tag-song" data-player="${v.id}:${f.chapter}"><span class="tag-song-number">Track ${tt.track}</span>${tagFieldHtml(tt.title, 'Title')}</div>`
+              })
+              .join('')
+            return `<div class="details-video">${head}
+              <p class="note">The same for every song:</p>
+              <div class="name-fields">${tagFieldHtml(t.artist, 'Artist')}${tagFieldHtml(t.album, 'Album')}${tagFieldHtml(t.year, 'Year', true)}</div>
+              <div class="tag-songs">${songs}</div></div>`
+          })
+          const pick = S.player ? files.find((f) => f.v.id === S.player.id && f.chapter === S.player.chapter) : null
+          const f = pick || files[0]
+          const t = tagsOf(f.v, f.chapter)
+          const player = `<div><h3 class="panel-label" style="margin-bottom:6px">What your player will show</h3>
+            <div class="player"><div class="player-art" aria-hidden="true"></div><div class="player-text">
+              <span class="player-title">${esc(t.title.value)}</span>
+              <span class="player-sub">${esc([t.artist.value, t.album?.value].filter(Boolean).join(' · '))}</span>
+              <span class="player-sub">${esc([t.track ? `Track ${t.track}` : '', t.year.value].filter(Boolean).join(' · '))}</span>
+            </div></div>
+            <p class="note" style="margin-top:6px">File: ${esc(f.path[f.path.length - 1])}.${sample().container}</p></div>`
+          body = `<p class="note">Filled in from your names in step 3. Change one here and only what your player shows changes. The file name stays as it is.</p>${blocks.join('')}${player}`
+        }
+        return `<section class="card" aria-labelledby="step4-title">
+          <div class="extra-row" style="align-items:center">
+            <div class="step-head" style="flex:1"><span class="step-number">4</span><h2 id="step4-title" class="panel-title">Details inside the file (metadata)</h2></div>
+            <button type="button" role="switch" class="switch" aria-checked="${S.details}" aria-label="Details inside the file (metadata)" data-act="details"><span class="switch-track"><span class="switch-knob"></span></span></button>
+          </div>
+          <p class="panel-intro" style="margin:0">The title, ${l.artist === 'Channel' ? 'artist' : 'artist, album, track number'} and year your ${
+            sample().kind === 'audio' ? 'music' : 'video'
+          } player shows. Optional.</p>
+          ${body}
+        </section>`
+      }
+
+      function asideHtml(files) {
+        const first = files[0]
+        return `<section class="card summary"><h2 class="panel-title">Ready to go</h2>
+          <button type="button" class="button button-primary button-big" data-act="download">Download ${files.length === 1 ? '1 file' : `${files.length} files`}</button>
+          <dl class="summary-rows">
+            ${[
+              ['Saving', sample().saving],
+              ['Files', files.length === 1 ? '1 file' : `${files.length} files`],
+              ['Extras', 'cover picture, chapters'],
+              ['Metadata', S.details ? 'On' : 'Off'],
+              ['First file', `${SAVE_FOLDER}\\${first.path.join('\\')}.${sample().container}`],
+            ]
+              .map(([k, v]) => `<div class="summary-row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`)
+              .join('')}
+          </dl>
+          <p class="note">No separate names screen: what step 3 shows is what is saved.</p>
+        </section>`
+      }
+
+      function render() {
+        // Keep the typing place in whichever box had it.
+        const active = document.activeElement
+        const keep = active && active.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : null
+
+        document.documentElement.dataset.theme = S.theme
+        const files = allFiles()
+        const v0 = sample().videos[0]
+        const app = `<div class="app"><main class="page">
+          <section class="card stub"><div class="stub-text"><span class="note">${sample().isPlaylist ? 'Found a playlist' : 'Found a video'}</span>
+            <strong>${esc(sample().isPlaylist ? sample().playlistTitle : v0.title)}</strong></div></section>
+          <div class="flow"><div class="flow-main">
+            <section class="card stub"><div class="stub-text"><div class="step-head"><span class="step-number">1</span><h2 class="panel-title">Choose what to save</h2></div>
+              <span class="note">${esc(sample().saving)}</span></div><span class="stub-note">As it is now</span></section>
+            <section class="card stub"><div class="stub-text"><div class="step-head"><span class="step-number">2</span><h2 class="panel-title">Add the extras</h2></div>
+              <span class="note">Cover picture, subtitles, chapters, skip sponsors</span></div><span class="stub-note">"Details inside the file (metadata)" moves to step 4</span></section>
+            ${step3Html(files)}
+            ${step4Html(files)}
+          </div><aside class="flow-aside">${asideHtml(files)}</aside></div>
+        </main></div>`
+
+        document.getElementById('root').innerHTML = `
+          <div class="proto-bar">
+            <strong>Prototype</strong>
+            <div class="proto-group">Sample:${Object.entries(SAMPLES)
+              .map(([k, s]) => `<button type="button" data-sample="${k}" aria-pressed="${S.sample === k}">${s.label}</button>`)
+              .join('')}</div>
+            <div class="proto-group">Size:<button type="button" data-phone="0" aria-pressed="${!S.phone}">PC</button><button type="button" data-phone="1" aria-pressed="${S.phone}">Phone</button></div>
+            <div class="proto-group">Theme:<button type="button" data-theme="color" aria-pressed="${S.theme === 'color'}">Color</button><button type="button" data-theme="mono" aria-pressed="${S.theme === 'mono'}">Monochrome</button></div>
+            <span class="proto-try">Try: click a name in "Your files" and type over it, add Year or Channel to the layout, then change a detail in step 4 and see that the file name stays.</span>
+          </div>
+          ${S.phone ? `<div class="device-phone">${app}</div>` : app}
+          ${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ''}`
+
+        if (S.flash !== null && S.flash !== undefined) {
+          document.querySelector(`.level[data-row="${S.flash}"]`)?.classList.add('level-flash')
+          S.flash = null
+        }
+        const editing = document.querySelector('[data-editing]')
+        if (S.focusAfter) {
+          document.querySelector(S.focusAfter)?.focus()
+          S.focusAfter = null
+        } else if (editing && !keep) {
+          editing.focus()
+          editing.select()
+        } else if (keep) {
+          const el = document.getElementById(keep.id)
+          if (el) {
+            el.focus()
+            if (keep.start !== null && el.setSelectionRange) el.setSelectionRange(keep.start, keep.end)
+          }
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // Events
+      // ---------------------------------------------------------------------
+
+      function commitEdit(input) {
+        const key = input.dataset.editing
+        const [id, field, n] = key.split('|')
+        const v = sample().videos.find((x) => x.id === id)
+        const auto = nameOf(v, field === 'song' ? 'song' : field, field === 'song' ? Number(n) : null).auto
+        if (input.value === auto) delete S.edits[key]
+        else S.edits[key] = input.value
+        S.editing = null
+      }
+
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button')
+        if (!t) return
+        const d = t.dataset
+        if (d.sample) loadSample(d.sample)
+        else if (d.phone) S.phone = d.phone === '1'
+        else if (d.theme) S.theme = d.theme
+        else if (d.edit) {
+          S.editing = d.edit
+          document.activeElement?.blur()
+        } else if (d.undo) {
+          delete S.edits[d.undo]
+          S.editing = null
+        } else if (d.split) {
+          const split = d.split === '1'
+          if (split !== S.layout.split) {
+            S.layout = split ? { split, folders: [['artist'], ['title']], file: ['track', 'song'] } : { split, folders: [], file: ['title'] }
+            S.adding = null
+          }
+        } else if (d.recipe) {
+          const r = recipes()[Number(d.recipe)]
+          S.layout = { ...S.layout, folders: structuredClone(r.folders), file: [...r.file] }
+          S.adding = null
+        } else if (d.remove) {
+          const [row, n] = d.remove.split(':')
+          if (row === 'file') S.layout.file.splice(Number(n), 1)
+          else S.layout.folders[Number(row)].splice(Number(n), 1)
+        } else if (d.add) S.adding = S.adding === (d.add === 'file' ? 'file' : Number(d.add)) ? null : d.add === 'file' ? 'file' : Number(d.add)
+        else if (d.put) {
+          const [row, id] = d.put.split(':')
+          if (row === 'file') S.layout.file.push(id)
+          else S.layout.folders[Number(row)].push(id)
+        } else if (d.drop) {
+          S.layout.folders.splice(Number(d.drop), 1)
+          S.adding = null
+        } else if (d.sep !== undefined) S.sep = d.sep
+        else if (d.cleanup) S.cleanups[d.cleanup] = !S.cleanups[d.cleanup]
+        else if (d.unreplace) S.cleanups.replacements.splice(Number(d.unreplace), 1)
+        else if (d.relink) delete S.tags[d.relink]
+        else if (d.act === 'add-folder') {
+          S.layout.folders.push([])
+          S.adding = S.layout.folders.length - 1
+        } else if (d.act === 'show-all') S.showAll = !S.showAll
+        else if (d.act === 'find') S.findOpen = !S.findOpen
+        else if (d.act === 'undo-all') S.edits = {}
+        else if (d.act === 'year-ok') S.yearOk = true
+        else if (d.act === 'details') S.details = !S.details
+        else if (d.act === 'spelling') {
+          const artists = sample().videos.map((v) => nameOf(v, 'artist'))
+          for (const a of artists.slice(1)) if (a.value.toLowerCase() === artists[0].value.toLowerCase()) S.edits[a.key] = artists[0].value
+        } else if (d.act === 'download') {
+          S.toast = 'This is a prototype: nothing downloads.'
+          setTimeout(() => {
+            S.toast = null
+            render()
+          }, 2500)
+        } else return
+        render()
+      })
+
+      // Typing over a name in the file list: Enter or leaving the box keeps it, Escape does not.
+      document.addEventListener('keydown', (e) => {
+        const input = e.target.closest?.('[data-editing]')
+        if (!input) return
+        if (e.key === 'Enter') {
+          commitEdit(input)
+          render()
+        } else if (e.key === 'Escape') {
+          S.editing = null
+          render()
+        }
+      })
+      document.addEventListener('focusout', (e) => {
+        const input = e.target.closest?.('[data-editing]')
+        if (!input || S.editing !== input.dataset.editing) return
+        // A click on "Put back" is handled by the click event.
+        if (e.relatedTarget?.dataset?.undo) return
+        commitEdit(input)
+        setTimeout(render)
+      })
+
+      // Typing a detail in step 4. Typing the name's own value joins it back to the name.
+      document.addEventListener('input', (e) => {
+        const input = e.target.closest?.('[data-tag]')
+        if (!input) return
+        if (input.value === input.dataset.follows) delete S.tags[input.dataset.tag]
+        else S.tags[input.dataset.tag] = input.value
+        const row = input.closest('[data-player]')
+        if (row) {
+          const [id, chapter] = row.dataset.player.split(':')
+          S.player = { id, chapter: Number(chapter) }
+        }
+        render()
+      })
+
+      // ---------------------------------------------------------------------
+      // Dragging pieces between and within rows, and folders up and down.
+      // Pointer events, so a mouse, a finger and a pen all work. The arrow keys
+      // do the same for the keyboard.
+      // ---------------------------------------------------------------------
+
+      const rowOf = (key) => (key === 'file' ? S.layout.file : S.layout.folders[Number(key)])
+      const rowKey = (text) => (text === 'file' ? 'file' : Number(text))
+
+      /** Moves a piece. A row cannot hold the same piece twice. Returns where it ended up, or null. */
+      function movePiece(fromRow, fromIndex, toRow, toIndex) {
+        const src = rowOf(fromRow)
+        const dst = rowOf(toRow)
+        const id = src[fromIndex]
+        const same = String(fromRow) === String(toRow)
+        if (!same && dst.includes(id)) return null
+        src.splice(fromIndex, 1)
+        const at = Math.max(0, Math.min(same && fromIndex < toIndex ? toIndex - 1 : toIndex, dst.length))
+        dst.splice(at, 0, id)
+        return { row: toRow, index: at }
+      }
+
+      function moveFolder(from, to) {
+        const folders = S.layout.folders
+        const [row] = folders.splice(from, 1)
+        const at = to > from ? to - 1 : to
+        folders.splice(at, 0, row)
+        return at
+      }
+
+      let drag = null
+      let justDragged = false
+      const mark = document.createElement('span')
+
+      document.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return
+        const handle = e.target.closest('.piece-handle, [data-row-grip]')
+        if (!handle) return
+        const isPiece = handle.classList.contains('piece-handle')
+        const el = isPiece ? handle.closest('.piece') : handle.closest('.level')
+        const box = el.getBoundingClientRect()
+        drag = {
+          type: isPiece ? 'piece' : 'folder',
+          from: isPiece ? handle.dataset.pieceKey.split(':') : [handle.dataset.rowGrip],
+          el,
+          x0: e.clientX,
+          y0: e.clientY,
+          dx: e.clientX - box.left,
+          dy: e.clientY - box.top,
+          started: false,
+          target: null,
+        }
+      })
+
+      document.addEventListener('pointermove', (e) => {
+        if (!drag) return
+        if (!drag.started) {
+          if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return
+          drag.started = true
+          drag.ghost = drag.el.cloneNode(true)
+          drag.ghost.classList.add('drag-ghost')
+          drag.ghost.style.width = `${drag.el.offsetWidth}px`
+          drag.ghost.style.margin = '0'
+          document.body.append(drag.ghost)
+          drag.el.classList.add('drag-source')
+          document.body.classList.add('is-dragging')
+        }
+        e.preventDefault()
+        drag.ghost.style.left = `${e.clientX - drag.dx}px`
+        drag.ghost.style.top = `${e.clientY - drag.dy}px`
+        if (drag.type === 'piece') aimPiece(e.clientX, e.clientY)
+        else aimFolder(e.clientY)
+      })
+
+      function aimPiece(x, y) {
+        document.querySelectorAll('.drop-here').forEach((el) => el.classList.remove('drop-here'))
+        const under = document.elementFromPoint(x, y)
+        const box = under?.closest('[data-drop-row]') || under?.closest('.level')?.querySelector('[data-drop-row]')
+        if (!box) {
+          mark.remove()
+          drag.target = null
+          return
+        }
+        const row = rowKey(box.dataset.dropRow)
+        const pieces = [...box.querySelectorAll(':scope > .piece:not(.drag-source)')]
+        let before = null
+        for (const p of pieces) {
+          const r = p.getBoundingClientRect()
+          if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) {
+            before = p
+            break
+          }
+        }
+        const index = before ? Number(before.dataset.piece.split(':')[1]) : rowOf(row).length
+        const id = rowOf(drag.from[0] === 'file' ? 'file' : Number(drag.from[0]))[Number(drag.from[1])]
+        const allowed = String(row) === drag.from[0] || !rowOf(row).includes(id)
+        mark.className = 'drop-mark'
+        box.insertBefore(mark, before || box.querySelector(':scope > .level-empty, :scope > .piece-add'))
+        box.classList.toggle('drop-here', allowed)
+        mark.style.opacity = allowed ? '1' : '0'
+        drag.target = allowed ? { row, index } : null
+      }
+
+      function aimFolder(y) {
+        const levels = [...document.querySelectorAll('.level[data-row]')].filter((el) => el.dataset.row !== 'file')
+        let to = levels.length
+        for (const [i, el] of levels.entries()) {
+          const r = el.getBoundingClientRect()
+          if (y < r.top + r.height / 2) {
+            to = i
+            break
+          }
+        }
+        const ref = levels[to] || document.querySelector('.level[data-row="file"]')
+        mark.className = 'drop-mark-row'
+        ref.parentElement.insertBefore(mark, ref)
+        drag.target = { to }
+      }
+
+      function endDrag(apply) {
+        if (!drag) return
+        const d = drag
+        drag = null
+        if (!d.started) return
+        justDragged = true
+        setTimeout(() => (justDragged = false))
+        d.ghost.remove()
+        mark.remove()
+        document.body.classList.remove('is-dragging')
+        d.el.classList.remove('drag-source')
+        if (!apply || !d.target) return
+        if (d.type === 'piece') {
+          const moved = movePiece(rowKey(d.from[0]), Number(d.from[1]), d.target.row, d.target.index)
+          if (moved) S.focusAfter = `[data-piece-key="${moved.row}:${moved.index}"]`
+          S.flash = moved ? String(moved.row) : null
+        } else {
+          const at = moveFolder(Number(d.from[0]), d.target.to)
+          S.flash = String(at)
+          S.focusAfter = `[data-row-grip="${at}"]`
+        }
+        render()
+      }
+
+      document.addEventListener('pointerup', () => endDrag(true))
+      document.addEventListener('pointercancel', () => endDrag(false))
+      // A click that ends a drag is not also a click.
+      document.addEventListener('click', (e) => {
+        if (justDragged) {
+          e.stopImmediatePropagation()
+          e.preventDefault()
+        }
+      }, true)
+
+      // The arrow keys: left and right within a row, up and down to the row above or below.
+      document.addEventListener('keydown', (e) => {
+        const piece = e.target.closest?.('.piece-handle')
+        const grip = e.target.closest?.('[data-row-grip]')
+        if (!piece && !grip) return
+        const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+        if (!keys.includes(e.key)) return
+        e.preventDefault()
+        if (grip) {
+          const from = Number(grip.dataset.rowGrip)
+          const to = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? from - 1 : from + 2
+          if (to < 0 || to > S.layout.folders.length) return
+          const at = moveFolder(from, to)
+          S.flash = String(at)
+          S.focusAfter = `[data-row-grip="${at}"]`
+          render()
+          return
+        }
+        const [rowText, n] = piece.dataset.pieceKey.split(':')
+        const row = rowKey(rowText)
+        const index = Number(n)
+        const order = [...S.layout.folders.map((_, i) => i), 'file']
+        let moved = null
+        if (e.key === 'ArrowLeft' && index > 0) moved = movePiece(row, index, row, index - 1)
+        else if (e.key === 'ArrowRight' && index < rowOf(row).length - 1) moved = movePiece(row, index, row, index + 2)
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          const next = order[order.indexOf(row) + (e.key === 'ArrowUp' ? -1 : 1)]
+          if (next !== undefined) moved = movePiece(row, index, next, Math.min(index, rowOf(next).length))
+        }
+        if (!moved) return
+        S.flash = String(moved.row)
+        S.focusAfter = `[data-piece-key="${moved.row}:${moved.index}"]`
+        render()
+      })
+
+      document.addEventListener('submit', (e) => {
+        if (e.target.id !== 'replace-form') return
+        e.preventDefault()
+        const form = new FormData(e.target)
+        const find = String(form.get('find') || '')
+        if (find) S.cleanups.replacements.push({ find, replace: String(form.get('replace') || '') })
+        render()
+      })
+
+      render()
+    </script>
+  </body>
+</html>

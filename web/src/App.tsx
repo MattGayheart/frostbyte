@@ -29,7 +29,6 @@ function Main() {
   const { health, error, checking, fetching, check, getTools, update } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
-  const [screen, setScreen] = useState<'settings' | 'names'>('settings')
   const ready = !!health?.ready
   const { downloads, refresh, retry, remove } = useDownloads(ready)
   const failed = failedCount(downloads)
@@ -52,8 +51,6 @@ function Main() {
   }
 
   function showDownloads() {
-    // The Downloads list is on the settings screen.
-    setScreen('settings')
     scrollTo('downloads')
   }
 
@@ -92,8 +89,6 @@ function Main() {
                 onRetry={retry}
                 onRemove={remove}
                 onStarted={refresh}
-                screen={screen}
-                onScreen={setScreen}
                 onShowDownloads={showDownloads}
                 onManagePresets={managePresets}
               />

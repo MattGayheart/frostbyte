@@ -11,7 +11,11 @@ import {
   pieceLabels,
   splitArtistTitle,
   tidyCapitals,
-  treeLines,
+  fileLines,
+  moveFolder,
+  movePiece,
+  partText,
+  tagKey,
   usableLayout,
   videoFiles,
   videoNames,
@@ -164,16 +168,18 @@ describe('checks and previews', () => {
     expect(yearInTitle({ ...ALBUM, title: 'Something (2019)' }, '2019')).toBeNull()
   })
 
-  it('draws the folder tree with each folder once and marks changes', () => {
+  it('lists each folder once, in parts that can be renamed', () => {
     const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
-    const lines = treeLines('C:\\Music', videoFiles(names, SPLIT, AUDIO_PLAYLIST).slice(0, 2), 'mp3')
-    expect(lines.map((l) => `${'  '.repeat(l.depth)}${l.text}${l.changed ? ' *' : ''}`)).toEqual([
-      'C:\\Music',
-      '  Mara Lindqvist Trio',
-      '    Harbor Lights',
-      '      01 - low tide.mp3 *',
-      '      02 - Salt And Brass (Remastered).mp3 *',
+    const lines = fileLines(videoFiles(names, SPLIT, AUDIO_PLAYLIST).slice(0, 2))
+    const show = (l: (typeof lines)[number]) =>
+      '  '.repeat(l.depth) + l.parts.map((p) => (p.type === 'name' ? `[${partText(p)}]` : partText(p))).join('')
+    expect(lines.map(show)).toEqual([
+      '  [Mara Lindqvist Trio]',
+      '    [Harbor Lights]',
+      '      01 - [low tide]',
+      '      02 - [Salt And Brass (Remastered)]',
     ])
+    expect(lines[2].file.name).toBe('01 - low tide')
   })
 
   it('words layouts by media type', () => {
@@ -186,5 +192,46 @@ describe('checks and previews', () => {
     expect(safeName('AC/DC: Live.')).toBe('ACDC Live')
     expect(safeName('con')).toBe('con (video)')
     expect(safeName('  ')).toBe('Untitled')
+  })
+})
+
+describe('moving pieces and folders', () => {
+  const rows = { folders: [['artist'], ['title']] as Layout['folders'], file: ['track', 'song'] as Layout['file'] }
+
+  it('moves a piece within its row', () => {
+    expect(movePiece(rows, { row: 'file', index: 1 }, { row: 'file', index: 0 })).toEqual({
+      folders: rows.folders,
+      file: ['song', 'track'],
+      at: { row: 'file', index: 0 },
+    })
+    expect(movePiece(rows, { row: 'file', index: 0 }, { row: 'file', index: 2 })?.file).toEqual(['song', 'track'])
+  })
+
+  it('moves a piece to another row, but never twice into one row', () => {
+    const moved = movePiece(rows, { row: 0, index: 0 }, { row: 1, index: 0 })
+    expect(moved?.folders).toEqual([[], ['artist', 'title']])
+    expect(moved?.at).toEqual({ row: 1, index: 0 })
+    expect(movePiece({ ...rows, folders: [['title'], ['title']] }, { row: 0, index: 0 }, { row: 1, index: 1 })).toBeNull()
+  })
+
+  it('moves folders up and down', () => {
+    expect(moveFolder([['artist'], ['title'], ['year']], 2, 0)).toEqual({ folders: [['year'], ['artist'], ['title']], at: 0 })
+    expect(moveFolder([['artist'], ['title'], ['year']], 0, 3)).toEqual({ folders: [['title'], ['year'], ['artist']], at: 2 })
+  })
+})
+
+describe('details inside the file', () => {
+  it('follow the names until something else is typed, without changing the file name', () => {
+    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const [first] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
+    expect(first.details.title).toMatchObject({ value: 'low tide', follows: 'low tide', typed: false })
+    expect(first.tags).toMatchObject({ title: 'low tide', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', track: 1 })
+
+    const typed = { [tagKey(ALBUM.url, 0)]: 'Low Tide (Intro)', [tagKey(ALBUM.url, 'album')]: 'Harbor Lights (Deluxe)' }
+    const [changed] = videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)
+    expect(changed.details.title).toMatchObject({ value: 'Low Tide (Intro)', follows: 'low tide', typed: true })
+    expect(changed.tags).toMatchObject({ title: 'Low Tide (Intro)', album: 'Harbor Lights (Deluxe)' })
+    expect(changed.name).toBe(first.name)
+    expect(changed.folders).toEqual(first.folders)
   })
 })

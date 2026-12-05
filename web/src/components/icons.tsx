@@ -102,30 +102,11 @@ export function FileIcon(props: IconProps) {
   )
 }
 
-/** A label tag: details written inside a file. */
-export function TagIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z" />
-      <circle cx="8" cy="8" r="1.5" />
-    </Svg>
-  )
-}
-
 export function CloseIcon(props: IconProps) {
   return (
     <Svg {...props} width={2.6}>
       <path d="M6 6l12 12" />
       <path d="M18 6L6 18" />
-    </Svg>
-  )
-}
-
-export function UpIcon(props: IconProps) {
-  return (
-    <Svg {...props} width={2.4}>
-      <path d="M12 19V5" />
-      <path d="M6 11l6-6 6 6" />
     </Svg>
   )
 }
@@ -163,5 +144,19 @@ export function ChevronDownIcon(props: IconProps) {
     <Svg {...props} width={2.4}>
       <path d="M6 9l6 6 6-6" />
     </Svg>
+  )
+}
+
+/** Six dots: something that can be dragged. */
+export function GripIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="9" cy="6" r="1.6" />
+      <circle cx="15" cy="6" r="1.6" />
+      <circle cx="9" cy="12" r="1.6" />
+      <circle cx="15" cy="12" r="1.6" />
+      <circle cx="9" cy="18" r="1.6" />
+      <circle cx="15" cy="18" r="1.6" />
+    </svg>
   )
 }

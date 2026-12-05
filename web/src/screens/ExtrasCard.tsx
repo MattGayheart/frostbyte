@@ -22,9 +22,10 @@ interface ExtrasCardProps {
   onExtras: (extras: Extras) => void
 }
 
-const ORDER: ExtraId[] = ['details', 'cover', 'subtitles', 'chapters', 'sponsors']
+// "Details inside the file (metadata)" has its own step, 4, next to the names it follows.
+const ORDER: ExtraId[] = ['cover', 'subtitles', 'chapters', 'sponsors']
 
-/** Step 2, "Add the extras": five switches. One that cannot apply is off and says why. */
+/** Step 2, "Add the extras": four switches. One that cannot apply is off and says why. */
 export function ExtrasCard({ found, choice, extras, onExtras }: ExtrasCardProps) {
   const [allLanguages, setAllLanguages] = useState(false)
   const available = subtitleLanguages(found)

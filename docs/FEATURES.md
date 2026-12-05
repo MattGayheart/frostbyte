@@ -6,12 +6,7 @@ The people using FrostByte are not expected to be technical. Every label is plai
 
 ## The flow
 
-One flow with two screens and a single Download button.
-
-1. **Settings screen:** paste a link, choose what to save, add extras, decide how files are split and named.
-2. **Check the names screen:** review and fix the names, then download.
-
-"Back to settings" returns without losing anything. Nothing downloads until the user presses Download on the second screen.
+One screen and a single Download button: paste a link, choose what to save (step 1), add extras (step 2), decide how files are split and named and fix any name in the list of files (step 3), check the details inside the files (step 4), then press Download in "Ready to go". What step 3 shows is exactly what is saved, so there is no separate screen to check the names. Nothing downloads until the user presses Download.
 
 ## Always on screen
 
@@ -55,11 +50,10 @@ One flow with two screens and a single Download button.
 
 ### Step 2: Add the extras
 
-Five switches:
+Four switches. "Details inside the file (metadata)" has its own step, 4.
 
 | Switch | What it does | Notes |
 | --- | --- | --- |
-| Details inside the file | Embeds title, channel, date and description | |
 | Cover picture | Embeds the thumbnail as cover art | Not available for WebM |
 | Subtitles | Embeds subtitles, with a choice of languages | Video only |
 | Chapters | Embeds chapter markers | |
@@ -73,42 +67,42 @@ A switch that cannot apply is turned off and says why.
 - **Where artist and album come from** (audio playlists): from the video title ("Artist - Album"), or channel as artist and title as album. Extras such as "(Full Album)" are removed.
 - **Ready-made layouts** to start from, including a movie layout: `Title (Year) / Title (Year)`.
 - **The builder:** one row per level. Folder rows sit inside each other from top to bottom, and the last row is the file name.
-  - Add pieces to any row, remove them, add or remove folder rows, move a folder up.
+  - Add pieces to any row and remove them with their ×, add or remove folder rows.
+  - **Drag and drop:** drag a piece by its handle to change its order or move it to another row, and drag a folder by its grip to move it up or down. A bar shows where it will land. A row cannot hold the same piece twice. A mouse, a finger and a pen all work.
+  - **The keyboard does the same:** on a piece, the left and right arrows move it within its row and up and down move it to the row above or below; on a folder's grip, up and down move the folder.
   - Pieces: Artist or Channel, Title or Album, Title (Year), Track or Chapter number, Song or Chapter title, Year, Date, Playlist, Number in playlist, Quality.
   - Wording follows the media type: Artist, Album and Song for audio; Channel, Title and Chapter for video.
 - **Join pieces with:** dash, underscore or space.
-- **Duplicate warning:** if several files would get the same name, a warning appears with a "Fix it for me" button.
-- **Live preview:** a folder tree showing exactly what will be created, using the real names.
+- **Your files:** the folders and files exactly as they will be created, using the real names.
+  - **Every name from the link is a pill with a pencil.** Click it and type over it: Enter or leaving the box keeps it, Escape does not, and "Put back" undoes a hand edit. Fixed parts (numbers, dates, quality) are plain text. Changed names are green (underlined in Monochrome), and hovering shows the original.
+  - **Quick clean-ups** that apply to every name at once: remove leading numbers, remove text in brackets, tidy capital letters.
+  - **Find and replace** across every name. Each replacement is listed and can be removed.
+  - **Anything typed by hand always wins** over clean-ups and replacements. "Put every name back" undoes all hand edits.
+  - The first 7 files show, with "Show all" for the rest.
+  - **Checks:**
+    - *Several files would get the same name,* with a "Fix it for me" button.
+    - *One artist, two spellings:* when the same artist appears with different capitalisation, which would create two folders, with a one-tap fix.
+    - *Check the year:* when the layout uses a year. The year comes from the upload date, which is often not the release year. If the title contains a year in brackets, it is offered.
+  - For a playlist, each picked video is read for its chapters, dates and year, three at a time, with "Reading the videos: 3 of 7" until done. A video that cannot be read is named from the playlist, and the list says so.
 
-### Summary and next step
+### Step 4: Details inside the file (metadata)
 
-- A "Ready to go" summary: what is being saved, how many files, the extras, what is skipped, the estimated size and the first file's full path.
-- **"Next: check the names"** opens the second screen.
+- **A switch** at the top. Off, only the folder and file names are saved.
+- The title, artist, album, track number and year a music or video player shows. They are filled in from the names in step 3 and **follow them** ("Same as the name").
+- Typing over one changes only what the player shows, never a file name: it then says "Only inside the file. The name says …" with **Use the name** to follow the name again. Typing the name's own value joins it back too.
+- One block per video, the first one open. A whole video has Title, Artist and Year. A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
+- **What your player will show:** the details of the file whose field was used last, and its file name. Characters Windows does not allow are dropped from file names but kept in the details.
+
+### Ready to go
+
+- **Download** at the top. It waits while a playlist's videos are read, is off while two files would get the same name, and once the same names were sent it says "Added to Downloads" until something changes, so nothing goes twice by accident. Progress shows under it, with a link to the Downloads list.
+- What is being saved, how many files, the extras, what is skipped, whether the metadata is on, the estimated size and the first file's full path.
 - A link shows the equivalent yt-dlp command for the curious.
 
 ### Downloads list
 
 - Each download shows its title, what it is, a progress bar and its status.
 - **A failed download** shows what happened, what to do, a Try again button where retrying can help, Remove, and a Details link with the raw error.
-
-## Check the names screen
-
-- **Back to settings** button, clearly visible, with an arrow.
-- A reminder of the folder layout, which is not changed here.
-- **Quick clean-ups** that apply to every name at once: remove leading numbers, remove text in brackets, tidy capital letters.
-- **Find and replace** across every name. Each replacement is listed and can be removed.
-- **Anything typed by hand always wins** over clean-ups and replacements.
-- **A preset row** saying which preset these settings belong to, with the same Save as a preset button.
-- **Notices:**
-  - *One artist, two spellings:* when the same artist appears with different capitalisation, which would create two folders, with a one-tap fix.
-  - *Check the year:* when the layout uses a year. The year comes from the upload date, which is often not the release year. If the title contains a year in brackets, it is offered.
-- **One card per video**, opening to show:
-  - Artist (or Channel), Album (or Title) and Year fields.
-  - One row per song or chapter with an editable title, the resulting file name beside it, the original under it, and Undo for hand edits.
-  - For "one file per video", a single file name instead of rows.
-- **Folders and files:** the full folder tree with changed names marked.
-- **What your player will show:** the tags for the name being edited. Tags come from the same names as the files. Characters Windows does not allow are dropped from file names but kept in tags.
-- **Download** starts the job. Progress appears here, with a link back to the Downloads list.
 
 Names can only be changed before saving. Once files are saved, FrostByte leaves them alone.
 
@@ -132,9 +126,8 @@ Opened from the "Change" link in the header.
 
 - Everything works at phone width with comfortable touch targets.
 - **A bar pinned to the bottom of the screen** so the preview is always visible:
-  - On the settings screen: the first file's folder and name, the file count, "See details" and "Next: check names".
-  - On the names screen: the folder and name for the field being edited, how many names have changed, a back button, "See all folders" and "Download".
-- The details sheet slides up from the bar with the summary and the folder tree.
+  - The first file's folder and name, the file count, "See details" and "Download".
+- The details sheet slides up from the bar with the summary and the yt-dlp command.
 
 ## Themes
 

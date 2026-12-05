@@ -22,7 +22,7 @@ export function PresetCard({ memory, onManage }: PresetCardProps) {
         Preset
       </h2>
       <p className="panel-intro">
-        A preset fills in steps 1 to 3, the name clean-ups and the save location. Change anything below and it switches
+        A preset fills in steps 1 to 4 and the save location, but never names you type yourself. Change anything below and it switches
         to Custom until you save it.
       </p>
       <SaveAsPreset memory={memory} match={match}>
@@ -271,7 +271,7 @@ export function SaveAsPreset({ memory, match, children }: SaveAsPresetProps) {
   )
 }
 
-/** One line saying which preset these settings belong to, for the names screen and the Settings panel. */
+/** One line saying which preset these settings belong to, for the Settings panel. */
 export function PresetStatus({ memory }: { memory: Memory }) {
   const match = matchPreset(memory.setup, memory.presets)
   return (

@@ -1,4 +1,4 @@
-// Step 2, "Add the extras": what each switch does, when it cannot apply, and what is sent.
+// Step 2, "Add the extras", and the metadata switch in step 4: what each switch does, when it cannot apply, and what is sent.
 
 import type { ExtrasPlan, Found } from '../api.ts'
 import type { Choice } from './choice.ts'
@@ -36,7 +36,7 @@ export const SPONSOR_SEGMENTS = [
 ] as const
 
 export const EXTRA_WORDS: Record<ExtraId, { title: string; sub: string }> = {
-  details: { title: 'Details inside the file', sub: 'Title, channel, date and description travel with the file.' },
+  details: { title: 'Details inside the file (metadata)', sub: 'The title, artist and year your player shows.' },
   cover: { title: 'Cover picture', sub: 'Use the thumbnail as the cover art.' },
   subtitles: { title: 'Subtitles', sub: 'Built into the file. Turn them on in your player.' },
   chapters: { title: 'Chapters', sub: 'Jump between sections from your player.' },

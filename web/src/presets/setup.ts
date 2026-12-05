@@ -1,6 +1,7 @@
-// A setup: everything a preset holds (steps 1 to 3, the name clean-ups and the
-// save location). Never the link, which videos are ticked, names typed by hand
-// or an exact format, which all belong to one download.
+// A setup: everything a preset holds (steps 1 to 3 with the name clean-ups,
+// whether step 4 writes the details inside the file, and the save location).
+// Never the link, which videos are ticked, names or details typed by hand, or
+// an exact format, which all belong to one download.
 //
 // Presets match automatically: when every setting equals a saved preset, that
 // preset is shown; change anything and it is Custom; change it back and the

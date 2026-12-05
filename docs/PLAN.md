@@ -86,7 +86,7 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 - **Progress** comes from yt-dlp's `--progress-template` and `--print` lines, never its human-readable output. The picture and sound streams are counted together against the size yt-dlp expects, and the bar holds at 99% until the file is moved into place. The browser gets live updates over Server-Sent Events.
 - **Format choices** become yt-dlp's `-f` and `-S` options. MP4 prefers H.264 pictures and AAC sound, so it really does play almost anywhere. WebM asks for streams that are already WebM. An exact format adds the best sound only when it has none of its own.
 - **Extras that cannot apply are switched off** in the browser, with the reason, and the server switches them off again when it checks the plan: no cover picture in WebM, no subtitles in audio, SponsorBlock only for YouTube.
-- **Nothing downloads from the summary.** "Next: check the names" opens the names screen, and its Download button sends the plan. The same names cannot be sent twice by accident: the button stays off until a name changes.
+- **Download is in "Ready to go".** Step 3's list of files is the names check, so there is no second screen. The button sends the plan. The same plan cannot be sent twice by accident: the button stays off until something changes.
 - **"Show the yt-dlp command"** leaves out the lines that only let FrostByte follow progress and find its own ffmpeg, so it is a command a person could run.
 - **Errors** are matched against known yt-dlp and ffmpeg messages (`errors.py`): gone or private videos, region and age limits, a full disk, a missing ffmpeg, a dropped connection. Anything else says "The download stopped" with Try again, and the raw lines are behind Details.
 
@@ -94,20 +94,20 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 
 ### Splitting and tagging
 
-yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved on the "Check the names" screen (title, artist, album, album artist, track number, year). yt-dlp's splitter names files from its own template and has no way to take the per-song names, album and track numbers the user approved.
+yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved in steps 3 and 4 (title, artist, album, album artist, track number, year). yt-dlp's splitter names files from its own template and has no way to take the per-song names, album and track numbers the user approved.
 
 - **Names are built in the browser** (`web/src/naming/`). A layout is a stack of folder rows and a file row, each made of pieces (artist, album or title, track, song, year, date, playlist, playlist number, quality). Artist and album come from the video title ("Artist - Album", after dropping extras such as "(Full Album)") or from the channel. Clean-ups, find and replace, and hand edits apply on top, and a hand edit always wins. Files that would get the same name are flagged, with "Fix it for me", and block Download.
-- **Chapters and dates for a playlist** are read per video (`POST /api/lookup/details`), three at a time: the first four picked for the step 3 preview, all of them on the names screen.
+- **Chapters and dates for a playlist** are read per video (`POST /api/lookup/details`), three at a time, all picked videos from first to last as soon as the link is found. Download waits until they are read.
 - **The server checks every name again** (`plan.py`): safe names, inside the save folder, no two files the same (ignoring case), chapter times in order, tags without control characters.
 - **Splitting** (`media.py`): the video downloads whole into `<save folder>/.frostbyte-work/<job>/`, then ffmpeg copies each chapter out without re-encoding (`-ss`/`-to`, `-c copy`), keeping the cover picture and subtitles, dropping the chapter list and writing the tags. The work folder is removed afterwards, whether it worked or not. A video without chapters stays whole.
-- **A single file** gets its tags rewritten in place (same copy-without-re-encoding) when Details is on, so the names screen's artist, album and year end up in the file too.
+- **A single file** gets its tags rewritten in place (same copy-without-re-encoding) when Details is on, so step 4's title, artist, album and year end up in the file too.
 - Checked with real files: an album playlist of two videos came out as 19 songs in Artist / Album / 01 - Song, each with its own title, artist, album, album artist, track N/T, year and cover picture.
 
 ### Remembering
 
 - **One setup.** Steps 1 to 3, the name clean-ups and the save location make up a setup. It is what a preset holds and what FrostByte reopens with. The link, the ticked videos, names typed by hand and an exact format are never part of it.
 - **Kept on the computer, not in the browser** (`memory.py`), so the PC and a phone share it: `setup.json`, `presets.json` and `places.json` in the data folder, with the theme in `settings.json`. A missing or damaged file falls back to defaults: six starter presets and the Downloads folder.
-- **Saved as it changes.** The browser saves the setup shortly after each change, and straight away when the page is hidden or closed. When a page comes back into view, or its window gets focus again, it reloads what is remembered, so a change made on the phone shows on the PC. While a link is open, though, the page keeps its own setup (presets, save locations and the theme still follow), so another window cannot change step 3 between it and the names screen. Looking up the next link starts from the setup saved last.
+- **Saved as it changes.** The browser saves the setup shortly after each change, and straight away when the page is hidden or closed. When a page comes back into view, or its window gets focus again, it reloads what is remembered, so a change made on the phone shows on the PC. While a link is open, though, the page keeps its own setup (presets, save locations and the theme still follow), so another window cannot change the names under the user's hands. Looking up the next link starts from the setup saved last.
 - **Settings that do not fit the link.** A remembered "One file per chapter" shows as one file per video on a link without chapters: the chapter title stands for the title and the chapter number is left out. The setup itself is not changed, so the next link with chapters is split again.
 - **Matching** happens in the browser (`web/src/presets/`): the setup is compared with each preset, ignoring the order of keys and of picked languages and sponsor segments. No match means Custom. A fresh setup is the same as the Quick video starter.
 - **A link can change the setup.** When it does not offer a choice (no 1080p, say), the nearest one is used, as before, and the preset shows as Custom.
@@ -125,7 +125,7 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 
 ### On a phone
 
-- **The bar pinned to the bottom** takes over from "Ready to go" and the names screen's side cards when the screen is 640 px wide or less. The screens check the width in code (`useNarrow`), so nothing is drawn twice.
+- **The bar pinned to the bottom** takes over from "Ready to go" when the screen is 640 px wide or less. The screens check the width in code (`useNarrow`), so nothing is drawn twice.
 - **Add to home screen** uses a web manifest, PNG icons drawn by `scripts/make_icons.py`, and the Apple home-screen tags. There is no service worker: a plain-http address on the home network is not a "secure context", so browsers would not run one, and FrostByte is no use without the computer anyway.
 
 ## Repository layout
@@ -157,7 +157,7 @@ frostbyte/
       naming/         pieces, layouts, clean-ups, safe names, clash and spelling checks (pure functions, well tested)
       lookup/         choices, the download plan, sizes and plain-language wording
       presets/        a setup, matching presets and Custom, the one-line summary
-      screens/        Settings flow, Check the names, Settings panel, the phone bar
+      screens/        Settings flow (steps 1 to 4, Ready to go), Settings panel, the phone bar
       access/         the PIN screen
       theme/          color and monochrome variables
     package.json
@@ -175,7 +175,7 @@ Each stage ends with something that runs and can be tried.
 | 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. **Done.** |
 | 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. **Done.** |
 | 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. **Done.** |
-| 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
+| 4. Naming | The folder and file name builder, one file per chapter, tags, step 3's editable list of files with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. **Done.** |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. **Built and tried**; published when the first version tag is pushed. |

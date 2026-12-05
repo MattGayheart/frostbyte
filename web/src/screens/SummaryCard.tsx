@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { LookupFailed, NOT_ANSWERING, commandFor, type DownloadPlan, type Found, type Problem } from '../api.ts'
+import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Job, type Problem } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
 import { fileCount, summaryRows, type Prepared } from '../lookup/plan.ts'
-import { treeLines } from '../naming/naming.ts'
-import { FolderTree } from './FolderTree.tsx'
 import { ProblemBox } from './LinkCard.tsx'
 import { PhoneBar, folderName } from './PhoneBar.tsx'
 
@@ -14,14 +12,114 @@ interface SummaryCardProps {
   prepared: Prepared
   /** The folder files are saved in. */
   saveFolder: string
-  /** Opens the "Check the names" screen. */
-  onNext: () => void
+  download: Download
+  onShowDownloads: () => void
 }
 
 const problemOf = (error: unknown): Problem => (error instanceof LookupFailed ? error.problem : NOT_ANSWERING)
 
-/** "Ready to go": what is about to be saved, the way on to the names check, and the yt-dlp command for the curious. */
-export function SummaryCard({ found, picked, choice, prepared, saveFolder, onNext }: SummaryCardProps) {
+/** Downloading from "Ready to go": the button, and how the download is going. */
+export interface Download {
+  start: () => void
+  disabled: boolean
+  label: string
+  /** The label on a phone's bar, where there is less room. */
+  shortLabel: string
+  /** A line under the button: added, downloading, saved. */
+  status: string | null
+  problem: Problem | null
+  /** True when these names are already in the Downloads list. */
+  sent: boolean
+  started: boolean
+}
+
+/**
+ * Starts the download of what steps 1 to 4 set up. Blocked while a playlist's
+ * videos are still read (their chapters and years go into the names), when two
+ * files would get the same name, and once these exact names were sent.
+ */
+export function useDownload(
+  prepared: Prepared | null,
+  /** While a playlist's videos are read: how many are done, of how many. */
+  reading: { done: number; of: number } | null,
+  downloads: Job[] | null,
+  saveFolder: string,
+  onStarted: () => void,
+  /** A new link starts afresh. */
+  resetKey: string,
+): Download {
+  const [starting, setStarting] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [started, setStarted] = useState<string[] | null>(null)
+  /** The plan last sent to Downloads, so the same names are not sent twice by accident. */
+  const [sentPlan, setSentPlan] = useState<string | null>(null)
+
+  useEffect(() => {
+    setStarted(null)
+    setSentPlan(null)
+    setProblem(null)
+  }, [resetKey])
+
+  const planKey = prepared ? JSON.stringify(prepared.plan) : ''
+  const sent = sentPlan === planKey
+  const files = prepared?.files.length ?? 0
+  const clashing = (prepared?.clashing.length ?? 0) > 0
+  const unit = prepared ? fileCount(files, prepared.context.kind, prepared.layout.split) : ''
+
+  async function start() {
+    if (!prepared) return
+    setStarting(true)
+    setProblem(null)
+    try {
+      const answer = await startDownload(prepared.plan)
+      setStarted(answer.added.map((j) => j.id))
+      setSentPlan(planKey)
+      onStarted()
+    } catch (error) {
+      setProblem(problemOf(error))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const mine = started && downloads ? downloads.filter((d) => started.includes(d.id)) : []
+  const done = mine.filter((d) => d.state === 'done').length
+  const failed = mine.filter((d) => d.state === 'failed').length
+  const running = mine.find((d) => d.state === 'downloading' || d.state === 'finishing')
+  let status: string | null = null
+  if (started && mine.length === 0) status = 'Added to the Downloads list.'
+  else if (started && running) status = `Downloading ${running.title} · ${Math.floor(running.percent)}%`
+  else if (started && done + failed === mine.length && mine.length > 0)
+    status = failed ? `${done} saved, ${failed} failed.` : `Saved to ${saveFolder}.`
+  else if (started) status = 'Waiting to start…'
+
+  const nothing = files === 0
+  const [label, shortLabel] = nothing
+    ? ['Pick at least one video', 'Pick a video']
+    : reading
+      ? [`Reading the videos… ${reading.done} of ${reading.of}`, 'Reading…']
+      : clashing
+        ? ['Two files would get the same name', 'Names clash']
+        : starting
+          ? ['Adding to Downloads…', 'Adding…']
+          : sent
+            ? ['Added to Downloads', 'Added']
+            : [`Download ${unit}`, 'Download']
+
+  return {
+    start: () => void start(),
+    disabled: nothing || reading !== null || clashing || starting || sent,
+    label,
+    shortLabel,
+    status,
+    problem,
+    sent,
+    started: started !== null,
+  }
+}
+
+/** "Ready to go": the Download button, what is about to be saved, and the yt-dlp command for the curious. */
+export function SummaryCard({ found, picked, choice, prepared, saveFolder, download, onShowDownloads }: SummaryCardProps) {
   const nothing = prepared.plan.items.length === 0
 
   return (
@@ -29,18 +127,33 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, onNex
       <h2 id="summary-title" className="panel-title">
         Ready to go
       </h2>
-      <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      <button type="button" className="button button-primary button-big" disabled={nothing} onClick={onNext}>
-        {nothing ? 'Pick at least one video' : 'Next: check the names'}
+      <button type="button" className="button button-primary button-big" disabled={download.disabled} onClick={download.start}>
+        {download.label}
       </button>
-      {!nothing && <p className="note summary-added">Nothing downloads yet. You confirm on the next screen.</p>}
+      {download.problem && <ProblemBox problem={download.problem} onRetry={download.start} />}
+      {download.status && (
+        <>
+          <p className="note" role="status">
+            {download.status}
+          </p>
+          <button type="button" className="button button-quiet" onClick={onShowDownloads}>
+            See all downloads
+          </button>
+        </>
+      )}
+      {download.started && !download.sent && (
+        <p className="note">You changed something since adding them. Download again to save a copy with the changes.</p>
+      )}
+      <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
       {!nothing && <CommandDetails plan={prepared.plan} />}
     </section>
   )
 }
 
-/** The "Ready to go" rows: what is saved, the extras, the naming and the first file. */
-export function SummaryRows({ found, picked, choice, prepared, saveFolder }: Omit<SummaryCardProps, 'onNext'>) {
+type RowsProps = Pick<SummaryCardProps, 'found' | 'picked' | 'choice' | 'prepared' | 'saveFolder'>
+
+/** The "Ready to go" rows: what is saved, the extras, the metadata and the first file. */
+export function SummaryRows({ found, picked, choice, prepared, saveFolder }: RowsProps) {
   const rows = summaryRows(found, picked, choice, prepared, saveFolder)
   return (
     <dl className="summary-rows">
@@ -116,17 +229,12 @@ export function CommandDetails({ plan }: { plan: DownloadPlan }) {
   )
 }
 
-/** The most files listed in the phone's "See details" sheet. */
-const SHEET_FILES = 8
-
 /** On a phone, "Ready to go" lives in the bar pinned to the bottom of the screen and the sheet above it. */
-export function SummaryBar({ found, picked, choice, prepared, saveFolder, onNext }: SummaryCardProps) {
+export function SummaryBar({ found, picked, choice, prepared, saveFolder, download, onShowDownloads }: SummaryCardProps) {
   const { plan, files, context, layout } = prepared
   const nothing = plan.items.length === 0
   const first = files[0]
   const separator = saveFolder.includes('\\') ? '\\' : '/'
-  const shown = files.slice(0, SHEET_FILES)
-  const hidden = files.length - shown.length
   return (
     <PhoneBar
       label="Your first file"
@@ -135,19 +243,26 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, onNext
       file={first ? first.name + (context.extension ? `.${context.extension}` : '') : 'Pick at least one video'}
       sheetTitle="Ready to go"
       sheetButton="See details"
-      primary={{ label: nothing ? 'Pick a video' : 'Next: check names', onClick: onNext, disabled: nothing }}
+      primary={{ label: download.shortLabel, onClick: download.start, disabled: download.disabled }}
+      status={
+        download.problem ? (
+          <ProblemBox problem={download.problem} onRetry={download.start} />
+        ) : (
+          download.status && (
+            <div className="phone-bar-status">
+              <p className="tone-ok" role="status">
+                {download.status}
+              </p>
+              <button type="button" className="link-button link-button-muted" onClick={onShowDownloads}>
+                See all downloads
+              </button>
+            </div>
+          )
+        )
+      }
     >
+      {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      {shown.length > 0 && (
-        <div className="preview">
-          <div className="preview-label">This is what you will get</div>
-          <FolderTree
-            lines={treeLines(saveFolder, shown, context.extension)}
-            label="Folders and files"
-            more={hidden > 0 ? `and ${hidden} more` : null}
-          />
-        </div>
-      )}
       <CommandDetails plan={plan} />
     </PhoneBar>
   )

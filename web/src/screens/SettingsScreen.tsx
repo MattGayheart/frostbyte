@@ -4,18 +4,18 @@ import { fitChoice, type Choice } from '../lookup/choice.ts'
 import type { Extras } from '../lookup/extras.ts'
 import { prepare, type DetailsCache, type Naming } from '../lookup/plan.ts'
 import { cleanLink, sizeScale } from '../lookup/words.ts'
-import { needsDetails, type Edits } from '../naming/naming.ts'
+import type { Edits, TagEdits } from '../naming/naming.ts'
 import type { Memory } from '../useMemory.ts'
 import { ChooseCard } from './ChooseCard.tsx'
 import { DownloadsCard } from './DownloadsCard.tsx'
 import { ExtrasCard } from './ExtrasCard.tsx'
 import { FoundCard } from './FoundCard.tsx'
 import { LinkCard } from './LinkCard.tsx'
-import { NamesScreen } from './NamesScreen.tsx'
+import { MetadataCard } from './MetadataCard.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { PresetCard } from './PresetCard.tsx'
-import { SummaryBar, SummaryCard } from './SummaryCard.tsx'
+import { SummaryBar, SummaryCard, useDownload } from './SummaryCard.tsx'
 import { useNarrow } from '../useNarrow.ts'
 
 interface SettingsScreenProps {
@@ -29,9 +29,6 @@ interface SettingsScreenProps {
   onRemove: (id: string) => Promise<void>
   /** Called when videos were added to the queue. */
   onStarted: () => void
-  /** Which screen shows: the settings, or "Check the names". */
-  screen: 'settings' | 'names'
-  onScreen: (screen: 'settings' | 'names') => void
   onShowDownloads: () => void
   onManagePresets: () => void
 }
@@ -41,12 +38,11 @@ const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
 
 /** How many of a playlist's videos are read at once. */
 const READ_AT_ONCE = 3
-/** How many videos step 3's preview reads, when names need each video's details. */
-const PREVIEW_READS = 4
 
 /**
  * The settings flow: paste a link, see what was found, choose what to save,
- * the extras and the names, then check the names on the second screen and download.
+ * the extras, the names and the details inside the files, then download from
+ * "Ready to go".
  */
 export function SettingsScreen({
   memory,
@@ -55,8 +51,6 @@ export function SettingsScreen({
   onRetry,
   onRemove,
   onStarted,
-  screen,
-  onScreen,
   onShowDownloads,
   onManagePresets,
 }: SettingsScreenProps) {
@@ -70,9 +64,10 @@ export function SettingsScreen({
   // else is the setup, which is remembered and can be saved as a preset.
   const [exact, setExact] = useState<string | null>(null)
   const [edits, setEdits] = useState<Edits>({})
+  const [tags, setTags] = useState<TagEdits>({})
   const { setup, updateSetup, holdSetup, reload } = memory
   // While a link is open, a setup saved in another window (or on the phone) must
-  // not replace this one halfway: step 3 and the names screen would disagree.
+  // not replace this one halfway: the names would change under the user's hands.
   useEffect(() => {
     holdSetup(found !== null)
     return () => holdSetup(false)
@@ -85,9 +80,10 @@ export function SettingsScreen({
   }
   const extras = setup.extras
   const setExtras = (next: Extras) => updateSetup((current) => ({ ...current, extras: next }))
-  const naming: Naming = { layout: setup.layout, cleanups: setup.cleanups, edits }
+  const naming: Naming = { layout: setup.layout, cleanups: setup.cleanups, edits, tags }
   const setNaming = (next: Naming) => {
     setEdits(next.edits)
+    setTags(next.tags)
     updateSetup((current) => ({ ...current, layout: next.layout, cleanups: next.cleanups }))
   }
   const [details, setDetails] = useState<DetailsCache>({})
@@ -163,36 +159,16 @@ export function SettingsScreen({
   const pickedUrls = prepared ? prepared.videos.map((v) => v.video.url) : []
   const isPlaylist = found?.kind === 'playlist'
 
-  // Step 3's preview reads the first few videos when names need their chapters or dates.
-  const previewUrls = isPlaylist && needsDetails(naming.layout) ? pickedUrls.slice(0, PREVIEW_READS).join('\n') : ''
+  // A playlist's videos are read one by one, first to last: their chapters,
+  // dates and years go into the names and the details inside the files.
+  const readUrls = isPlaylist ? pickedUrls.join(' ') : ''
   useEffect(() => {
-    if (previewUrls) want(previewUrls.split('\n'))
-  }, [previewUrls, want])
+    if (readUrls) want(readUrls.split(' '))
+  }, [readUrls, want])
+  const readDone = pickedUrls.filter((url) => details[url] && details[url].state !== 'loading').length
+  const reading = isPlaylist && readDone < pickedUrls.length ? { done: readDone, of: pickedUrls.length } : null
 
-  // The names screen reads every picked video, for its chapters, dates and tags.
-  const allUrls = isPlaylist && screen === 'names' ? pickedUrls.join('\n') : ''
-  useEffect(() => {
-    if (allUrls) want(allUrls.split('\n'))
-  }, [allUrls, want])
-
-  if (screen === 'names' && found && prepared) {
-    return (
-      <NamesScreen
-        memory={memory}
-        prepared={prepared}
-        naming={naming}
-        onNaming={setNaming}
-        saveFolder={saveFolder}
-        details={details}
-        onBack={() => onScreen('settings')}
-        onShowDownloads={onShowDownloads}
-        downloads={downloads}
-        onStarted={onStarted}
-      />
-    )
-  }
-
-  const reading = previewUrls !== '' && previewUrls.split('\n').some((url) => details[url]?.state === 'loading')
+  const download = useDownload(prepared, reading, downloads, saveFolder, onStarted, found?.url ?? '')
 
   return (
     <>
@@ -230,7 +206,16 @@ export function SettingsScreen({
                 naming={naming}
                 onNaming={setNaming}
                 saveFolder={saveFolder}
+                details={details}
                 reading={reading}
+              />
+              <MetadataCard
+                prepared={prepared}
+                naming={naming}
+                onNaming={setNaming}
+                extras={extras}
+                onExtras={setExtras}
+                details={details}
               />
             </div>
           )}
@@ -242,7 +227,8 @@ export function SettingsScreen({
                 choice={choice}
                 prepared={prepared}
                 saveFolder={saveFolder}
-                onNext={() => onScreen('names')}
+                download={download}
+                onShowDownloads={onShowDownloads}
               />
             )}
             {downloads && downloads.length > 0 && (
@@ -258,7 +244,8 @@ export function SettingsScreen({
           choice={choice}
           prepared={prepared}
           saveFolder={saveFolder}
-          onNext={() => onScreen('names')}
+          download={download}
+          onShowDownloads={onShowDownloads}
         />
       )}
     </>

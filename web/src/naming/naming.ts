@@ -1,9 +1,10 @@
-// Step 3 and the "Check the names" screen: how folder and file names, and the
-// tags inside each file, are built. Pure functions, so they are easy to test.
+// Steps 3 and 4: how folder and file names, and the details inside each file
+// (the metadata), are built. Pure functions, so they are easy to test.
 //
 // Names start from what the link gave (titles, the channel, chapter titles),
 // then the clean-ups and find-and-replace apply to every name, and anything
-// typed by hand always wins.
+// typed by hand always wins. The details inside a file follow the names, unless
+// something different was typed for them in step 4.
 
 import type { Chapter, Tags } from '../api.ts'
 import { safeName } from './safe.ts'
@@ -32,6 +33,9 @@ export interface Cleanups {
 
 /** Names typed by hand, by key (see nameKey). */
 export type Edits = Record<string, string>
+
+/** Details typed in step 4, by key (see tagKey). They change what a player shows, never a file name. */
+export type TagEdits = Record<string, string>
 
 export const DEFAULT_LAYOUT: Layout = { split: false, source: 'title', folders: [], file: ['title'], separator: ' - ' }
 export const SPLIT_LAYOUT: Pick<Layout, 'folders' | 'file'> = { folders: [['artist'], ['title']], file: ['track', 'song'] }
@@ -173,6 +177,50 @@ export function recipes(layout: Layout, context: NamingContext): Recipe[] {
   return out
 }
 
+/** A builder row: a folder by its position, or the file name. */
+export type RowKey = number | 'file'
+
+export interface PiecePlace {
+  row: RowKey
+  index: number
+}
+
+const rowAt = (layout: Pick<Layout, 'folders' | 'file'>, row: RowKey) => (row === 'file' ? layout.file : layout.folders[row])
+
+/**
+ * Moves a piece within its row or to another row, to just before `to.index`.
+ * A row cannot hold the same piece twice, so that move is refused (null).
+ * Returns the new rows and where the piece ended up.
+ */
+export function movePiece(
+  layout: Pick<Layout, 'folders' | 'file'>,
+  from: PiecePlace,
+  to: PiecePlace,
+): { folders: PieceId[][]; file: PieceId[]; at: PiecePlace } | null {
+  const id = rowAt(layout, from.row)?.[from.index]
+  const target = rowAt(layout, to.row)
+  if (id === undefined || target === undefined) return null
+  const same = from.row === to.row
+  if (!same && target.includes(id)) return null
+  const folders = layout.folders.map((row) => [...row])
+  const next = { folders, file: [...layout.file] }
+  const source = rowAt(next, from.row)
+  source.splice(from.index, 1)
+  const into = rowAt(next, to.row)
+  const index = Math.max(0, Math.min(same && from.index < to.index ? to.index - 1 : to.index, into.length))
+  into.splice(index, 0, id)
+  return { ...next, at: { row: to.row, index } }
+}
+
+/** Moves a folder row to just before position `to` (the number of folders puts it last). Returns the rows and its new position. */
+export function moveFolder(folders: PieceId[][], from: number, to: number): { folders: PieceId[][]; at: number } {
+  const next = [...folders]
+  const [row] = next.splice(from, 1)
+  const at = Math.max(0, Math.min(to > from ? to - 1 : to, next.length))
+  next.splice(at, 0, row)
+  return { folders: next, at }
+}
+
 export function sameRows(a: Pick<Layout, 'folders' | 'file'>, b: Pick<Layout, 'folders' | 'file'>): boolean {
   return JSON.stringify([a.folders, a.file]) === JSON.stringify([b.folders, b.file])
 }
@@ -262,6 +310,8 @@ export function nameKey(url: string, field: NameField | number, source: Source):
 export interface Name {
   key: string
   raw: string
+  /** The name after the clean-ups, before anything typed by hand. */
+  auto: string
   value: string
   /** Typed by hand. */
   manual: boolean
@@ -287,8 +337,9 @@ export function videoNames(
   const raw = rawNames(video, layout, context)
   const name = (key: string, value: string, isSong: boolean, asIs = false): Name => {
     const manual = Object.prototype.hasOwnProperty.call(edits, key)
-    const finalValue = manual ? edits[key] : asIs ? value : cleanName(value, cleanups, isSong)
-    return { key, raw: value, value: finalValue, manual, changed: finalValue !== value }
+    const auto = asIs ? value : cleanName(value, cleanups, isSong)
+    const finalValue = manual ? edits[key] : auto
+    return { key, raw: value, auto, value: finalValue, manual, changed: finalValue !== value }
   }
   return {
     video,
@@ -313,7 +364,68 @@ export interface PlannedFile {
   /** The same file's folders and name with no clean-ups or hand edits, to mark what changed. */
   rawFolders: string[]
   rawName: string
+  /** The same folders and name in parts, so the names in them can be renamed where they show. */
+  folderParts: Part[][]
+  nameParts: Part[]
+  /** The details inside the file, and the names they follow. */
+  details: FileDetails
   tags: Tags
+}
+
+/**
+ * A piece of a folder or file name. A "name" part is a name from the link that
+ * can be typed over; "text" is fixed (numbers, dates, quality, the playlist);
+ * "separator" joins two pieces.
+ */
+export type Part =
+  | { type: 'name'; field: NameField | 'song'; name: Name }
+  | { type: 'text'; text: string }
+  | { type: 'separator'; text: string }
+
+/** A detail inside the file: the name it follows, unless something else was typed for it. */
+export interface Detail {
+  key: string
+  value: string
+  /** The name it follows. */
+  follows: string
+  /** Typed in step 4, so it no longer follows the name. */
+  typed: boolean
+}
+
+export interface FileDetails {
+  title: Detail
+  artist: Detail
+  /** The album, for one file per chapter. */
+  album: Detail | null
+  track: number | null
+  tracks: number | null
+  year: Detail
+}
+
+export type TagField = 'title' | 'artist' | 'album' | 'year'
+
+/** Details typed in step 4 are kept per video, and a song's title per chapter. */
+export function tagKey(url: string, field: TagField | number): string {
+  return typeof field === 'number' ? `${url}|tag|song|${field}` : `${url}|tag|${field}`
+}
+
+function detail(key: string, follows: string, typed: TagEdits): Detail {
+  const own = Object.prototype.hasOwnProperty.call(typed, key)
+  return { key, value: own ? typed[key] : follows, follows, typed: own }
+}
+
+/** The details inside one file. A chapter file's title is its song, and the video's title is the album. */
+export function fileDetails(names: VideoNames, chapter: number | null, typed: TagEdits): FileDetails {
+  const url = names.video.url
+  const split = chapter !== null
+  return {
+    title: split ? detail(tagKey(url, chapter), names.songs[chapter].value, typed) : detail(tagKey(url, 'title'), names.title.value, typed),
+    artist: detail(tagKey(url, 'artist'), names.artist.value, typed),
+    album: split ? detail(tagKey(url, 'album'), names.title.value, typed) : null,
+    track: split ? chapter + 1 : null,
+    tracks: split ? names.songs.length : null,
+    year: detail(tagKey(url, 'year'), names.year.value, typed),
+  }
 }
 
 const pad = (n: number, of: number) => String(n).padStart(Math.max(2, String(of).length), '0')
@@ -360,22 +472,70 @@ function place(layout: Layout, values: Record<PieceId, string>, fallback: string
   return { folders, name }
 }
 
-/** Every file a video becomes, with its folders, name and tags. */
-export function videoFiles(names: VideoNames, layout: Layout, context: NamingContext): PlannedFile[] {
+/** One piece as parts: the names in it can be renamed, the rest is fixed. */
+function pieceParts(id: PieceId, names: VideoNames, chapter: number | null, values: Record<PieceId, string>): Part[] {
+  const name = (field: NameField | 'song', n: Name): Part[] => (n.value.trim() ? [{ type: 'name', field, name: n }] : [])
+  switch (id) {
+    case 'artist':
+      return name('artist', names.artist)
+    case 'title':
+      return name('title', names.title)
+    case 'song':
+      return chapter === null ? name('title', names.title) : name('song', names.songs[chapter])
+    case 'year':
+      return name('year', names.year)
+    case 'movie':
+      if (!names.year.value.trim()) return name('title', names.title)
+      return [...name('title', names.title), { type: 'text', text: ' (' }, ...name('year', names.year), { type: 'text', text: ')' }]
+    default:
+      return values[id].trim() ? [{ type: 'text', text: values[id].trim() }] : []
+  }
+}
+
+function rowParts(row: PieceId[], names: VideoNames, chapter: number | null, values: Record<PieceId, string>, separator: Separator): Part[] {
+  const out: Part[] = []
+  for (const id of row) {
+    const parts = pieceParts(id, names, chapter, values)
+    if (!parts.length) continue
+    if (out.length) out.push({ type: 'separator', text: separator })
+    out.push(...parts)
+  }
+  return out
+}
+
+/** The text a part shows, with the characters Windows does not allow left out, as in the saved name. */
+export function partText(part: Part): string {
+  const text = part.type === 'name' ? part.name.value.trim() : part.text
+  return text.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+}
+
+/** Every file a video becomes, with its folders, name and details. */
+export function videoFiles(
+  names: VideoNames,
+  layout: Layout,
+  context: NamingContext,
+  typed: TagEdits = {},
+): PlannedFile[] {
   const chapters = layout.split && names.songs.length > 0 ? names.songs.map((_, j) => j) : [null]
   return chapters.map((chapter) => {
     const values = pieceValues(names, chapter, context, false)
     const rawValues = pieceValues(names, chapter, context, true)
     const here = place(layout, values, values.title)
     const before = place(layout, rawValues, rawValues.title)
-    const split = chapter !== null
+    const folderParts = layout.folders
+      .map((row) => rowParts(row, names, chapter, values, layout.separator))
+      .filter((parts) => parts.length)
+    let nameParts = rowParts(fileRow(layout), names, chapter, values, layout.separator)
+    if (!nameParts.length) nameParts = pieceParts('title', names, chapter, values)
+    if (!nameParts.length) nameParts = [{ type: 'text', text: here.name }]
+    const details = fileDetails(names, chapter, typed)
     const tags: Tags = {
-      title: split ? values.song : values.title,
-      artist: values.artist,
-      album: split ? values.title : '',
-      track: split ? chapter + 1 : null,
-      tracks: split ? names.songs.length : null,
-      year: values.year,
+      title: details.title.value,
+      artist: details.artist.value,
+      album: details.album?.value ?? '',
+      track: details.track,
+      tracks: details.tracks,
+      year: details.year.value,
     }
     return {
       video: names.video,
@@ -384,6 +544,9 @@ export function videoFiles(names: VideoNames, layout: Layout, context: NamingCon
       name: here.name,
       rawFolders: before.folders,
       rawName: before.name,
+      folderParts,
+      nameParts,
+      details,
       tags,
     }
   })
@@ -415,20 +578,6 @@ export function fixClashes(layout: Layout, context: NamingContext): Layout {
   if (context.isPlaylist && !next.includes('plnum')) next.unshift('plnum')
   if (!next.includes('title')) next.push('title')
   return { ...layout, file: next }
-}
-
-/**
- * Which of a video's names its folders and file names use. Any other name only
- * goes into the details inside the file (when that extra is on). `whole` is a
- * video saved as one file, whose "Chapter title" or "Song" piece is its title.
- */
-export function namesUsed(layout: Layout, whole: boolean): Record<NameField, boolean> {
-  const used = new Set([...layout.folders.flat(), ...fileRow(layout)])
-  return {
-    artist: used.has('artist'),
-    title: used.has('title') || used.has('movie') || (whole && used.has('song')),
-    year: used.has('year') || used.has('movie'),
-  }
 }
 
 /** Whether the layout uses a year, so the year check applies. */
@@ -463,39 +612,31 @@ export function artistSpellings(all: VideoNames[]): { use: string; others: Video
 }
 
 // ---------------------------------------------------------------------------
-// The folder tree preview
+// Step 3's file list
 // ---------------------------------------------------------------------------
 
-export interface TreeLine {
-  text: string
+/** A line of step 3's file list: a folder, listed once where its first file is, or a file. */
+export interface FileLine {
   depth: number
   isFile: boolean
-  changed: boolean
+  parts: Part[]
+  file: PlannedFile
 }
 
-/**
- * The folder tree for some files, under the save folder. A folder is listed
- * once, where its first file is. changed marks names that differ from the
- * name the link gave.
- */
-export function treeLines(root: string, files: PlannedFile[], extension: string | null): TreeLine[] {
-  const lines: TreeLine[] = [{ text: root, depth: 0, isFile: false, changed: false }]
+export function fileLines(files: PlannedFile[]): FileLine[] {
+  const lines: FileLine[] = []
   let previous: string[] = []
   for (const file of files) {
-    const path = filePath(file, extension)
-    const rawPath = filePath({ folders: file.rawFolders, name: file.rawName }, extension)
     let differs = false
-    path.forEach((part, d) => {
-      const isFile = d === path.length - 1
-      const changed = part !== rawPath[d]
-      if (isFile) {
-        lines.push({ text: part, depth: d + 1, isFile: true, changed })
-      } else if (differs || previous[d] !== part) {
+    file.folders.forEach((folder, d) => {
+      if (differs || previous[d] !== folder) {
         differs = true
-        lines.push({ text: part, depth: d + 1, isFile: false, changed })
+        lines.push({ depth: d + 1, isFile: false, parts: file.folderParts[d] ?? [], file })
       }
     })
-    previous = path.slice(0, -1)
+    lines.push({ depth: file.folders.length + 1, isFile: true, parts: file.nameParts, file })
+    previous = file.folders
   }
   return lines
 }
+

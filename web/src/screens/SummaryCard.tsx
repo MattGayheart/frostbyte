@@ -1,74 +1,51 @@
 import { useEffect, useState } from 'react'
-import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Problem } from '../api.ts'
+import { LookupFailed, NOT_ANSWERING, commandFor, type DownloadPlan, type Found, type Problem } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
-import { summaryRows } from '../lookup/plan.ts'
+import { summaryRows, type Prepared } from '../lookup/plan.ts'
 import { ProblemBox } from './LinkCard.tsx'
 
 interface SummaryCardProps {
   found: Found
   picked: boolean[]
   choice: Choice
-  plan: DownloadPlan
+  prepared: Prepared
   /** The folder files are saved in. */
   saveFolder: string
-  /** Called once the videos are in the Downloads list. */
-  onStarted: () => void
+  /** Opens the "Check the names" screen. */
+  onNext: () => void
 }
 
 const problemOf = (error: unknown): Problem => (error instanceof LookupFailed ? error.problem : NOT_ANSWERING)
 
-/**
- * "Ready to go": what is about to be saved, the Download button, and the
- * yt-dlp command for the curious. The names check screen slots in before
- * downloading in a later stage.
- */
-export function SummaryCard({ found, picked, choice, plan, saveFolder, onStarted }: SummaryCardProps) {
-  const [starting, setStarting] = useState(false)
-  const [problem, setProblem] = useState<Problem | null>(null)
-  const [added, setAdded] = useState<number | null>(null)
+/** "Ready to go": what is about to be saved, the way on to the names check, and the yt-dlp command for the curious. */
+export function SummaryCard({ found, picked, choice, prepared, saveFolder, onNext }: SummaryCardProps) {
   const [showCommand, setShowCommand] = useState(false)
-  const [command, setCommand] = useState<string | null>(null)
+  const [command, setCommand] = useState<{ text: string; split: boolean } | null>(null)
   const [commandProblem, setCommandProblem] = useState<Problem | null>(null)
-  const rows = summaryRows(found, picked, choice, plan, saveFolder)
+  const { plan } = prepared
+  const rows = summaryRows(found, picked, choice, prepared, saveFolder)
   const nothing = plan.items.length === 0
   const planKey = JSON.stringify(plan)
-
-  // A change of choices means the last result no longer describes what is on screen.
-  useEffect(() => {
-    setAdded(null)
-    setProblem(null)
-  }, [planKey])
 
   useEffect(() => {
     if (!showCommand || nothing) return
     let current = true
-    setCommand(null)
     setCommandProblem(null)
-    commandFor(JSON.parse(planKey) as DownloadPlan)
-      .then((answer) => {
-        if (current) setCommand(answer.command)
-      })
-      .catch((error: unknown) => {
-        if (current) setCommandProblem(problemOf(error))
-      })
+    // Wait for typing to settle, since every change of name changes the plan.
+    const timer = setTimeout(() => {
+      commandFor(JSON.parse(planKey) as DownloadPlan)
+        .then((answer) => {
+          if (current) setCommand({ text: answer.command, split: answer.split })
+        })
+        .catch((error: unknown) => {
+          if (current) setCommandProblem(problemOf(error))
+        })
+    }, 250)
     return () => {
       current = false
+      clearTimeout(timer)
     }
   }, [showCommand, planKey, nothing])
-
-  async function download() {
-    setStarting(true)
-    setProblem(null)
-    try {
-      const answer = await startDownload(plan)
-      setAdded(answer.added.length)
-      onStarted()
-    } catch (error) {
-      setProblem(problemOf(error))
-    } finally {
-      setStarting(false)
-    }
-  }
 
   return (
     <section className="card summary" aria-labelledby="summary-title">
@@ -83,20 +60,10 @@ export function SummaryCard({ found, picked, choice, plan, saveFolder, onStarted
           </div>
         ))}
       </dl>
-      <button
-        type="button"
-        className="button button-primary button-big"
-        disabled={nothing || starting}
-        onClick={() => void download()}
-      >
-        {nothing ? 'Pick at least one video' : starting ? 'Adding to Downloads…' : 'Download'}
+      <button type="button" className="button button-primary button-big" disabled={nothing} onClick={onNext}>
+        {nothing ? 'Pick at least one video' : 'Next: check the names'}
       </button>
-      {added !== null && !problem && (
-        <p className="note summary-added" role="status">
-          {added === 1 ? 'Added it to the Downloads list.' : `Added ${added} videos to the Downloads list.`}
-        </p>
-      )}
-      {problem && <ProblemBox problem={problem} onRetry={() => void download()} />}
+      {!nothing && <p className="note summary-added">Nothing downloads yet. You confirm on the next screen.</p>}
       {!nothing && (
         <button
           type="button"
@@ -109,15 +76,18 @@ export function SummaryCard({ found, picked, choice, plan, saveFolder, onStarted
       )}
       {showCommand && !nothing && (
         <>
-          {command && (
+          {command && !commandProblem && (
             <pre className="detail command" aria-label="The yt-dlp command">
-              {command}
+              {command.text}
             </pre>
           )}
           {!command && !commandProblem && <p className="note">Working it out…</p>}
           {commandProblem && <ProblemBox problem={commandProblem} />}
-          {command && plan.items.length > 1 && (
-            <p className="note">This is the command for the first video. The others run the same way.</p>
+          {command && !commandProblem && (command.split || plan.items.length > 1) && (
+            <p className="note">
+              {plan.items.length > 1 ? 'This is the command for the first video. The others run the same way. ' : ''}
+              {command.split ? 'FrostByte then cuts the file into one file per chapter with ffmpeg, and writes the tags.' : ''}
+            </p>
           )}
         </>
       )}

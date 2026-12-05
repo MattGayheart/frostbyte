@@ -126,6 +126,20 @@ def look_up(text: str) -> dict:
     return found
 
 
+def details(text: str) -> dict:
+    """Ask yt-dlp about one video, for the names and tags built from it."""
+    link = clean_link(text)
+    info = _dump(_program(), link)
+    if lookup.is_playlist(info):
+        raise LinkProblem(errors.Problem(
+            "That is a playlist, not one video",
+            "Look the playlist up and pick its videos from the list.",
+        ))
+    found = lookup.naming_details(info)
+    found["url"] = found["url"] or link
+    return found
+
+
 # --------------------------------------------------------------------------
 # Downloading
 # --------------------------------------------------------------------------

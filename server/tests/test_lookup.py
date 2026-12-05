@@ -181,3 +181,31 @@ def test_sound_only_link_has_no_quality_cards():
 )
 def test_codec_names(raw, name):
     assert lookup.codec_name(raw) == name
+
+
+def test_naming_details_skip_broken_chapters_and_read_the_release_year():
+    info = {
+        "title": "Harbor Lights (Full Album)",
+        "channel": "Blue Hour Records",
+        "upload_date": "20240517",
+        "release_year": 1998,
+        "chapters": [
+            {"start_time": 30, "end_time": 60, "title": "Second"},
+            {"start_time": 0, "end_time": 30, "title": ""},
+            {"start_time": 60, "end_time": 60, "title": "Empty"},
+        ],
+    }
+    details = lookup.naming_details(info)
+    assert details["release_year"] == "1998"
+    assert details["upload_date"] == "2024-05-17"
+    assert details["chapters"] == [
+        {"title": "Chapter 1", "start": 0.0, "end": 30.0},
+        {"title": "Second", "start": 30.0, "end": 60.0},
+    ]
+
+
+def test_a_video_comes_with_its_naming_details_and_playlist_entries_with_their_channel():
+    assert lookup.describe(load("video.json"))["details"]["chapters"][0]["title"] == "Intro"
+    playlist = lookup.describe(load("playlist_flat.json"))
+    assert playlist["details"] is None
+    assert "channel" in playlist["entries"][0]

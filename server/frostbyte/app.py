@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -133,6 +134,17 @@ def create_app(
                 content={"detail": failure.problem.as_dict()},
             )
 
+    @app.post("/api/lookup/details")
+    def look_up_details(request: LookupRequest):
+        """One video's title, channel, dates and chapters, for building names and tags."""
+        try:
+            return ytdlp.details(request.url)
+        except ytdlp.LinkProblem as failure:
+            return JSONResponse(
+                status_code=_problem_status(failure.problem),
+                content={"detail": failure.problem.as_dict()},
+            )
+
     # --- Downloads ---------------------------------------------------------
 
     def _checked(download_plan: plan.DownloadPlan):
@@ -156,14 +168,22 @@ def create_app(
         checked_plan, items = _checked(download_plan)
         found = tools.find(tools.YTDLP)
         ffmpeg = tools.find(tools.FFMPEG)
+        first = items[0]
+        if first.chapters:
+            # A split video is saved whole first, then cut into its files with ffmpeg.
+            first = replace(first, target=first.save_root / jobs.WORK_FOLDER / "source")
         command = ytdlp.download_command(
             found.path if found else Path("yt-dlp"),
             ffmpeg.path if ffmpeg else None,
             checked_plan,
-            items[0],
+            first,
             for_people=True,
         )
-        return {"command": ytdlp.readable_command(command), "videos": len(items)}
+        return {
+            "command": ytdlp.readable_command(command),
+            "videos": len(items),
+            "split": bool(items[0].chapters),
+        }
 
     @app.get("/api/downloads")
     def list_downloads() -> dict:

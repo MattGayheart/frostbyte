@@ -2,8 +2,8 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: early build. It downloads, but naming, presets and phone access are still to come.**
-> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stages 1 to 3 are done: FrostByte starts from the source code, opens in your browser, fetches the two helper tools it needs, looks up a pasted link, and downloads video or audio with the extras you pick, showing live progress. Naming files and folders comes in the next stage. The rest of this page describes how the finished app will work.
+> **Status: early build. It downloads and names files, but presets and phone access are still to come.**
+> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stages 1 to 4 are done: FrostByte starts from the source code, opens in your browser, fetches the two helper tools it needs, looks up a pasted link, lets you build the folder and file names (including one file per chapter, with tags), lets you check and fix every name, and downloads with live progress. Presets and remembering your setup come in the next stage. The rest of this page describes how the finished app will work.
 
 ## What it does
 
@@ -73,7 +73,7 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**What works so far:** the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), the "Ready to go" summary with a Download button and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors and Try again. Files go to your Downloads folder, each named after its video. Also the Settings panel with the Color and Monochrome themes, the port and the helper tool versions, and the phone layout. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
+**What works so far:** the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), step 3 (one file per video or one file per chapter, and the folder and file name builder with a live preview), the "Ready to go" summary with the equivalent yt-dlp command, the "Check the names" screen (clean-ups, find and replace, the year and artist-spelling checks, hand edits and the tags your music player will show), and the Downloads list with live progress, plain-language errors and Try again. Files go into folders inside your Downloads folder. An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also the Settings panel with the Color and Monochrome themes, the port and the helper tool versions, and the phone layout. FrostByte only answers on the computer it runs on for now. Opening it from a phone comes in a later stage.
 
 **To stop it,** press Ctrl+C in the window the script is running in.
 

@@ -1,67 +1,156 @@
 // Builds the download plan the server carries out, and the "Ready to go" summary.
-// The browser is the one place names are worked out, so the summary shows
-// exactly what is saved. The folder and file name builder replaces the simple
-// "file named after the video" rule here in stage 4.
+// The browser is the one place names are worked out, so the summary and the
+// "Check the names" screen show exactly what is saved.
 
-import type { DownloadPlan, Found, PlanItem } from '../api.ts'
+import type { DownloadPlan, Found, PlanItem, Problem, VideoDetails } from '../api.ts'
+import {
+  clashes,
+  usableLayout,
+  videoFiles,
+  videoNames,
+  filePath,
+  type Cleanups,
+  type Edits,
+  type Layout,
+  type NamingContext,
+  type NamingVideo,
+  type PlannedFile,
+  type VideoNames,
+} from '../naming/naming.ts'
+import { safeName } from '../naming/safe.ts'
 import type { Choice } from './choice.ts'
 import { extrasPlan, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
 import { aboutSize, qualityWords, scaled, sizeScale } from './words.ts'
 
-const MAX_NAME = 180
+export { safeName }
 
-/**
- * A file or folder name Windows accepts. Characters it does not allow are
- * dropped, as the feature list says, and so are leading and trailing spaces and
- * trailing full stops.
- */
-export function safeName(text: string): string {
-  let name = text
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/, '')
-  if (name.length > MAX_NAME) name = name.slice(0, MAX_NAME).replace(/[. ]+$/, '')
-  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(name)) name = `${name} (video)`
-  return name || 'Untitled'
+/** Step 3 and the names screen's settings. */
+export interface Naming {
+  layout: Layout
+  cleanups: Cleanups
+  edits: Edits
 }
 
-/** The videos being saved: the one video, or the picked videos of a playlist. */
-export function pickedVideos(found: Found, picked: boolean[]): { url: string; title: string }[] {
-  if (found.kind !== 'playlist') return [{ url: found.url, title: found.title }]
+/** What is known about each video's details, by link. */
+export type DetailsEntry =
+  | { state: 'loading' }
+  | { state: 'ready'; details: VideoDetails }
+  | { state: 'failed'; problem: Problem }
+export type DetailsCache = Record<string, DetailsEntry>
+
+/** The picked videos, with their details where they are known. */
+export function namingVideos(found: Found, picked: boolean[], cache: DetailsCache): NamingVideo[] {
+  const fromDetails = (d: VideoDetails, index: number, fallbackChannel: string | null): NamingVideo => ({
+    url: d.url,
+    index,
+    title: d.title,
+    channel: d.channel ?? fallbackChannel,
+    uploadDate: d.upload_date,
+    releaseYear: d.release_year,
+    chapters: d.chapters,
+  })
+  if (found.kind !== 'playlist') {
+    if (found.details) return [fromDetails({ ...found.details, url: found.url }, 1, found.channel)]
+    return [
+      { url: found.url, index: 1, title: found.title, channel: found.channel, uploadDate: found.upload_date, releaseYear: null, chapters: null },
+    ]
+  }
   return found.entries
     .filter((entry, i) => picked[i] && entry.available && entry.url)
-    .map((entry) => ({ url: entry.url as string, title: entry.title }))
+    .map((entry) => {
+      const url = entry.url as string
+      const known = cache[url]
+      const channel = entry.channel ?? found.channel
+      if (known?.state === 'ready') return fromDetails({ ...known.details, url }, entry.index, channel)
+      return { url, index: entry.index, title: entry.title, channel, uploadDate: null, releaseYear: null, chapters: null }
+    })
 }
 
-/** One item per video, each named after the video. Repeated names get " (2)", " (3)" and so on. */
-export function planItems(videos: { url: string; title: string }[]): PlanItem[] {
-  const used = new Set<string>()
-  return videos.map(({ url, title }) => {
-    const base = safeName(title)
-    let name = base
-    for (let n = 2; used.has(name.toLowerCase()); n += 1) name = `${base} (${n})`
-    used.add(name.toLowerCase())
-    return { url, title, folders: [], name }
-  })
+/** The file extension the saved files will have, when it is known in advance. */
+export function extensionFor(choice: Choice): string | null {
+  if (choice.kind === 'video') return choice.container
+  return choice.exact ? null : choice.sound
 }
 
-export function buildPlan(found: Found, picked: boolean[], choice: Choice, extras: Extras): DownloadPlan {
+export function namingContext(found: Found, choice: Choice): NamingContext {
+  const media = found.media
+  let quality = ''
+  if (choice.exact) quality = media?.formats.find((f) => f.id === choice.exact)?.quality.split(' ')[0] ?? ''
+  else {
+    const height = media?.qualities.find((q) => q.id === choice.quality)?.height
+    if (height) quality = `${height}p`
+  }
   return {
     kind: choice.kind,
-    quality: choice.quality,
-    container: choice.container,
-    sound: choice.sound,
-    exact: choice.exact,
-    extras: extrasPlan(extras, found, choice),
-    items: planItems(pickedVideos(found, picked)),
+    isPlaylist: found.kind === 'playlist',
+    playlistTitle: found.kind === 'playlist' ? found.title : '',
+    playlistSize: found.entries.length,
+    quality,
+    extension: extensionFor(choice),
   }
 }
 
-/** The file extension the saved file will have, when it is known in advance. */
-export function extensionOf(plan: DownloadPlan): string | null {
-  if (plan.kind === 'video') return plan.container
-  return plan.exact ? null : plan.sound
+export interface Prepared {
+  context: NamingContext
+  layout: Layout
+  videos: VideoNames[]
+  files: PlannedFile[]
+  /** Files that would get the same name as an earlier one. */
+  clashing: PlannedFile[]
+  plan: DownloadPlan
+}
+
+/** Everything that follows from the choices: the names, the files and the plan. */
+export function prepare(
+  found: Found,
+  picked: boolean[],
+  choice: Choice,
+  extras: Extras,
+  naming: Naming,
+  cache: DetailsCache,
+): Prepared {
+  const context = namingContext(found, choice)
+  const layout = usableLayout(naming.layout, context)
+  const videos = namingVideos(found, picked, cache).map((v) => videoNames(v, layout, context, naming.cleanups, naming.edits))
+  const perVideo = videos.map((names) => videoFiles(names, layout, context))
+  const files = perVideo.flat()
+  const items: PlanItem[] = videos.map((names, i) => {
+    const own = perVideo[i]
+    const chapters = names.video.chapters ?? []
+    if (own[0]?.chapter !== null && own[0]?.chapter !== undefined) {
+      return {
+        url: names.video.url,
+        title: names.video.title,
+        folders: [],
+        name: safeName(names.video.title),
+        tags: null,
+        chapters: own.map((f) => ({
+          start: chapters[f.chapter as number].start,
+          end: chapters[f.chapter as number].end,
+          folders: f.folders,
+          name: f.name,
+          tags: f.tags,
+        })),
+      }
+    }
+    return { url: names.video.url, title: names.video.title, folders: own[0].folders, name: own[0].name, tags: own[0].tags, chapters: [] }
+  })
+  return {
+    context,
+    layout,
+    videos,
+    files,
+    clashing: clashes(files),
+    plan: {
+      kind: choice.kind,
+      quality: choice.quality,
+      container: choice.container,
+      sound: choice.sound,
+      exact: choice.exact,
+      extras: extrasPlan(extras, found, choice),
+      items,
+    },
+  }
 }
 
 const EXTRA_NAMES: [keyof DownloadPlan['extras'], string][] = [
@@ -71,14 +160,22 @@ const EXTRA_NAMES: [keyof DownloadPlan['extras'], string][] = [
   ['chapters', 'chapters'],
 ]
 
+/** "8 songs", "1 file", "12 chapter files". */
+export function fileCount(count: number, kind: 'video' | 'audio', split: boolean): string {
+  if (count === 1) return '1 file'
+  if (!split) return `${count} files`
+  return kind === 'audio' ? `${count} songs` : `${count} chapter files`
+}
+
 /** The rows of the "Ready to go" summary. */
 export function summaryRows(
   found: Found,
   picked: boolean[],
   choice: Choice,
-  plan: DownloadPlan,
+  prepared: Prepared,
   saveFolder: string,
 ): { label: string; value: string }[] {
+  const { plan, files } = prepared
   const media = found.media
   const count = plan.items.length
   const scale = sizeScale(found, picked)
@@ -107,15 +204,19 @@ export function summaryRows(
     ? SPONSOR_SEGMENTS.filter((s) => plan.extras.sponsor_segments.includes(s.id)).map((s) => s.label.toLowerCase())
     : []
   const separator = saveFolder.includes('\\') ? '\\' : '/'
-  const first = plan.items[0]
-  const extension = extensionOf(plan)
-  const firstPath = first
-    ? [saveFolder, ...first.folders, first.name + (extension ? `.${extension}` : '')].join(separator)
-    : 'Nothing picked yet'
+  const first = files[0]
+  const firstPath = first ? [saveFolder, ...filePath(first, prepared.context.extension)].join(separator) : 'Nothing picked yet'
 
   return [
     { label: 'Saving', value: (found.kind === 'playlist' ? `${count} ${count === 1 ? 'video' : 'videos'} · ` : '') + what },
-    { label: 'Files', value: `${count} ${count === 1 ? 'file' : 'files'}` },
+    {
+      label: 'Files',
+      // Chapters are counted once each video's details are read, on the names screen.
+      value:
+        prepared.layout.split && prepared.videos.some((v) => v.video.chapters === null)
+          ? `${count} ${count === 1 ? 'video' : 'videos'}, one file per chapter`
+          : fileCount(files.length, plan.kind, prepared.layout.split),
+    },
     { label: 'Extras', value: extras.length ? extras.join(', ') : 'none' },
     { label: 'Skipping', value: skipping.length ? skipping.join(', ') : 'nothing' },
     { label: 'Size', value: count ? aboutSize(bytes) : 'Nothing picked yet' },

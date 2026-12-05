@@ -186,3 +186,23 @@ def test_lookup_endpoint_explains_failures(monkeypatch, tmp_path: Path, setup, l
     detail = response.json()["detail"]
     assert detail["what"] == what
     assert set(detail) == {"what", "todo", "details", "retry"}
+
+
+def test_details_endpoint_gives_what_names_are_built_from(fake_ytdlp, tmp_path: Path):
+    fake_ytdlp.answer(VIDEO, data("video.json"))
+    body = client(tmp_path).post("/api/lookup/details", json={"url": VIDEO}).json()
+    assert body["title"] == "Me at the zoo"
+    assert body["upload_date"] == "2005-04-24"
+    assert body["release_year"] is None
+    assert body["chapters"] == [
+        {"title": "Intro", "start": 0.0, "end": 5.0},
+        {"title": "The cool thing", "start": 5.0, "end": 17.0},
+        {"title": "End", "start": 17.0, "end": 19.0},
+    ]
+
+
+def test_details_refuse_a_playlist(fake_ytdlp, tmp_path: Path):
+    fake_ytdlp.answer(VIDEO, data("playlist_flat.json"))
+    response = client(tmp_path).post("/api/lookup/details", json={"url": VIDEO})
+    assert response.status_code == 502
+    assert response.json()["detail"]["what"] == "That is a playlist, not one video"

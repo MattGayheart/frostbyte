@@ -325,9 +325,53 @@ def _entry(index: int, entry: dict) -> dict:
     return {
         "index": index,
         "title": str(title),
+        "channel": _who(entry),
         "duration": entry.get("duration"),
         "url": entry.get("webpage_url") or entry.get("url"),
         "available": str(title).lower() not in _UNAVAILABLE_TITLES,
+    }
+
+
+def _year(info: dict) -> str | None:
+    """The release year, when the site gives one apart from the upload date."""
+    year = info.get("release_year")
+    if isinstance(year, int) and 1800 < year < 2200:
+        return str(year)
+    release = info.get("release_date")
+    if isinstance(release, str) and re.fullmatch(r"\d{8}", release):
+        return release[:4]
+    return None
+
+
+def _chapters(info: dict) -> list[dict]:
+    """Chapters with a start, an end and a title, in order."""
+    usable = [
+        c
+        for c in info.get("chapters") or []
+        if isinstance(c.get("start_time"), (int, float))
+        and isinstance(c.get("end_time"), (int, float))
+        and c["end_time"] > c["start_time"]
+    ]
+    usable.sort(key=lambda c: c["start_time"])
+    return [
+        {
+            "title": str(c.get("title") or "").strip() or f"Chapter {number}",
+            "start": float(c["start_time"]),
+            "end": float(c["end_time"]),
+        }
+        for number, c in enumerate(usable, 1)
+    ]
+
+
+def naming_details(info: dict) -> dict:
+    """What file and folder names and tags can be built from, for one video."""
+    return {
+        "url": info.get("webpage_url") or info.get("original_url"),
+        "title": str(info.get("title") or info.get("id") or "Untitled"),
+        "channel": _who(info),
+        "upload_date": _date(info.get("upload_date")),
+        "release_year": _year(info),
+        "chapters": _chapters(info),
     }
 
 
@@ -364,6 +408,7 @@ def describe(info: dict) -> dict:
             "subtitles": _subtitle_languages(info),
             "entries": [],
             "media": media_options(info),
+            "details": naming_details(info),
         }
 
     raw_entries = [e for e in info.get("entries") or [] if e]
@@ -385,4 +430,6 @@ def describe(info: dict) -> dict:
         "subtitles": [],
         "entries": entries,
         "media": media,
+        # Each video's details are looked up when names need them (ytdlp.details).
+        "details": None,
     }

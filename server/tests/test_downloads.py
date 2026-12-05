@@ -418,3 +418,181 @@ def test_command_preview(client: TestClient):
     assert "FBDL" not in body["command"]
     assert "--print" not in body["command"]
     assert "--ffmpeg-location" not in body["command"]
+
+
+# --- Chapters and tags ------------------------------------------------------
+
+
+def album_plan(**changes) -> plans.DownloadPlan:
+    tags = {"artist": "Mara Lindqvist Trio", "album": "Harbor Lights", "year": "2024", "tracks": 2}
+    data = {
+        "kind": "audio",
+        "items": [
+            {
+                "url": VIDEO,
+                "title": "Harbor Lights (Full Album)",
+                "folders": [],
+                "name": "Harbor Lights (Full Album)",
+                "chapters": [
+                    {"start": 0, "end": 30, "folders": ["Mara Lindqvist Trio", "Harbor Lights"], "name": "01 - Low Tide",
+                     "tags": {**tags, "title": "Low Tide", "track": 1}},
+                    {"start": 30, "end": 61.5, "folders": ["Mara Lindqvist Trio", "Harbor Lights"], "name": "02 - Who Knows",
+                     "tags": {**tags, "title": "Who Knows?", "track": 2}},
+                ],
+            }
+        ],
+    }
+    data.update(changes)
+    return plans.DownloadPlan(**data)
+
+
+def test_a_split_plan_is_checked_chapter_by_chapter(tmp_path: Path):
+    _, items = plans.check(album_plan(), tmp_path)
+    chapters = items[0].chapters
+    assert [c.target for c in chapters] == [
+        tmp_path / "Mara Lindqvist Trio" / "Harbor Lights" / "01 - Low Tide",
+        tmp_path / "Mara Lindqvist Trio" / "Harbor Lights" / "02 - Who Knows",
+    ]
+    # Tags keep characters file names cannot have.
+    assert chapters[1].tags == {
+        "title": "Who Knows?", "artist": "Mara Lindqvist Trio", "album": "Harbor Lights", "year": "2024",
+        "track": 2, "tracks": 2,
+    }
+
+
+def test_chapters_with_the_same_name_or_a_bad_time_are_refused(tmp_path: Path):
+    plan = album_plan()
+    plan.items[0].chapters[1].name = "01 - low tide"
+    with pytest.raises(plans.PlanProblem, match="would get the same name"):
+        plans.check(plan, tmp_path)
+    plan = album_plan()
+    plan.items[0].chapters[0].end = 0
+    with pytest.raises(plans.PlanProblem, match="start and end"):
+        plans.check(plan, tmp_path)
+
+
+def test_tags_lose_control_characters_and_empty_values(tmp_path: Path):
+    plan = make_plan()
+    plan.items[0].tags = plans.Tags(title="Line\nbreak", artist="  ", track=0)
+    _, items = plans.check(plan, tmp_path)
+    assert items[0].tags == {"title": "Line break"}
+
+
+def test_tag_arguments():
+    from frostbyte import media
+
+    args = media.tag_arguments({"title": "Who Knows?", "artist": "Mara", "album": "Harbor", "track": 2, "tracks": 8, "year": "2024"})
+    assert args == [
+        "-metadata", "title=Who Knows?", "-metadata", "artist=Mara", "-metadata", "album=Harbor",
+        "-metadata", "album_artist=Mara", "-metadata", "track=2/8", "-metadata", "date=2024",
+    ]
+    assert media.tag_arguments(None) == []
+
+
+def test_split_command_copies_one_chapter_without_its_chapters(tmp_path: Path):
+    from frostbyte import media
+
+    part = media.Part(30, 61.5, tmp_path / "02 - Who Knows", {"title": "Who Knows?"})
+    command = media.split_command(Path("ffmpeg.exe"), tmp_path / "source.mp3", part, tmp_path / "out.mp3")
+    text = " ".join(command)
+    assert "-ss 30.000 -to 61.500 -i" in text
+    assert "-c copy" in text and "-map_chapters -1" in text and "-map -0:d" in text
+    assert command[-1] == str(tmp_path / "out.mp3")
+
+
+class FakeFfmpeg:
+    """Stands in for ffmpeg in media.py: writes the output file, or fails."""
+
+    def __init__(self, fail: str = "") -> None:
+        self.commands: list[list[str]] = []
+        self.fail = fail
+
+    def __call__(self, command, **kwargs):
+        import subprocess
+
+        self.commands.append(list(command))
+        if self.fail:
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr=self.fail)
+        Path(command[-1]).write_bytes(b"part")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+
+def test_a_split_download_becomes_one_tagged_file_per_chapter(tmp_path: Path, fake_downloads, monkeypatch):
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    ffmpeg = FakeFfmpeg()
+    monkeypatch.setattr(media.subprocess, "run", ffmpeg)
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    plan, items = plans.check(album_plan(), tmp_path)
+    queue.add(plan, items)
+    job = queue._jobs[0]
+    # yt-dlp saves the whole album to the work folder first.
+    source = tmp_path / jobs.WORK_FOLDER / job.id / "source.mp3"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"whole album")
+    FakeDownload.outcome = {"file": str(source)}
+
+    queue.run_one(job)
+
+    command = FakeDownload.commands[-1]
+    assert command[command.index("-o") + 1] == f"{jobs.WORK_FOLDER}/{job.id}/source.%(ext)s"
+    saved = queue.snapshot()[0]
+    assert saved["state"] == "done"
+    assert saved["files"] == 2
+    folder = tmp_path / "Mara Lindqvist Trio" / "Harbor Lights"
+    assert sorted(p.name for p in folder.iterdir()) == ["01 - Low Tide.mp3", "02 - Who Knows.mp3"]
+    assert saved["file"] == str(folder / "01 - Low Tide.mp3")
+    assert "title=Who Knows?" in ffmpeg.commands[1]
+    assert not (tmp_path / jobs.WORK_FOLDER).exists()  # cleaned up
+
+
+def test_a_failed_split_says_so_and_can_be_retried(tmp_path: Path, fake_downloads, monkeypatch):
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    monkeypatch.setattr(media.subprocess, "run", FakeFfmpeg(fail="Invalid data found when processing input"))
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    plan, items = plans.check(album_plan(), tmp_path)
+    queue.add(plan, items)
+    job = queue._jobs[0]
+    source = tmp_path / jobs.WORK_FOLDER / job.id / "source.mp3"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"whole album")
+    FakeDownload.outcome = {"file": str(source)}
+
+    queue.run_one(job)
+
+    problem = queue.snapshot()[0]["problem"]
+    assert problem["what"] == "FrostByte could not split the file into chapters"
+    assert problem["retry"] is True
+    assert "Invalid data" in problem["details"]
+    folder = tmp_path / "Mara Lindqvist Trio" / "Harbor Lights"
+    assert not folder.exists() or not any(folder.iterdir())  # no half-written files left behind
+
+
+def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path, fake_downloads, monkeypatch):
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    ffmpeg = FakeFfmpeg()
+    monkeypatch.setattr(media.subprocess, "run", ffmpeg)
+    saved_file = tmp_path / "Sintel.mp4"
+    saved_file.write_bytes(b"video")
+    FakeDownload.outcome = {"file": str(saved_file)}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    plan = make_plan()
+    plan.items[0].tags = plans.Tags(title="Sintel", artist="Blender", year="2010")
+    queue.add(*plans.check(plan, tmp_path))
+    queue.run_one(queue._jobs[0])
+    assert queue.snapshot()[0]["state"] == "done"
+    assert "artist=Blender" in ffmpeg.commands[0]
+    assert saved_file.read_bytes() == b"part"  # rewritten in place
+
+    # With "Details inside the file" off, the file is left as yt-dlp saved it.
+    ffmpeg.commands.clear()
+    plan = make_plan(extras={"details": False})
+    plan.items[0].tags = plans.Tags(title="Sintel")
+    queue.add(*plans.check(plan, tmp_path))
+    queue.run_one(queue._jobs[1])
+    assert ffmpeg.commands == []

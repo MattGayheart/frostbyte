@@ -25,6 +25,10 @@ const STEPS: Record<string, string> = {
 
 export function stepWords(step: string | null): string {
   if (!step) return 'Finishing'
+  // FrostByte's own steps, after yt-dlp is done.
+  const split = /^Split (\d+)\/(\d+)$/.exec(step)
+  if (split) return `Splitting into chapters: ${split[1]} of ${split[2]}`
+  if (step === 'Tags') return 'Writing the tags'
   const name = step.replace(/^FFmpeg/, '')
   if (STEPS[name]) return STEPS[name]
   return /^Fixup|^CopyStream/.test(name) ? 'Tidying the file' : 'Finishing'
@@ -61,6 +65,10 @@ export function jobStatus(job: Job): string {
 
 /** The line under the title: what it is, and how it is going. */
 export function jobLine(job: Job): string {
+  if (job.state === 'done' && job.file && job.files > 1) {
+    const folder = job.file.replace(/[\\/][^\\/]*$/, '')
+    return `${job.what} · ${job.files} files in ${folder}`
+  }
   if (job.state === 'done' && job.file) return `${job.what} · ${job.file}`
   if (job.state === 'finishing') return `${job.what} · ${stepWords(job.step)}`
   if (job.state === 'downloading' && job.speed) return `${job.what} · ${formatSize(job.speed)}/s`

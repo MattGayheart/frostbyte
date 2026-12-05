@@ -132,6 +132,7 @@ export interface MediaOptions {
 export interface PlaylistEntry {
   index: number
   title: string
+  channel: string | null
   duration: number | null
   url: string | null
   available: boolean
@@ -153,6 +154,27 @@ export interface Found {
   entries: PlaylistEntry[]
   /** Null when FrostByte could not read the formats. */
   media: MediaOptions | null
+  /** What names are built from. A playlist's videos are looked up one by one with lookUpDetails. */
+  details: VideoDetails | null
+}
+
+export interface Chapter {
+  title: string
+  /** Seconds from the start. */
+  start: number
+  end: number
+}
+
+/** One video's details for building names and tags. Mirrors lookup.naming_details. */
+export interface VideoDetails {
+  url: string
+  title: string
+  channel: string | null
+  /** YYYY-MM-DD */
+  upload_date: string | null
+  /** The release year, when the site gives one apart from the upload date. */
+  release_year: string | null
+  chapters: Chapter[]
 }
 
 /** What went wrong, worded for people. Mirrors server/frostbyte/errors.py. */
@@ -212,6 +234,11 @@ export async function lookUp(url: string): Promise<Found> {
   throw new LookupFailed({ ...NOT_ANSWERING, what: `FrostByte answered with an error (${response.status})` })
 }
 
+/** Look up one video's details for names and tags. Rejects with LookupFailed. */
+export function lookUpDetails(url: string): Promise<VideoDetails> {
+  return call('/api/lookup/details', asJson({ url }))
+}
+
 // --- Downloading. Mirrors server/frostbyte/plan.py and jobs.py. ---
 
 export interface ExtrasPlan {
@@ -224,6 +251,24 @@ export interface ExtrasPlan {
   sponsor_segments: string[]
 }
 
+/** What a player shows. Mirrors plan.Tags. */
+export interface Tags {
+  title: string
+  artist: string
+  album: string
+  track: number | null
+  tracks: number | null
+  year: string
+}
+
+export interface ChapterFile {
+  start: number
+  end: number
+  folders: string[]
+  name: string
+  tags: Tags | null
+}
+
 export interface PlanItem {
   url: string
   title: string
@@ -231,6 +276,9 @@ export interface PlanItem {
   folders: string[]
   /** The file name without its extension. */
   name: string
+  tags: Tags | null
+  /** One file per chapter, when the video is split. Empty for one file per video. */
+  chapters: ChapterFile[]
 }
 
 export interface DownloadPlan {
@@ -256,8 +304,10 @@ export interface Job {
   eta: number | null
   /** The finishing step running now, such as "Merger". */
   step: string | null
-  /** Where the file was saved, once it is. */
+  /** Where the file was saved, once it is. The first one, when it was split. */
   file: string | null
+  /** How many files were saved. */
+  files: number
   problem: Problem | null
 }
 
@@ -299,7 +349,7 @@ export function startDownload(plan: DownloadPlan): Promise<{ added: Job[] }> {
 }
 
 /** The yt-dlp command FrostByte would run for the plan's first video. */
-export function commandFor(plan: DownloadPlan): Promise<{ command: string; videos: number }> {
+export function commandFor(plan: DownloadPlan): Promise<{ command: string; videos: number; split: boolean }> {
   return call('/api/downloads/command', asJson(plan))
 }
 

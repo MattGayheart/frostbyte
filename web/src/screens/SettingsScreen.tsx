@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react'
-import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, type Found, type Job, type Problem } from '../api.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, lookUpDetails, type Found, type Job, type Problem } from '../api.ts'
 import { DEFAULT_CHOICE, fitChoice, type Choice } from '../lookup/choice.ts'
 import { DEFAULT_EXTRAS, type Extras } from '../lookup/extras.ts'
-import { buildPlan } from '../lookup/plan.ts'
+import { prepare, type DetailsCache, type Naming } from '../lookup/plan.ts'
 import { cleanLink, sizeScale } from '../lookup/words.ts'
+import { DEFAULT_CLEANUPS, DEFAULT_LAYOUT, needsDetails } from '../naming/naming.ts'
 import { ChooseCard } from './ChooseCard.tsx'
 import { DownloadsCard } from './DownloadsCard.tsx'
 import { ExtrasCard } from './ExtrasCard.tsx'
 import { FoundCard } from './FoundCard.tsx'
 import { LinkCard } from './LinkCard.tsx'
+import { NamesScreen } from './NamesScreen.tsx'
+import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { SummaryCard } from './SummaryCard.tsx'
 
@@ -21,13 +24,31 @@ interface SettingsScreenProps {
   onRemove: (id: string) => Promise<void>
   /** Called when videos were added to the queue. */
   onStarted: () => void
+  /** Which screen shows: the settings, or "Check the names". */
+  screen: 'settings' | 'names'
+  onScreen: (screen: 'settings' | 'names') => void
+  onShowDownloads: () => void
 }
 
+/** How many of a playlist's videos are read at once. */
+const READ_AT_ONCE = 3
+/** How many videos step 3's preview reads, when names need each video's details. */
+const PREVIEW_READS = 4
+
 /**
- * The settings screen: paste a link, see what was found, choose what to save
- * and the extras, then download. Step 3, splitting and naming, joins it in a later stage.
+ * The settings flow: paste a link, see what was found, choose what to save,
+ * the extras and the names, then check the names on the second screen and download.
  */
-export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onStarted }: SettingsScreenProps) {
+export function SettingsScreen({
+  saveFolder,
+  downloads,
+  onRetry,
+  onRemove,
+  onStarted,
+  screen,
+  onScreen,
+  onShowDownloads,
+}: SettingsScreenProps) {
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -35,8 +56,44 @@ export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onSta
   const [picked, setPicked] = useState<boolean[]>([])
   const [choice, setChoice] = useState<Choice>(DEFAULT_CHOICE)
   const [extras, setExtras] = useState<Extras>(DEFAULT_EXTRAS)
+  const [naming, setNaming] = useState<Naming>({ layout: DEFAULT_LAYOUT, cleanups: DEFAULT_CLEANUPS, edits: {} })
+  const [details, setDetails] = useState<DetailsCache>({})
   // Only the newest lookup may update the screen.
   const latest = useRef(0)
+
+  // --- reading a playlist's videos one by one, a few at a time ---
+  const requested = useRef(new Set<string>())
+  const waiting = useRef<string[]>([])
+  const running = useRef(0)
+  const pump = useCallback(() => {
+    while (running.current < READ_AT_ONCE && waiting.current.length) {
+      const url = waiting.current.shift() as string
+      running.current += 1
+      lookUpDetails(url)
+        .then((answer) => setDetails((cache) => ({ ...cache, [url]: { state: 'ready', details: answer } })))
+        .catch((error: unknown) =>
+          setDetails((cache) => ({
+            ...cache,
+            [url]: { state: 'failed', problem: error instanceof LookupFailed ? error.problem : NOT_ANSWERING },
+          })),
+        )
+        .finally(() => {
+          running.current -= 1
+          pump()
+        })
+    }
+  }, [])
+  const want = useCallback(
+    (urls: string[]) => {
+      const fresh = urls.filter((url) => !requested.current.has(url))
+      if (!fresh.length) return
+      fresh.forEach((url) => requested.current.add(url))
+      waiting.current.push(...fresh)
+      setDetails((cache) => ({ ...cache, ...Object.fromEntries(fresh.map((url) => [url, { state: 'loading' as const }])) }))
+      pump()
+    },
+    [pump],
+  )
 
   async function run() {
     const url = cleanLink(link)
@@ -55,6 +112,9 @@ export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onSta
       setChoice((current) => fitChoice(current, answer.media))
       // Subtitle languages belong to one link. The switches themselves are kept.
       setExtras((current) => ({ ...current, subtitleLanguages: null }))
+      // A playlist of albums usually says "Artist - Album" in each title; one video is
+      // more often a talk or an episode, so its channel is the safer artist.
+      setNaming((current) => ({ ...current, layout: { ...current.layout, source: answer.kind === 'playlist' ? 'title' : 'channel' } }))
     } catch (error) {
       if (ticket !== latest.current) return
       setFound(null)
@@ -63,6 +123,40 @@ export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onSta
       if (ticket === latest.current) setLooking(false)
     }
   }
+
+  const prepared = found ? prepare(found, picked, choice, extras, naming, details) : null
+  const pickedUrls = prepared ? prepared.videos.map((v) => v.video.url) : []
+  const isPlaylist = found?.kind === 'playlist'
+
+  // Step 3's preview reads the first few videos when names need their chapters or dates.
+  const previewUrls = isPlaylist && needsDetails(naming.layout) ? pickedUrls.slice(0, PREVIEW_READS).join('\n') : ''
+  useEffect(() => {
+    if (previewUrls) want(previewUrls.split('\n'))
+  }, [previewUrls, want])
+
+  // The names screen reads every picked video, for its chapters, dates and tags.
+  const allUrls = isPlaylist && screen === 'names' ? pickedUrls.join('\n') : ''
+  useEffect(() => {
+    if (allUrls) want(allUrls.split('\n'))
+  }, [allUrls, want])
+
+  if (screen === 'names' && found && prepared) {
+    return (
+      <NamesScreen
+        prepared={prepared}
+        naming={naming}
+        onNaming={setNaming}
+        saveFolder={saveFolder}
+        details={details}
+        onBack={() => onScreen('settings')}
+        onShowDownloads={onShowDownloads}
+        downloads={downloads}
+        onStarted={onStarted}
+      />
+    )
+  }
+
+  const reading = previewUrls !== '' && previewUrls.split('\n').some((url) => details[url]?.state === 'loading')
 
   return (
     <>
@@ -78,7 +172,7 @@ export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onSta
       />
       {(found || (downloads && downloads.length > 0)) && (
         <div className="flow">
-          {found && (
+          {found && prepared && (
             <div className="flow-main">
               <FoundCard found={found} />
               {found.kind === 'playlist' && found.entries.length > 0 && (
@@ -93,17 +187,25 @@ export function SettingsScreen({ saveFolder, downloads, onRetry, onRemove, onSta
                 onChoice={setChoice}
               />
               <ExtrasCard key={`extras-${found.url}`} found={found} choice={choice} extras={extras} onExtras={setExtras} />
+              <NamingCard
+                found={found}
+                prepared={prepared}
+                naming={naming}
+                onNaming={setNaming}
+                saveFolder={saveFolder}
+                reading={reading}
+              />
             </div>
           )}
           <aside className={found ? 'flow-aside' : 'flow-aside flow-aside-alone'}>
-            {found && (
+            {found && prepared && (
               <SummaryCard
                 found={found}
                 picked={picked}
                 choice={choice}
-                plan={buildPlan(found, picked, choice, extras)}
+                prepared={prepared}
                 saveFolder={saveFolder}
-                onStarted={onStarted}
+                onNext={() => onScreen('names')}
               />
             )}
             {downloads && downloads.length > 0 && (

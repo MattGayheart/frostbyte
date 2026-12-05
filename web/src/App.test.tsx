@@ -57,6 +57,7 @@ interface ServerOptions {
   downloads?: Job[]
   onDownload?: (plan: DownloadPlan) => Response
   onCommand?: (plan: DownloadPlan) => Response
+  onDetails?: (body: { url: string }) => Response
 }
 
 /**
@@ -74,6 +75,11 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       return json(settings)
     }
     if (path === '/api/lookup') return onLookup(JSON.parse(String(init?.body)) as { url: string })
+    if (path === '/api/lookup/details') {
+      const onDetails =
+        options.onDetails ?? (() => json({ detail: { what: 'No details prepared', todo: '', details: '', retry: false } }, 502))
+      return onDetails(JSON.parse(String(init?.body)) as { url: string })
+    }
     const downloads = options.downloads ?? []
     if (path === '/api/downloads' && init?.method === 'POST') {
       return (options.onDownload ?? (() => json({ added: [] }, 202)))(JSON.parse(String(init.body)) as DownloadPlan)
@@ -286,6 +292,14 @@ const FOUND_VIDEO: Found = {
   subtitles: ['en'],
   entries: [],
   media: MEDIA,
+  details: {
+    url: 'https://www.youtube.com/watch?v=abc',
+    title: 'Restoring a 1968 Wooden Sailboat',
+    channel: 'Harbor Light Workshop',
+    upload_date: '2026-03-14',
+    release_year: null,
+    chapters: [],
+  },
 }
 
 const FOUND_PLAYLIST: Found = {
@@ -297,9 +311,9 @@ const FOUND_PLAYLIST: Found = {
   chapters: null,
   subtitles: [],
   entries: [
-    { index: 1, title: 'Harbor Lights (Full Album)', duration: 100, url: 'a', available: true },
-    { index: 2, title: 'Northern Line (Full Album)', duration: 100, url: 'b', available: true },
-    { index: 3, title: '[Private video]', duration: null, url: 'c', available: false },
+    { index: 1, title: 'Harbor Lights (Full Album)', channel: null, duration: 100, url: 'a', available: true },
+    { index: 2, title: 'Northern Line (Full Album)', channel: null, duration: 100, url: 'b', available: true },
+    { index: 3, title: '[Private video]', channel: null, duration: null, url: 'c', available: false },
   ],
 }
 
@@ -431,6 +445,7 @@ const job = (over: Partial<Job>): Job => ({
   eta: null,
   step: null,
   file: null,
+  files: 1,
   problem: null,
   ...over,
 })
@@ -475,7 +490,7 @@ describe('extras, the summary and downloading', () => {
     expect(screen.getByText('Only for YouTube videos.')).toBeTruthy()
   })
 
-  it('sums up what is about to be saved and sends the plan', async () => {
+  it('sums up what is about to be saved, and downloads from the names screen', async () => {
     const plans: DownloadPlan[] = []
     serverAnswers(READY, {
       onLookup: () => json(FOUND_VIDEO),
@@ -494,27 +509,48 @@ describe('extras, the summary and downloading', () => {
     expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
 
     await user.click(screen.getByRole('button', { name: /^Audio only/ }))
-    await user.click(screen.getByRole('button', { name: 'Download' }))
-    expect(await screen.findByText(/to the Downloads list/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    expect(await screen.findByRole('heading', { name: 'Check the names before you save' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
+    expect(await screen.findByText('Added to the Downloads list.')).toBeTruthy()
     expect(plans).toHaveLength(1)
     expect(plans[0]).toMatchObject({
       kind: 'audio',
       sound: 'mp3',
       exact: null,
       extras: { details: true, cover: true, subtitles: false, subtitle_languages: [], chapters: true, sponsors: false },
-      items: [{ url: FOUND_VIDEO.url, title: FOUND_VIDEO.title, folders: [], name: 'Restoring a 1968 Wooden Sailboat' }],
+      items: [
+        {
+          url: FOUND_VIDEO.url,
+          title: FOUND_VIDEO.title,
+          folders: [],
+          name: 'Restoring a 1968 Wooden Sailboat',
+          tags: { title: 'Restoring a 1968 Wooden Sailboat', artist: 'Harbor Light Workshop', album: '', track: null, year: '2026' },
+          chapters: [],
+        },
+      ],
     })
+
+    // The same names cannot go twice by accident; changing one allows it again.
+    expect((screen.getByRole('button', { name: 'Added to Downloads' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.clear(screen.getByLabelText(/^Year/))
+    await user.type(screen.getByLabelText(/^Year/), '1968')
+    expect(screen.getByText(/You changed names since adding them/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Download 1 file' }) as HTMLButtonElement).disabled).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }))
+    expect(await screen.findByText('Found a video')).toBeTruthy()
   })
 
-  it('names playlist files apart and needs at least one video', async () => {
+  it('warns when files would get the same name, fixes it, and needs at least one video', async () => {
     const plans: DownloadPlan[] = []
     serverAnswers(READY, {
       onLookup: () =>
         json({
           ...FOUND_PLAYLIST,
           entries: [
-            { index: 1, title: 'Live: Part 1?', duration: 100, url: 'a', available: true },
-            { index: 2, title: 'Live: Part 1', duration: 100, url: 'b', available: true },
+            { index: 1, title: 'Live: Part 1?', channel: null, duration: 100, url: 'a', available: true },
+            { index: 2, title: 'Live: Part 1', channel: null, duration: 100, url: 'b', available: true },
           ],
         }),
       onDownload: (plan) => {
@@ -526,11 +562,18 @@ describe('extras, the summary and downloading', () => {
     await screen.findByText('Found a playlist')
     expect(summaryValue('Files')).toBe('2 files')
 
-    await user.click(screen.getByRole('button', { name: 'Download' }))
-    await screen.findByText(/to the Downloads list/)
-    expect(plans[0].items.map((i) => i.name)).toEqual(['Live Part 1', 'Live Part 1 (2)'])
+    expect(screen.getByRole('alert').textContent).toContain('Several files would get the same name')
+    await user.click(screen.getByRole('button', { name: 'Fix it for me' }))
+    expect(screen.queryByText('Several files would get the same name')).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    // Both videos' details fail to load here, so they are named from the playlist.
+    await user.click(await screen.findByRole('button', { name: 'Download 2 files' }))
+    await screen.findByText('Added to the Downloads list.')
+    expect(plans[0].items.map((i) => i.name)).toEqual(['01 - Live Part 1', '02 - Live Part 1'])
+
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Clear all' }))
     const button = screen.getByRole('button', { name: 'Pick at least one video' }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
   })
@@ -552,9 +595,161 @@ describe('extras, the summary and downloading', () => {
         json({ detail: { what: 'FrostByte cannot start this download', todo: 'Two files would get the same name.', details: '', retry: false } }, 422),
     })
     const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
-    await user.click(await screen.findByRole('button', { name: 'Download' }))
+    await user.click(await screen.findByRole('button', { name: 'Next: check the names' }))
+    await user.click(await screen.findByRole('button', { name: 'Download 1 file' }))
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Two files would get the same name.')
+  })
+})
+
+const ALBUMS: Found = {
+  ...FOUND_PLAYLIST,
+  title: 'Late Night Jazz Albums',
+  channel: 'Blue Hour Records',
+  entries: [
+    { index: 1, title: 'Mara Lindqvist Trio - Harbor Lights (Full Album)', channel: 'Blue Hour Records', duration: 100, url: 'a', available: true },
+    { index: 2, title: 'MARA LINDQVIST TRIO - Northern Line (Full Album)', channel: 'Blue Hour Records', duration: 100, url: 'b', available: true },
+  ],
+}
+
+const ALBUM_DETAILS: Record<string, unknown> = {
+  a: {
+    url: 'a',
+    title: 'Mara Lindqvist Trio - Harbor Lights (Full Album)',
+    channel: 'Blue Hour Records',
+    upload_date: '2024-05-17',
+    release_year: null,
+    chapters: [
+      { title: '01. low tide', start: 0, end: 50 },
+      { title: '02. Salt And Brass (Remastered)', start: 50, end: 100 },
+    ],
+  },
+  b: {
+    url: 'b',
+    title: 'MARA LINDQVIST TRIO - Northern Line (Full Album)',
+    channel: 'Blue Hour Records',
+    upload_date: '2021-10-02',
+    release_year: null,
+    chapters: [
+      { title: 'Northern Line', start: 0, end: 40 },
+      { title: 'Platform Two?', start: 40, end: 100 },
+    ],
+  },
+}
+
+const treeText = (label = 'Folders and files') =>
+  Array.from(screen.getAllByRole('group', { name: label })[0].querySelectorAll('.tree-line')).map((l) => l.textContent)
+
+describe('splitting and naming', () => {
+  it('turns an album playlist into Artist / Album / 01 - Song with tags', async () => {
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(ALBUMS),
+      onDetails: ({ url }) => json(ALBUM_DETAILS[url]),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [job({ id: 'x', state: 'waiting' })] }, 202)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    await screen.findByText('Found a playlist')
+    await user.click(screen.getByRole('button', { name: /^Audio only/ }))
+    await user.click(screen.getByRole('button', { name: /^One file per chapter/ }))
+
+    // The preview reads the videos' chapters.
+    await screen.findByText('01 - low tide.mp3')
+    expect(treeText()).toEqual([
+      'C:\\Users\\me\\Downloads',
+      'Mara Lindqvist Trio',
+      'Harbor Lights',
+      '01 - low tide.mp3',
+      '02 - Salt And Brass (Remastered).mp3',
+      'MARA LINDQVIST TRIO',
+      'Northern Line',
+      '01 - Northern Line.mp3',
+      '02 - Platform Two.mp3',
+    ])
+    expect(summaryValue('Files')).toBe('4 songs')
+
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    await screen.findByRole('heading', { name: 'Check the names before you save' })
+    expect(screen.getByText('Artist / Album / 01 - Song', { selector: 'strong' })).toBeTruthy()
+
+    // One artist, two spellings: one tap puts both albums in one folder.
+    await user.click(screen.getByRole('button', { name: 'Use "Mara Lindqvist Trio" for both' }))
+    expect(screen.queryByText('One artist, two spellings')).toBeNull()
+
+    // A clean-up applies everywhere; a name typed by hand wins.
+    await user.click(screen.getByRole('button', { name: /^Remove text in brackets/ }))
+    const second = screen.getByRole('textbox', { name: 'Song 2' }) as HTMLInputElement
+    expect(second.value).toBe('Salt And Brass')
+    await user.clear(second)
+    await user.type(second, 'Salt and Brass')
+    expect(screen.getByText('Was: 02. Salt And Brass (Remastered)')).toBeTruthy()
+
+    // The player preview follows the name being edited.
+    expect(screen.getByText('Salt and Brass', { selector: 'dd' })).toBeTruthy()
+    expect(screen.getByText('2 of 2', { selector: 'dd' })).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Download 4 songs' }))
+    await screen.findByText('Added to the Downloads list.')
+    const [first, other] = plans[0].items
+    expect(first.chapters.map((c) => [...c.folders, c.name].join('/'))).toEqual([
+      'Mara Lindqvist Trio/Harbor Lights/01 - low tide',
+      'Mara Lindqvist Trio/Harbor Lights/02 - Salt and Brass',
+    ])
+    expect(first.chapters[1]).toMatchObject({
+      start: 50,
+      end: 100,
+      tags: { title: 'Salt and Brass', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', track: 2, tracks: 2, year: '2024' },
+    })
+    expect(other.chapters[1].folders).toEqual(['Mara Lindqvist Trio', 'Northern Line'])
+    expect(other.chapters[1].tags?.title).toBe('Platform Two?') // tags keep what names cannot
+  })
+
+  it('builds folders and names from pieces', async () => {
+    serverAnswers(READY, {
+      onLookup: () =>
+        json({
+          ...FOUND_VIDEO,
+          details: {
+            ...FOUND_VIDEO.details,
+            chapters: [
+              { title: '1. The plan', start: 0, end: 60 },
+              { title: '2. Stripping the old paint', start: 60, end: 120 },
+            ],
+          },
+        }),
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: /^One file per chapter/ }))
+    expect(screen.getByRole('button', { name: 'Channel / Title / 01 - Chapter title' }).getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(screen.getByRole('button', { name: '+ Add a folder' }))
+    await user.click(screen.getByRole('button', { name: /^\+ Year/ }))
+    await user.click(screen.getByRole('button', { name: 'Remove Channel from Folder 1' }))
+    expect(screen.getByText('Empty, so this folder is skipped.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Underscore/ }))
+    expect(treeText()).toEqual([
+      'C:\\Users\\me\\Downloads',
+      'Restoring a 1968 Wooden Sailboat',
+      '2026',
+      '01_The plan.mp4',
+      '02_Stripping the old paint.mp4',
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Move folder 3 up' }))
+    expect(treeText()[1]).toBe('2026')
+    await user.click(screen.getByRole('button', { name: /^One file per video/ }))
+    expect(treeText()).toEqual(['C:\\Users\\me\\Downloads', 'Restoring a 1968 Wooden Sailboat.mp4'])
+  })
+
+  it('offers no chapter split for a video without chapters', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    await lookUpLink('https://www.youtube.com/watch?v=abc')
+    const split = (await screen.findByRole('button', { name: /^One file per chapter/ })) as HTMLButtonElement
+    expect(split.disabled).toBe(true)
+    expect(split.textContent).toContain('Not available: this link has no chapters')
   })
 })
 

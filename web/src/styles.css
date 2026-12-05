@@ -615,6 +615,524 @@ a:hover {
   background: var(--bad-bg);
 }
 
+/* ---------- Step 3: split and name ---------- */
+
+.recipes,
+.separators {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipes-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.choice-small {
+  flex: 1 1 120px;
+  padding: 8px 14px;
+}
+
+.levels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.level {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1.5px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.level-open {
+  border-color: var(--accent);
+}
+
+.level-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.level-name {
+  flex: 0 0 96px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.level-pieces {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.level-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.level-tools {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* A piece in a row: tap it to take it out. */
+.piece {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px 8px 14px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.piece-add {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--line-bright);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.piece-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.piece-option {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.piece-example {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.preview-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.tree-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.tree-line svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.tree-root {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.tree-folder {
+  color: var(--text-soft);
+}
+
+.tree-file {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Changed names are green, and underlined in Monochrome, where green is not available. */
+.tree-changed {
+  color: var(--ok);
+}
+
+:root[data-theme='mono'] .tree-changed span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tree-more {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding-left: 42px;
+}
+
+.tree-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tree-legend-mark {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ok);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Check the names ---------- */
+
+.names-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Saved-to paths can be long with no spaces. */
+.names-screen .flow-aside .note {
+  overflow-wrap: anywhere;
+}
+
+.back-button {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 18px 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.headline:focus {
+  outline: none;
+}
+
+.layout-reminder {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.replace-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.replace-field {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.replace-field .panel-label,
+.name-field .panel-label {
+  margin: 0;
+}
+
+.replace-field .field,
+.name-field .field {
+  width: 100%;
+  background: var(--bg);
+}
+
+.replacing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.replacing .panel-label {
+  margin: 0;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.notice .alert-text {
+  flex: 1 1 280px;
+}
+
+.notice-warn {
+  border: 1.5px solid var(--warn);
+  background: var(--warn-bg);
+}
+
+.notice-warn .alert-title {
+  color: var(--warn);
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button-warn {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--warn);
+  color: var(--on-warn);
+  text-align: left;
+}
+
+.video-card {
+  gap: 0;
+}
+
+.video-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.video-card-head > svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.video-card-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.video-card-title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.video-card-sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.video-card-toggle {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.video-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.name-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.name-field {
+  flex: 2 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.name-field-short {
+  flex: 1 1 90px;
+}
+
+.field-changed {
+  border-color: var(--ok);
+}
+
+.field-warn {
+  border-color: var(--warn);
+}
+
+.name-was {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.songs {
+  display: flex;
+  flex-direction: column;
+}
+
+.song {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: flex-start;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.song-head {
+  border-top: 0;
+  padding: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.song-head span:first-child,
+.song-number {
+  flex: 0 0 28px;
+}
+
+.song-head span:nth-child(2) {
+  flex: 1 1 240px;
+}
+
+.song-number {
+  line-height: 44px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.song-edit {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.song-edit .field {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--bg);
+  font-weight: 400;
+}
+
+.song-file {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.song-file .link-button {
+  min-height: 36px;
+  padding: 4px;
+}
+
+.single-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: baseline;
+}
+
+.single-file .panel-label {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- What was found ---------- */
 
 .found {

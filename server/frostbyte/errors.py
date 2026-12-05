@@ -245,3 +245,16 @@ def from_download(error_lines: list[str]) -> Problem:
             True,
         )
     return Problem(found.what, found.todo, details, found.retry)
+
+
+def from_media(what: str, error_lines: list[str]) -> Problem:
+    """Explain a failed split or tagging step from ffmpeg's error lines."""
+    found = from_download(error_lines)
+    if found.what != "The download stopped":
+        return found  # a full disk or a read-only folder, said plainly
+    return Problem(
+        what,
+        "Press Try again. If it keeps happening, check the save folder has room and is not read-only.",
+        found.details,
+        True,
+    )

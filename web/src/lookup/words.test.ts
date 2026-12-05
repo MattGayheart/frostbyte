@@ -47,6 +47,7 @@ const VIDEO: Found = {
   subtitles: ['en', 'es'],
   entries: [],
   media: MEDIA,
+  details: null,
 }
 
 const PLAYLIST: Found = {
@@ -57,9 +58,9 @@ const PLAYLIST: Found = {
   subtitles: [],
   upload_date: null,
   entries: [
-    { index: 1, title: 'One', duration: 100, url: 'a', available: true },
-    { index: 2, title: 'Two', duration: 300, url: 'b', available: true },
-    { index: 3, title: '[Private video]', duration: null, url: 'c', available: false },
+    { index: 1, title: 'One', channel: null, duration: 100, url: 'a', available: true },
+    { index: 2, title: 'Two', channel: null, duration: 300, url: 'b', available: true },
+    { index: 3, title: '[Private video]', channel: null, duration: null, url: 'c', available: false },
   ],
 }
 
@@ -173,5 +174,18 @@ describe('download progress words', () => {
     expect(timeLeft(20)).toBe('20 s left')
     expect(timeLeft(65)).toBe('1 min left')
     expect(timeLeft(3900)).toBe('1 h 5 min left')
+  })
+})
+
+describe('split download words', () => {
+  it("names FrostByte's own steps and counts split files", async () => {
+    const { jobLine, stepWords } = await import('./progress.ts')
+    expect(stepWords('Split 3/8')).toBe('Splitting into chapters: 3 of 8')
+    expect(stepWords('Tags')).toBe('Writing the tags')
+    const job = {
+      id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
+      step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null,
+    }
+    expect(jobLine(job)).toBe('Audio · MP3 · 8 files in C:\\Music\\Mara\\Harbor Lights')
   })
 })

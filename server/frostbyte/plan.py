@@ -2,7 +2,8 @@
 
 The browser works out every name (so the preview it shows is exactly what is
 saved) and sends a plan: the choices from step 1, the extras, and for each
-video its link, folder and file name. This module refuses anything unsafe
+video its link, folder, file name and tags. A video split into one file per
+chapter lists each chapter's start, end, folders, name and tags instead. This module refuses anything unsafe
 instead of quietly changing it, so what is saved always matches what was shown.
 """
 
@@ -23,6 +24,8 @@ QUALITY_CAPS = {"best": None, "1080": 1080, "720": 720, "480": 480}
 
 MAX_NAME_LENGTH = 180
 MAX_ITEMS = 5000
+MAX_CHAPTERS = 1000
+MAX_TAG_LENGTH = 1000
 
 # Characters Windows does not allow in file names, plus control characters.
 _BAD_CHARACTERS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -41,6 +44,27 @@ class Extras(BaseModel):
     sponsor_segments: list[str] = Field(default_factory=list)
 
 
+class Tags(BaseModel):
+    """What a music or video player shows. Empty values are left out of the file."""
+
+    title: str = ""
+    artist: str = ""
+    album: str = ""
+    track: int | None = None
+    tracks: int | None = None  # how many tracks the album has
+    year: str = ""
+
+
+class ChapterFile(BaseModel):
+    """One chapter of a video, saved as its own file."""
+
+    start: float  # seconds
+    end: float
+    folders: list[str] = Field(default_factory=list)
+    name: str
+    tags: Tags | None = None
+
+
 class PlanItem(BaseModel):
     url: str
     title: str
@@ -48,6 +72,9 @@ class PlanItem(BaseModel):
     folders: list[str] = Field(default_factory=list)
     # The file name without its extension, which yt-dlp adds.
     name: str
+    tags: Tags | None = None
+    # Set to split the video into one file per chapter. folders and name are then not used.
+    chapters: list[ChapterFile] = Field(default_factory=list)
 
 
 class DownloadPlan(BaseModel):
@@ -69,6 +96,14 @@ class PlanProblem(Exception):
 
 
 @dataclass(frozen=True)
+class CheckedChapter:
+    start: float
+    end: float
+    target: Path  # save folder / folders / name, no extension
+    tags: dict | None
+
+
+@dataclass(frozen=True)
 class Checked:
     """One item of a checked plan: the link to fetch and the file to make, without its extension."""
 
@@ -76,6 +111,8 @@ class Checked:
     title: str
     target: Path  # save folder / folders / name, no extension
     save_root: Path
+    tags: dict | None = None
+    chapters: tuple[CheckedChapter, ...] = ()
 
 
 def name_problem(name: str) -> str | None:
@@ -134,27 +171,65 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
 
     checked: list[Checked] = []
     seen: dict[str, str] = {}
+
+    def place(folders: list[str], name: str, what: str) -> Path:
+        for part in [*folders, name]:
+            why = name_problem(part)
+            if why:
+                raise PlanProblem(f'The name "{part}" {why}.')
+        target = root.joinpath(*folders, name)
+        # Belt and braces: nothing may land outside the save location.
+        if not target.resolve().is_relative_to(root):
+            raise PlanProblem(f'"{name}" would be saved outside the save location.')
+        key = str(target).casefold()
+        if key in seen:
+            raise PlanProblem(f'"{what}" and "{seen[key]}" would get the same name. Give each a different name.')
+        seen[key] = what
+        return target
+
     for item in plan.items:
         try:
             url = ytdlp.clean_link(item.url)
         except ytdlp.LinkProblem as error:
             raise PlanProblem(f'The link for "{item.title}" does not look right.') from error
-        for part in [*item.folders, item.name]:
-            why = name_problem(part)
-            if why:
-                raise PlanProblem(f'The name "{part}" {why}.')
-        target = root.joinpath(*item.folders, item.name)
-        # Belt and braces: nothing may land outside the save location.
-        if not target.resolve().is_relative_to(root):
-            raise PlanProblem(f'"{item.name}" would be saved outside the save location.')
-        key = str(target).casefold()
-        if key in seen:
-            raise PlanProblem(
-                f'"{item.title}" and "{seen[key]}" would get the same name. Give each a different name.'
+        if not item.chapters:
+            target = place(item.folders, item.name, item.title)
+            checked.append(Checked(url=url, title=item.title, target=target, save_root=root, tags=_tags(item.tags)))
+            continue
+        if len(item.chapters) > MAX_CHAPTERS:
+            raise PlanProblem(f'"{item.title}" has more than {MAX_CHAPTERS} chapters to split.')
+        chapters = []
+        for chapter in item.chapters:
+            if not (0 <= chapter.start < chapter.end):
+                raise PlanProblem(f'A chapter of "{item.title}" has a start and end that do not fit. Look the link up again.')
+            target = place(chapter.folders, chapter.name, chapter.tags.title if chapter.tags and chapter.tags.title else chapter.name)
+            chapters.append(CheckedChapter(chapter.start, chapter.end, target, _tags(chapter.tags)))
+        checked.append(
+            Checked(
+                url=url,
+                title=item.title,
+                target=root,  # split videos download to a work folder first; see jobs.py
+                save_root=root,
+                chapters=tuple(chapters),
             )
-        seen[key] = item.title
-        checked.append(Checked(url=url, title=item.title, target=target, save_root=root))
+        )
     return plan.model_copy(update={"extras": _effective_extras(plan)}), checked
+
+
+def _tags(tags: Tags | None) -> dict | None:
+    """Tags as written to the file: no control characters, no empty values, nothing endless."""
+    if tags is None:
+        return None
+    out: dict = {}
+    for key in ("title", "artist", "album", "year"):
+        value = re.sub(r"[\x00-\x1f\x7f]", " ", getattr(tags, key)).strip()[:MAX_TAG_LENGTH]
+        if value:
+            out[key] = value
+    if tags.track is not None and 0 < tags.track < 100000:
+        out["track"] = tags.track
+        if tags.tracks is not None and tags.track <= tags.tracks < 100000:
+            out["tracks"] = tags.tracks
+    return out or None
 
 
 def describe(plan: DownloadPlan) -> str:

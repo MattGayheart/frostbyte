@@ -19,16 +19,21 @@ export default function App() {
   const { health, error, checking, fetching, check, getTools } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
+  const [screen, setScreen] = useState<'settings' | 'names'>('settings')
   const savingTo = health ? health.saving_to : null
   const ready = !!health?.ready
   const { downloads, refresh, retry, remove } = useDownloads(ready)
   const failed = failedCount(downloads)
 
   function showDownloads() {
-    const list = document.getElementById('downloads')
-    if (!list) return
-    list.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    list.focus({ preventScroll: true })
+    // The Downloads list is on the settings screen.
+    setScreen('settings')
+    setTimeout(() => {
+      const list = document.getElementById('downloads')
+      if (!list) return
+      list.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      list.focus({ preventScroll: true })
+    }, 0)
   }
 
   return (
@@ -60,6 +65,9 @@ export default function App() {
               onRetry={retry}
               onRemove={remove}
               onStarted={refresh}
+              screen={screen}
+              onScreen={setScreen}
+              onShowDownloads={showDownloads}
             />
           ) : (
             <StatusCard

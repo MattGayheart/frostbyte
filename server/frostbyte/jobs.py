@@ -12,6 +12,7 @@ and the live-progress feed in app.py sends a fresh snapshot when it does.
 from __future__ import annotations
 
 import itertools
+import shutil
 import threading
 import time
 import uuid
@@ -19,10 +20,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import errors, plan as plans, store, tools, ytdlp
+from . import errors, media, plan as plans, store, tools, ytdlp
 
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
+
+# A video split into chapters downloads here first, inside the save location, so
+# the finished files are a quick move away. It is deleted once the split is done.
+WORK_FOLDER = ".frostbyte-work"
 
 ACTIVE = ("downloading", "finishing")
 
@@ -44,6 +49,10 @@ class Job:
     file: str | None = None
     problem: dict | None = None
     added: float = field(default_factory=time.time)
+    tags: dict | None = None  # written into the file once it is saved
+    # For a video split into chapters: start, end, target and tags of each file.
+    chapters: list[dict] = field(default_factory=list)
+    files: int = 0  # how many files were saved
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -57,6 +66,7 @@ class Job:
             "eta": self.eta,
             "step": self.step,
             "file": self.file,
+            "files": self.files,
             "problem": self.problem,
         }
 
@@ -128,6 +138,10 @@ class Queue:
                 target=str(item.target),
                 save_root=str(item.save_root),
                 plan=settings,
+                tags=item.tags,
+                chapters=[
+                    {"start": c.start, "end": c.end, "target": str(c.target), "tags": c.tags} for c in item.chapters
+                ],
             )
             for item in items
         ]
@@ -144,6 +158,7 @@ class Queue:
             if job is None or job.state != "failed":
                 return False
             job.state, job.percent, job.problem, job.step, job.file = "waiting", 0.0, None, None, None
+            job.files = 0
             # Move it to the end, so it waits its turn behind anything already queued.
             self._jobs.remove(job)
             self._jobs.append(job)
@@ -193,14 +208,18 @@ class Queue:
     def run_one(self, job: Job) -> None:
         """Run one download to the end. Public so the tests can run it without the thread."""
         plan = plans.DownloadPlan(**job.plan, items=[])
-        item = plans.Checked(url=job.url, title=job.title, target=Path(job.target), save_root=Path(job.save_root))
+        root = Path(job.save_root)
+        work = root / WORK_FOLDER / job.id
+        # A split video downloads whole to the work folder, then is cut into its files.
+        target = work / "source" if job.chapters else Path(job.target)
+        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root)
         found = tools.find(tools.YTDLP)
         if found is None:
             self._finish(job, None, errors.NO_YTDLP)
             return
         ffmpeg = tools.find(tools.FFMPEG)
         try:
-            Path(job.target).parent.mkdir(parents=True, exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
         except OSError as error:
             problem = errors.from_download([f"ERROR: {error}"])
             self._finish(job, None, problem)
@@ -222,16 +241,59 @@ class Queue:
         result = download.run(report)
         with self._lock:
             self._current = None
-            self._current_id = None
             if download.cancelled or self._find(job.id) is None:
+                self._current_id = None
                 self._changed(save=True)
+                shutil.rmtree(work, ignore_errors=True)
                 return
         if result.errors or not result.file:
             self._finish(job, None, errors.from_download(result.errors or result.log[-5:]))
-        else:
-            self._finish(job, result.file, None)
+            shutil.rmtree(work, ignore_errors=True)
+            return
 
-    def _finish(self, job: Job, file: str | None, problem: errors.Problem | None) -> None:
+        saved = Path(result.file)
+        try:
+            files = self._after_download(job, saved, plan, ffmpeg.path if ffmpeg else None)
+        except media.MediaProblem as failure:
+            self._finish(job, None, errors.from_media(failure.what, failure.lines))
+            return
+        finally:
+            if job.chapters:
+                shutil.rmtree(work, ignore_errors=True)
+                try:
+                    (root / WORK_FOLDER).rmdir()  # only when nothing else is using it
+                except OSError:
+                    pass
+        self._finish(job, str(files[0]), None, count=len(files))
+
+    def _step(self, job: Job, step: str) -> None:
+        with self._lock:
+            job.state, job.step, job.speed, job.eta = "finishing", step, None, None
+            self._changed()
+
+    def _after_download(self, job: Job, saved: Path, plan: plans.DownloadPlan, ffmpeg: Path | None) -> list[Path]:
+        """Split into chapters and write the approved tags. Returns the saved files."""
+        write_tags = plan.extras.details
+        if not job.chapters and not (write_tags and job.tags):
+            return [saved]
+        if ffmpeg is None:
+            raise media.MediaProblem("FrostByte needs ffmpeg to finish this file", ["ERROR: ffmpeg not found"])
+        if not job.chapters:
+            self._step(job, "Tags")
+            media.retag(ffmpeg, saved, job.tags)
+            return [saved]
+        parts = [
+            media.Part(c["start"], c["end"], Path(c["target"]), c["tags"] if write_tags else None) for c in job.chapters
+        ]
+
+        def on_part(number: int) -> None:
+            with self._lock:
+                job.state, job.step, job.speed, job.eta = "finishing", f"Split {number + 1}/{len(parts)}", None, None
+                self._changed()
+
+        return media.split(ffmpeg, saved, parts, on_part)
+
+    def _finish(self, job: Job, file: str | None, problem: errors.Problem | None, count: int = 1) -> None:
         with self._lock:
             if self._find(job.id) is None:
                 return
@@ -239,6 +301,7 @@ class Queue:
             job.step = None
             if problem is None:
                 job.state, job.percent, job.file, job.problem = "done", 100.0, file, None
+                job.files = count
             else:
                 job.state, job.problem = "failed", problem.as_dict()
             self._current_id = None

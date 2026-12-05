@@ -86,7 +86,7 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 - **Progress** comes from yt-dlp's `--progress-template` and `--print` lines, never its human-readable output. The picture and sound streams are counted together against the size yt-dlp expects, and the bar holds at 99% until the file is moved into place. The browser gets live updates over Server-Sent Events.
 - **Format choices** become yt-dlp's `-f` and `-S` options. MP4 prefers H.264 pictures and AAC sound, so it really does play almost anywhere. WebM asks for streams that are already WebM. An exact format adds the best sound only when it has none of its own.
 - **Extras that cannot apply are switched off** in the browser, with the reason, and the server switches them off again when it checks the plan: no cover picture in WebM, no subtitles in audio, SponsorBlock only for YouTube.
-- **Until stage 4,** each file is named after its video, and a playlist's repeated titles get " (2)", " (3)". The summary's Download button starts the queue straight away; stage 4 puts "Next: check the names" in its place.
+- **Nothing downloads from the summary.** "Next: check the names" opens the names screen, and its Download button sends the plan. The same names cannot be sent twice by accident: the button stays off until a name changes.
 - **"Show the yt-dlp command"** leaves out the lines that only let FrostByte follow progress and find its own ffmpeg, so it is a command a person could run.
 - **Errors** are matched against known yt-dlp and ffmpeg messages (`errors.py`): gone or private videos, region and age limits, a full disk, a missing ffmpeg, a dropped connection. Anything else says "The download stopped" with Try again, and the raw lines are behind Details.
 
@@ -94,9 +94,14 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 
 ### Splitting and tagging
 
-yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved on the "Check the names" screen (title, artist, album, track number, year, cover picture).
+yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved on the "Check the names" screen (title, artist, album, album artist, track number, year). yt-dlp's splitter names files from its own template and has no way to take the per-song names, album and track numbers the user approved.
 
-*To confirm while building:* whether yt-dlp's built-in splitter writes per-chapter tags. If it does, part of this step gets simpler.
+- **Names are built in the browser** (`web/src/naming/`). A layout is a stack of folder rows and a file row, each made of pieces (artist, album or title, track, song, year, date, playlist, playlist number, quality). Artist and album come from the video title ("Artist - Album", after dropping extras such as "(Full Album)") or from the channel. Clean-ups, find and replace, and hand edits apply on top, and a hand edit always wins. Files that would get the same name are flagged, with "Fix it for me", and block Download.
+- **Chapters and dates for a playlist** are read per video (`POST /api/lookup/details`), three at a time: the first four picked for the step 3 preview, all of them on the names screen.
+- **The server checks every name again** (`plan.py`): safe names, inside the save folder, no two files the same (ignoring case), chapter times in order, tags without control characters.
+- **Splitting** (`media.py`): the video downloads whole into `<save folder>/.frostbyte-work/<job>/`, then ffmpeg copies each chapter out without re-encoding (`-ss`/`-to`, `-c copy`), keeping the cover picture and subtitles, dropping the chapter list and writing the tags. The work folder is removed afterwards, whether it worked or not. A video without chapters stays whole.
+- **A single file** gets its tags rewritten in place (same copy-without-re-encoding) when Details is on, so the names screen's artist, album and year end up in the file too.
+- Checked with real files: an album playlist of two videos came out as 19 songs in Artist / Album / 01 - Song, each with its own title, artist, album, album artist, track N/T, year and cover picture.
 
 ### Safety on the home network
 
@@ -129,7 +134,8 @@ frostbyte/
     pyproject.toml
   web/            React app
     src/
-      naming/         pieces, layouts, clean-ups, safe names (pure functions, well tested)
+      naming/         pieces, layouts, clean-ups, safe names, clash and spelling checks (pure functions, well tested)
+      lookup/         choices, the download plan, sizes and plain-language wording
       presets/        matching, Custom, save
       screens/        Settings flow, Check the names, Settings panel
       theme/          color and monochrome variables
@@ -148,7 +154,7 @@ Each stage ends with something that runs and can be tried.
 | 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. **Done.** |
 | 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. **Done.** |
 | 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. **Done.** |
-| 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. |
+| 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |

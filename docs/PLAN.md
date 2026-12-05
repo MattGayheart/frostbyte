@@ -71,6 +71,15 @@ When the user presses Download, the browser sends a **download plan**: the link,
 
 Once the plan is sent, the phone can be closed. The computer finishes the job.
 
+### Looking up a link
+
+`ytdlp.py` runs `yt-dlp --dump-single-json` with `--flat-playlist`, `--no-playlist` and `--ignore-config`, and always puts `--` before the link so it can never be read as an option. `lookup.py` turns the answer into what the screens show.
+
+- **A link to one video inside a playlist** (`watch?v=...&list=...`) means that video. To get the whole playlist, paste the playlist's own link. This avoids YouTube's endless "Mix" lists turning up when someone only wanted one song.
+- **Playlists are listed flat**, without opening each video, so even long ones are quick. The formats come from the playlist's first video, looked up separately, and sizes are scaled by the total length of the videos picked.
+- **Size estimates** use the format yt-dlp itself would pick for each card: plain downloads before streamed copies (YouTube's streamed copies are several times larger), then the codec yt-dlp prefers. Converted sound assumes MP3 at about 190 kbps, M4A 160, Opus 128 and FLAC 800. Stage 3 should convert at those rates, or update the estimates in `lookup.py`.
+- **Some sites list one item as several files.** An Internet Archive item comes back as a playlist of every file in it (for a film: the original, each re-encode, the phone versions). That is how yt-dlp reports it, so FrostByte shows it the same way.
+
 ### Splitting and tagging
 
 yt-dlp can split a video by chapters, but FrostByte does its own split with ffmpeg so that each file gets the name and tags the user approved on the "Check the names" screen (title, artist, album, track number, year, cover picture).
@@ -97,6 +106,7 @@ frostbyte/
       app.py          FastAPI app, serves the API and the built web screens
       tools.py        finds, downloads and updates yt-dlp and ffmpeg
       ytdlp.py        the only module that runs yt-dlp
+      lookup.py       reads what yt-dlp found: details, playlists, quality cards, formats
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
@@ -122,9 +132,9 @@ Each stage ends with something that runs and can be tried.
 
 | Stage | What gets built | Done when |
 | --- | --- | --- |
-| 0. Foundations | This repository, the README, the plan, the feature list, the prototype. | Committed. **(this commit)** |
-| 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. |
-| 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. |
+| 0. Foundations | This repository, the README, the plan, the feature list, the prototype. | Done. |
+| 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. **Done.** |
+| 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. **Done.** |
 | 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. |
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |

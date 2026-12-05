@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { Health, Settings } from './api.ts'
+import type { Found, Health, Settings } from './api.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
   return {
@@ -49,20 +49,27 @@ const SETTINGS: Settings = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
+interface ServerOptions {
+  settings?: Settings
+  onSave?: (body: { port: number }) => Response
+  onLookup?: (body: { url: string }) => Response
+}
+
 /**
  * Pretend to be the server. Settings requests get `settings` (or what `onSave`
- * returns for a save); everything else gets `health`.
+ * returns for a save), lookups get what `onLookup` returns, and everything
+ * else gets `health`.
  */
-function serverAnswers(
-  health: Health,
-  settings: Settings = SETTINGS,
-  onSave: (body: { port: number }) => Response = (body) => json({ ...settings, ...body }),
-) {
+function serverAnswers(health: Health, options: ServerOptions = {}) {
+  const settings = options.settings ?? SETTINGS
+  const onSave = options.onSave ?? ((body) => json({ ...settings, ...body }))
+  const onLookup = options.onLookup ?? (() => json({ detail: { what: 'No lookup prepared', todo: '', details: '', retry: false } }, 502))
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/settings') {
       if (init?.method === 'PUT') return onSave(JSON.parse(String(init.body)) as { port: number })
       return json(settings)
     }
+    if (path === '/api/lookup') return onLookup(JSON.parse(String(init?.body)) as { url: string })
     return json(health)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -122,14 +129,17 @@ describe('theme toggle', () => {
 })
 
 describe('first-run status card', () => {
-  it('shows the versions the server found', async () => {
+  it('opens on the link box once both tools are ready, with their versions in Settings', async () => {
     serverAnswers(READY)
+    const user = userEvent.setup()
     render(<App />)
-    expect(await screen.findByText('FrostByte is set up')).toBeTruthy()
-    expect(screen.getByText('2026.11.23')).toBeTruthy()
-    expect(screen.getByText('7.1.1')).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'Video or playlist link' })).toBeTruthy()
     expect(screen.getByText('Office PC')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Get the helper/ })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByText('2026.11.23')).toBeTruthy()
+    expect(screen.getByText('7.1.1')).toBeTruthy()
   })
 
   it('offers to fetch the tools when they are missing, and asks the server to', async () => {
@@ -202,14 +212,188 @@ describe('port setting', () => {
   })
 
   it("shows the server's explanation when it refuses", async () => {
-    serverAnswers(READY, SETTINGS, () =>
-      json({ detail: 'Another program on this computer is already using port 9000. Choose a different one.' }, 409),
-    )
+    serverAnswers(READY, {
+      onSave: () =>
+        json({ detail: 'Another program on this computer is already using port 9000. Choose a different one.' }, 409),
+    })
     const { user, field } = await openSettings()
     await user.clear(field)
     await user.type(field, '9000')
     await user.click(screen.getByRole('button', { name: 'Save port' }))
 
     expect((await screen.findByRole('alert')).textContent).toContain('already using port 9000')
+  })
+})
+
+// --- Looking up a link ---------------------------------------------------------
+
+const MEDIA = {
+  duration: 100,
+  qualities: [
+    { id: 'best', height: 2160, fps: 30, bytes: 3_100_000_000 },
+    { id: '1080', height: 1080, fps: 30, bytes: 820_000_000 },
+  ],
+  audio: {
+    codec: 'Opus',
+    kbps: 160,
+    choices: [
+      { id: 'mp3', original: false, bytes: 58_000_000 },
+      { id: 'm4a', original: false, bytes: 39_000_000 },
+      { id: 'opus', original: true, bytes: 38_000_000 },
+      { id: 'flac', original: false, bytes: 240_000_000 },
+    ],
+  },
+  formats: [
+    { id: '313', kind: 'video', quality: '2160p · 30 fps', made_with: 'VP9 · webm · video only', bytes: 3_000_000_000 },
+    { id: '137', kind: 'video', quality: '1080p · 30 fps', made_with: 'H.264 · mp4 · video only', bytes: 780_000_000 },
+    { id: '251', kind: 'audio', quality: 'Audio · 160 kbps', made_with: 'Opus · webm · audio only', bytes: 38_000_000 },
+  ],
+} satisfies Found['media']
+
+const FOUND_VIDEO: Found = {
+  kind: 'video',
+  url: 'https://www.youtube.com/watch?v=abc',
+  site: 'Youtube',
+  title: 'Restoring a 1968 Wooden Sailboat',
+  channel: 'Harbor Light Workshop',
+  thumbnail: null,
+  duration: 2538,
+  upload_date: '2026-03-14',
+  chapters: 9,
+  subtitles: ['en'],
+  entries: [],
+  media: MEDIA,
+}
+
+const FOUND_PLAYLIST: Found = {
+  ...FOUND_VIDEO,
+  kind: 'playlist',
+  url: 'https://www.youtube.com/playlist?list=xyz',
+  title: 'Late Night Jazz Albums',
+  duration: null,
+  chapters: null,
+  subtitles: [],
+  entries: [
+    { index: 1, title: 'Harbor Lights (Full Album)', duration: 100, url: 'a', available: true },
+    { index: 2, title: 'Northern Line (Full Album)', duration: 100, url: 'b', available: true },
+    { index: 3, title: '[Private video]', duration: null, url: 'c', available: false },
+  ],
+}
+
+async function lookUpLink(link: string) {
+  const user = userEvent.setup()
+  render(<App />)
+  const box = await screen.findByRole('textbox', { name: 'Video or playlist link' })
+  await user.type(box, link)
+  await user.click(screen.getByRole('button', { name: 'Look it up' }))
+  return user
+}
+
+const pressed = (element: HTMLElement) => element.getAttribute('aria-pressed') === 'true'
+
+describe('looking up a link', () => {
+  it('says plainly when the text is not a link, without asking the server', async () => {
+    const fetchMock = serverAnswers(READY)
+    await lookUpLink('cool video about boats')
+    expect(screen.getByRole('alert').textContent).toContain('That does not look like a link')
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/lookup', expect.anything())
+  })
+
+  it('shows what was found and the choices it offers', async () => {
+    const fetchMock = serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    await lookUpLink('youtube.com/watch?v=abc')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/lookup', expect.objectContaining({ body: JSON.stringify({ url: 'https://youtube.com/watch?v=abc' }) }))
+    expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Restoring a 1968 Wooden Sailboat' })).toBeTruthy()
+    expect(screen.getByText('42 min 18 s')).toBeTruthy()
+    expect(screen.getByText('9 chapters')).toBeTruthy()
+    expect(screen.getByText('Subtitles: English')).toBeTruthy()
+
+    const best = screen.getByRole('button', { name: /^Best available/ })
+    expect(best.textContent).toContain('4K · 2160p')
+    expect(best.textContent).toContain('About 3.1 GB')
+    expect(pressed(best)).toBe(true)
+    expect(screen.getByRole('button', { name: /^Full HD/ }).textContent).toContain('About 820 MB')
+    expect(screen.queryByRole('checkbox')).toBeNull() // no playlist checklist for one video
+  })
+
+  it('treats the format list and the cards as one choice', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: 'See every video format this link offers' }))
+
+    // Only video formats are listed while Video is chosen.
+    expect(screen.queryByRole('button', { name: /^Format 251/ })).toBeNull()
+    const row = screen.getByRole('button', { name: /^Format 137/ })
+    await user.click(row)
+    expect(pressed(row)).toBe(true)
+    expect(pressed(screen.getByRole('button', { name: /^Best available/ }))).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Hide the format list' }))
+    expect(screen.getByRole('button', { name: 'Using exact format 137. Show the format list' })).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^Full HD/ }))
+    expect(screen.getByRole('button', { name: 'See every video format this link offers' })).toBeTruthy()
+  })
+
+  it('offers sound formats for Audio only and names the original', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: /^Audio only/ }))
+
+    expect(screen.getByText('The original sound is Opus, 160 kbps. Any other choice here is converted from it.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Opus/ }).textContent).toContain('The original, not converted')
+    expect(screen.queryByRole('group', { name: 'Picture quality' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'File type' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'See every audio format this link offers' }))
+    expect(screen.getByRole('button', { name: /^Format 251/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Format 137/ })).toBeNull()
+  })
+
+  it('lists a playlist to pick from, and sizes follow what is picked', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_PLAYLIST) })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+
+    expect(await screen.findByText('Found a playlist')).toBeTruthy()
+    expect(screen.getByText('2 of 2 picked')).toBeTruthy()
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    expect(boxes.map((b) => b.checked)).toEqual([true, true, false])
+    expect(boxes[2].disabled).toBe(true)
+    expect(screen.getByText('Not available')).toBeTruthy()
+    // Two 100 s videos picked; sizes were read from one 100 s video.
+    expect(screen.getByRole('button', { name: /^Full HD/ }).textContent).toContain('About 1.6 GB')
+
+    await user.click(boxes[1])
+    expect(screen.getByText('1 of 2 picked')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Full HD/ }).textContent).toContain('About 820 MB')
+
+    await user.click(screen.getByRole('button', { name: 'Pick all' }))
+    expect(screen.getByText('2 of 2 picked')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    expect(screen.getByText('0 of 2 picked')).toBeTruthy()
+  })
+
+  it('explains a failed lookup, with Try again and the raw details', async () => {
+    let calls = 0
+    serverAnswers(READY, {
+      onLookup: () => {
+        calls += 1
+        return calls === 1
+          ? json({ detail: { what: 'FrostByte could not reach the site', todo: 'Check this computer is online, then try again.', details: 'ERROR: getaddrinfo failed', retry: true } }, 502)
+          : json(FOUND_VIDEO)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('FrostByte could not reach the site')
+    expect(alert.textContent).toContain('Check this computer is online')
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText('ERROR: getaddrinfo failed')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

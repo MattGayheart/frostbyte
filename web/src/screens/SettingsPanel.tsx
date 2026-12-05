@@ -1,19 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getSettings, saveSettings, type Settings } from '../api.ts'
+import { getSettings, saveSettings, type Health, type Settings } from '../api.ts'
 import { THEMES, type Theme } from '../theme/theme.ts'
 
 interface SettingsPanelProps {
   theme: Theme
   onTheme: (theme: Theme) => void
+  health: Health | null
   onDone: () => void
 }
 
 /**
  * The Settings panel, opened from the header.
- * So far it holds Appearance and the port. Presets and "what is remembered"
- * join it in stage 5.
+ * So far it holds Appearance, the port and the helper tools. Presets and
+ * "what is remembered" join it in stage 5.
  */
-export function SettingsPanel({ theme, onTheme, onDone }: SettingsPanelProps) {
+export function SettingsPanel({ theme, onTheme, health, onDone }: SettingsPanelProps) {
   return (
     <section className="card" aria-labelledby="settings-title">
       <div className="panel-head">
@@ -40,6 +41,21 @@ export function SettingsPanel({ theme, onTheme, onDone }: SettingsPanelProps) {
         ))}
       </div>
       <PortSetting />
+      {health && (
+        <>
+          <h3 className="panel-label">Helper tools</h3>
+          <ul className="tool-list">
+            {[health.tools.ytdlp, health.tools.ffmpeg].map((tool) => (
+              <li key={tool.key}>
+                <span className="tool-name">{tool.name}</span>{' '}
+                <span className="tool-version">
+                  {tool.state === 'ready' ? tool.version : tool.state === 'broken' ? 'Not working' : 'Not installed yet'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   )
 }

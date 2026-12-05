@@ -89,3 +89,123 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return (await response.json()) as T
 }
+
+// --- Looking up a link. Mirrors server/frostbyte/lookup.py. ---
+
+export interface QualityOption {
+  /** "best", or the highest picture size it allows: "1080", "720" or "480". */
+  id: string
+  /** The picture's "p" number, such as 1080. Null when the site does not say. */
+  height: number | null
+  fps: number | null
+  /** Estimated size for the video the formats came from. */
+  bytes: number | null
+}
+
+export type SoundChoice = 'mp3' | 'm4a' | 'opus' | 'flac'
+
+export interface AudioOptions {
+  /** The original sound's codec, such as "Opus". Null when the site does not say. */
+  codec: string | null
+  kbps: number | null
+  choices: { id: SoundChoice; original: boolean; bytes: number | null }[]
+}
+
+export interface FormatRow {
+  id: string
+  kind: 'video' | 'audio'
+  quality: string
+  made_with: string
+  bytes: number | null
+}
+
+export interface MediaOptions {
+  /** Length of the video these options were read from, used to scale sizes. */
+  duration: number | null
+  qualities: QualityOption[]
+  audio: AudioOptions | null
+  formats: FormatRow[]
+}
+
+export interface PlaylistEntry {
+  index: number
+  title: string
+  duration: number | null
+  url: string | null
+  available: boolean
+}
+
+export interface Found {
+  kind: 'video' | 'playlist'
+  url: string
+  site: string | null
+  title: string
+  channel: string | null
+  thumbnail: string | null
+  duration: number | null
+  /** YYYY-MM-DD */
+  upload_date: string | null
+  chapters: number | null
+  /** Language codes, such as "en". */
+  subtitles: string[]
+  entries: PlaylistEntry[]
+  /** Null when FrostByte could not read the formats. */
+  media: MediaOptions | null
+}
+
+/** What went wrong, worded for people. Mirrors server/frostbyte/errors.py. */
+export interface Problem {
+  what: string
+  todo: string
+  details: string
+  retry: boolean
+}
+
+export class LookupFailed extends Error {
+  problem: Problem
+  constructor(problem: Problem) {
+    super(problem.what)
+    this.problem = problem
+  }
+}
+
+/** Mirrors errors.BAD_LINK on the server, so a bad link is caught without asking it. */
+export const BAD_LINK: Problem = {
+  what: 'That does not look like a link',
+  todo: "Copy the address from your browser's address bar. It should start with https://",
+  details: '',
+  retry: false,
+}
+
+export const NOT_ANSWERING: Problem = {
+  what: 'FrostByte is not answering',
+  todo: 'Make sure it is still running on the computer, then try again.',
+  details: '',
+  retry: true,
+}
+
+/** Look up a link. Rejects with LookupFailed, which says what went wrong. */
+export async function lookUp(url: string): Promise<Found> {
+  let response: Response
+  try {
+    response = await fetch('/api/lookup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    })
+  } catch {
+    throw new LookupFailed(NOT_ANSWERING)
+  }
+  let body: unknown = null
+  try {
+    body = await response.json()
+  } catch {
+    // Handled below.
+  }
+  if (response.ok && body) return body as Found
+  const detail = (body as { detail?: Partial<Problem> } | null)?.detail
+  if (detail && typeof detail === 'object' && detail.what) {
+    throw new LookupFailed({ what: detail.what, todo: detail.todo ?? '', details: detail.details ?? '', retry: !!detail.retry })
+  }
+  throw new LookupFailed({ ...NOT_ANSWERING, what: `FrostByte answered with an error (${response.status})` })
+}

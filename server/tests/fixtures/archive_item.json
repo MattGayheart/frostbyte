@@ -1,0 +1,135 @@
+{
+ "_type": "playlist",
+ "id": "Night.Of.The.Living.Dead_1080p",
+ "title": "Night of the Living Dead",
+ "uploader": "uploader@example.com",
+ "upload_date": "20090415",
+ "webpage_url": "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
+ "extractor_key": "ArchiveOrg",
+ "creator": "Russell W. Streiner, Karl Hardman",
+ "entries": [
+  {
+   "id": "Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead.m2ts",
+   "title": "NightOfTheLivingDead.m2ts",
+   "duration": 5752.82,
+   "thumbnail": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/Night.Of.The.Living.Dead_1080p.thumbs/NightOfTheLivingDead_005704.jpg",
+   "webpage_url": "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
+   "url": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead.mp4",
+   "extractor_key": "ArchiveOrg",
+   "formats": [
+    {
+     "format_id": "0",
+     "format_note": "derivative",
+     "ext": "ogv",
+     "protocol": "https",
+     "width": 533,
+     "height": 300,
+     "filesize": 425336522
+    },
+    {
+     "format_id": "1",
+     "format_note": "derivative",
+     "ext": "mp4",
+     "protocol": "https",
+     "width": 640,
+     "height": 360,
+     "filesize": 596808390
+    }
+   ]
+  },
+  {
+   "id": "Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_1080p.mkv",
+   "title": "1080p H.264 encode (mkv)",
+   "duration": 5752.8,
+   "thumbnail": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/Night.Of.The.Living.Dead_1080p.thumbs/NightOfTheLivingDead_1080p_005700.jpg",
+   "webpage_url": "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
+   "url": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_1080p.mkv",
+   "extractor_key": "ArchiveOrg",
+   "formats": [
+    {
+     "format_id": "0",
+     "format_note": "derivative",
+     "ext": "mp4",
+     "protocol": "https",
+     "width": 320,
+     "height": 240,
+     "filesize": 406935466
+    },
+    {
+     "format_id": "1",
+     "format_note": "derivative",
+     "ext": "ogv",
+     "protocol": "https",
+     "width": 400,
+     "height": 304,
+     "filesize": 487835300
+    },
+    {
+     "format_id": "2",
+     "format_note": "derivative",
+     "ext": "mp4",
+     "protocol": "https",
+     "width": 640,
+     "height": 480,
+     "filesize": 597585042
+    },
+    {
+     "format_id": "3",
+     "format_note": "original",
+     "ext": "mkv",
+     "protocol": "https",
+     "width": 1440,
+     "height": 1080,
+     "filesize": 11523767255
+    }
+   ]
+  },
+  {
+   "id": "Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_720p.mkv",
+   "title": "720p H.264 encode (mkv)",
+   "duration": 5752.8,
+   "thumbnail": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/Night.Of.The.Living.Dead_1080p.thumbs/NightOfTheLivingDead_720p_005700.jpg",
+   "webpage_url": "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
+   "url": "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_720p.mkv",
+   "extractor_key": "ArchiveOrg",
+   "formats": [
+    {
+     "format_id": "0",
+     "format_note": "derivative",
+     "ext": "mp4",
+     "protocol": "https",
+     "width": 320,
+     "height": 240,
+     "filesize": 406937525
+    },
+    {
+     "format_id": "1",
+     "format_note": "derivative",
+     "ext": "ogv",
+     "protocol": "https",
+     "width": 400,
+     "height": 304,
+     "filesize": 487840122
+    },
+    {
+     "format_id": "2",
+     "format_note": "derivative",
+     "ext": "mp4",
+     "protocol": "https",
+     "width": 640,
+     "height": 480,
+     "filesize": 597796730
+    },
+    {
+     "format_id": "3",
+     "format_note": "original",
+     "ext": "mkv",
+     "protocol": "https",
+     "width": 960,
+     "height": 720,
+     "filesize": 8647523638
+    }
+   ]
+  }
+ ]
+}

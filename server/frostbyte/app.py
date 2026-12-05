@@ -6,12 +6,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, paths, store, tools
+from . import __version__, errors, paths, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer. That stops
 # another website from reaching it through a made-up address.
@@ -51,6 +51,18 @@ def health_report(fetcher: tools.Fetcher) -> dict:
 
 class SettingsChange(BaseModel):
     port: int
+
+
+class LookupRequest(BaseModel):
+    url: str
+
+
+def _problem_status(problem: errors.Problem) -> int:
+    if problem is errors.BAD_LINK:
+        return 422
+    if problem is errors.NO_YTDLP:
+        return 503
+    return 502  # the site, or yt-dlp, said no
 
 
 def settings_report(running_port: int) -> dict:
@@ -105,6 +117,17 @@ def create_app(
         """Start downloading whichever tools are missing. Progress shows in /api/health."""
         app.state.fetcher.start()
         return health_report(app.state.fetcher)
+
+    @app.post("/api/lookup")
+    def look_up(request: LookupRequest):
+        """Look up a link: its details, a playlist's videos, and the formats on offer."""
+        try:
+            return ytdlp.look_up(request.url)
+        except ytdlp.LinkProblem as failure:
+            return JSONResponse(
+                status_code=_problem_status(failure.problem),
+                content={"detail": failure.problem.as_dict()},
+            )
 
     @app.get("/api/settings")
     def get_settings() -> dict:

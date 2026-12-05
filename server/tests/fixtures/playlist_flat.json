@@ -1,0 +1,70 @@
+{
+ "_type": "playlist",
+ "id": "PLzMcBGfZo4-lwGZWXz5Qgta_YNX3_vLS2",
+ "title": "AI Plays Flappy Bird - NEAT Python",
+ "channel": "Tech With Tim",
+ "uploader": "Tech With Tim",
+ "webpage_url": "https://www.youtube.com/playlist?list=PLzMcBGfZo4-lwGZWXz5Qgta_YNX3_vLS2",
+ "extractor_key": "YoutubeTab",
+ "thumbnails": [
+  {
+   "url": "https://i.ytimg.com/vi/MMxFDaIOHsE/hqdefault.jpg?sqp=-oaymwEXCPYBEIoBSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDiPtuVP33zV79nuDWOtBedZD34rw"
+  },
+  {
+   "url": "https://i.ytimg.com/vi/MMxFDaIOHsE/hqdefault.jpg?sqp=-oaymwEXCNACELwBSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBAdF0ynT_4JsWDCV_YxJTUuQ4ejA"
+  }
+ ],
+ "entries": [
+  {
+   "_type": "url",
+   "id": "MMxFDaIOHsE",
+   "title": "Python Flappy Bird AI Tutorial (with NEAT) - Creating the Bird",
+   "channel": "Tech With Tim",
+   "uploader": "Tech With Tim",
+   "duration": 775,
+   "url": "https://www.youtube.com/watch?v=MMxFDaIOHsE",
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/MMxFDaIOHsE/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLC7rjIR_ai6iD9qIRXCsMLUaq_8xQ"
+    },
+    {
+     "url": "https://i.ytimg.com/vi/MMxFDaIOHsE/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCDCMoSE2Tw5kQbt__2UlDdFea4NA"
+    }
+   ]
+  },
+  {
+   "_type": "url",
+   "id": "ps55secj7iU",
+   "title": "Python Flappy Bird AI Tutorial (with NEAT) - Moving Birds",
+   "channel": "Tech With Tim",
+   "uploader": "Tech With Tim",
+   "duration": 1107,
+   "url": "https://www.youtube.com/watch?v=ps55secj7iU",
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/ps55secj7iU/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLB7L4x-Zsuy3e-_t2ifWUfbG0jsaQ"
+    },
+    {
+     "url": "https://i.ytimg.com/vi/ps55secj7iU/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBVMDeMgIv-8PaSzGz4FeoBxCUFtA"
+    }
+   ]
+  },
+  {
+   "_type": "url",
+   "id": "1xkykD5Olok",
+   "title": "Python Flappy Bird AI Tutorial (with NEAT) - Pixel Perfect Collision w/ Pygame",
+   "channel": "Tech With Tim",
+   "uploader": "Tech With Tim",
+   "duration": 1161,
+   "url": "https://www.youtube.com/watch?v=1xkykD5Olok",
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/1xkykD5Olok/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAY99J7d1WqYMLPRw6H8xE91s_4Hg"
+    },
+    {
+     "url": "https://i.ytimg.com/vi/1xkykD5Olok/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBO0r67TG89QxaN76nAoOteAbVD1A"
+    }
+   ]
+  }
+ ]
+}

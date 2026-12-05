@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import os
 import socket
 import sys
@@ -79,12 +80,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    app = create_app(port=port, port_is_free=port_is_free)
+    # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.
+    atexit.register(app.state.queue.shutdown)
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(port=port, port_is_free=port_is_free),
+            app,
             host=HOST,
             port=port,
             log_level="warning",
+            # Open pages keep a live-progress connection. Do not wait long for them on Ctrl+C.
+            timeout_graceful_shutdown=2,
         )
     )
     if not args.no_browser:

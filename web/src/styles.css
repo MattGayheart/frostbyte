@@ -337,7 +337,8 @@ a:hover {
 
 /* ---------- The flow below the link box ---------- */
 
-/* The main column. The summary and preview column joins it in a later stage. */
+/* The main column with the steps, and beside it the summary and Downloads.
+   On a narrow screen the side column drops below. */
 .flow {
   display: flex;
   flex-wrap: wrap;
@@ -351,6 +352,267 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+/* On a wide screen the summary and Downloads stay in view while the steps scroll. */
+.flow-aside {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@container (min-width: 960px) {
+  .flow-aside:not(.flow-aside-alone) {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+}
+
+.flow-aside-alone {
+  flex-basis: 100%;
+}
+
+/* ---------- Step 2: extras ---------- */
+
+.extras {
+  gap: 6px;
+}
+
+.extra {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extra:last-child {
+  padding-bottom: 0;
+}
+
+.extra-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.extra-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.extra-title {
+  font-weight: 600;
+}
+
+.extra-title-off {
+  color: var(--text-muted);
+}
+
+.extra-sub {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* An on/off switch. The button is 44px tall for touch; the track inside is drawn smaller. */
+.switch {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 44px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+}
+
+.switch-track {
+  display: block;
+  width: 52px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: background 0.15s;
+}
+
+.switch-knob {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  transition: margin-left 0.15s;
+}
+
+.switch[aria-checked='true'] .switch-track {
+  background: var(--accent);
+}
+
+.switch[aria-checked='true'] .switch-knob {
+  margin-left: 22px;
+  background: var(--on-accent);
+}
+
+.chip-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-pick {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+}
+
+.chip-pick[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+
+/* ---------- Ready to go ---------- */
+
+.summary-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-row {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.summary-row dt {
+  flex: 0 0 76px;
+  padding-top: 1px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.summary-row dd {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.button-big {
+  min-height: 54px;
+  font-size: 17px;
+}
+
+.button-small {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+
+.summary-added {
+  margin-top: -4px;
+}
+
+.link-button-muted {
+  color: var(--text-muted);
+  font-weight: 400;
+  padding-left: 0;
+}
+
+.command {
+  font-size: 12.5px;
+  padding: 14px;
+  border-radius: 12px;
+}
+
+/* ---------- Downloads ---------- */
+
+.downloads {
+  gap: 4px;
+}
+
+.downloads:focus {
+  outline: none;
+}
+
+.downloads .panel-title {
+  margin-bottom: 8px;
+}
+
+.download-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.download {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.download:last-child {
+  padding-bottom: 0;
+}
+
+.download-top {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.download-text {
+  min-width: 0;
+}
+
+.download-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.download-line {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.download-status {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.progress-fill.progress-ok {
+  background: var(--ok);
+}
+
+.progress-fill.progress-bad {
+  background: var(--bad);
+}
+
+.download-remove {
+  margin: -6px 0 -10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.failed-pill {
+  flex: 1 1 auto;
+  border: 1.5px solid var(--bad);
+  background: var(--bad-bg);
 }
 
 /* ---------- What was found ---------- */
@@ -973,7 +1235,9 @@ a:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress-fill {
+  .progress-fill,
+  .switch-track,
+  .switch-knob {
     transition: none;
   }
 }

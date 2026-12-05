@@ -147,3 +147,101 @@ def from_ytdlp(stderr: str) -> Problem:
         if re.search(pattern, lowered):
             return Problem(problem.what, problem.todo, message, problem.retry)
     return Problem(_GENERAL.what, _GENERAL.todo, message or "yt-dlp stopped without saying why.", True)
+
+
+# Problems that only happen while downloading or finishing a file. Checked
+# before the lookup patterns above, which also apply.
+_DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
+    (
+        r"no space left|errno 28|disk full|not enough space",
+        Problem(
+            what="The disk is full",
+            todo="Make room on the drive FrostByte saves to, then press Try again.",
+            retry=True,
+        ),
+    ),
+    (
+        r"permission denied|errno 13|access is denied|read-only file system",
+        Problem(
+            what="FrostByte could not write to the save folder",
+            todo="Check the folder still exists and is not read-only, then press Try again.",
+            retry=True,
+        ),
+    ),
+    (
+        r"ffmpeg not found|ffprobe not found|ffmpeg is not installed|"
+        r"ffprobe and ffmpeg not found|ffmpeg could not be found",
+        Problem(
+            what="FrostByte needs ffmpeg to finish this file",
+            todo="Open Settings and check the helper tools, then press Try again.",
+            retry=True,
+        ),
+    ),
+    (
+        r"requested format is not available|requested format not available",
+        Problem(
+            what="That format is no longer offered",
+            todo="Look the link up again and pick a different quality or format.",
+        ),
+    ),
+    (
+        r"webm.*(not supported|incompatible|could not)|could not write header|"
+        r"incorrect codec parameters|codec not currently supported in container",
+        Problem(
+            what="This video cannot be saved in that file type",
+            todo="Choose MP4 or MKV in step 1 and download it again.",
+        ),
+    ),
+    (
+        r"http error 403|forbidden",
+        Problem(
+            what="The site refused the download",
+            todo="Press Try again. If it keeps happening, the downloader may need an update.",
+            retry=True,
+        ),
+    ),
+    (
+        r"unable to download video data|incomplete|connection|timed out|getaddrinfo|"
+        r"read operation timed out|network",
+        Problem(
+            what="The connection dropped",
+            todo="Check this computer is online, then press Try again.",
+            retry=True,
+        ),
+    ),
+    (
+        r"postprocessing|conversion failed|error running ffmpeg|ffmpeg exited",
+        Problem(
+            what="The file downloaded, but could not be finished",
+            todo="Press Try again. If it keeps happening, try a different file type or turn off "
+            "some extras.",
+            retry=True,
+        ),
+    ),
+]
+
+CLOSED_DURING_DOWNLOAD = Problem(
+    what="FrostByte was closed during this download",
+    todo="Press Try again to start it again.",
+    details="FrostByte stopped before the download finished.",
+    retry=True,
+)
+
+
+def from_download(error_lines: list[str]) -> Problem:
+    """Explain a failed download from yt-dlp's error lines."""
+    message = error_lines[-1] if error_lines else ""
+    lowered = message.lower()
+    details = "\n".join(error_lines)
+    for pattern, problem in _DOWNLOAD_PATTERNS:
+        if re.search(pattern, lowered):
+            return Problem(problem.what, problem.todo, details, problem.retry)
+    found = from_ytdlp(message)
+    if found.what == _GENERAL.what:
+        return Problem(
+            "The download stopped",
+            "Press Try again. If it keeps happening, the downloader may need an update.",
+            details or found.details,
+            True,
+        )
+    return Problem(found.what, found.todo, details, found.retry)

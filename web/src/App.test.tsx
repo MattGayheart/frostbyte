@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { Found, Health, Settings } from './api.ts'
+import type { DownloadPlan, Found, Health, Job, Settings } from './api.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
   return {
@@ -53,6 +53,10 @@ interface ServerOptions {
   settings?: Settings
   onSave?: (body: { port: number }) => Response
   onLookup?: (body: { url: string }) => Response
+  /** The Downloads list the server holds. Tests may change it between requests. */
+  downloads?: Job[]
+  onDownload?: (plan: DownloadPlan) => Response
+  onCommand?: (plan: DownloadPlan) => Response
 }
 
 /**
@@ -70,6 +74,24 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       return json(settings)
     }
     if (path === '/api/lookup') return onLookup(JSON.parse(String(init?.body)) as { url: string })
+    const downloads = options.downloads ?? []
+    if (path === '/api/downloads' && init?.method === 'POST') {
+      return (options.onDownload ?? (() => json({ added: [] }, 202)))(JSON.parse(String(init.body)) as DownloadPlan)
+    }
+    if (path === '/api/downloads/command') {
+      return (options.onCommand ?? (() => json({ command: 'yt-dlp -- https://example.com', videos: 1 })))(
+        JSON.parse(String(init?.body)) as DownloadPlan,
+      )
+    }
+    if (path === '/api/downloads') return json({ downloads })
+    const action = /^\/api\/downloads\/([^/]+)(\/retry)?$/.exec(path)
+    if (action) {
+      const job = downloads.find((d) => d.id === action[1])
+      if (!job) return json({ detail: 'There is no download with that id.' }, 404)
+      if (action[2]) Object.assign(job, { state: 'waiting', percent: 0, problem: null })
+      else downloads.splice(downloads.indexOf(job), 1)
+      return json({ downloads })
+    }
     return json(health)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -248,6 +270,7 @@ const MEDIA = {
     { id: '137', kind: 'video', quality: '1080p · 30 fps', made_with: 'H.264 · mp4 · video only', bytes: 780_000_000 },
     { id: '251', kind: 'audio', quality: 'Audio · 160 kbps', made_with: 'Opus · webm · audio only', bytes: 38_000_000 },
   ],
+  subtitles: ['en'],
 } satisfies Found['media']
 
 const FOUND_VIDEO: Found = {
@@ -394,6 +417,200 @@ describe('looking up a link', () => {
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+const job = (over: Partial<Job>): Job => ({
+  id: 'j1',
+  title: 'Restoring a 1968 Wooden Sailboat',
+  what: 'Video · Best quality · MP4',
+  state: 'waiting',
+  percent: 0,
+  speed: null,
+  eta: null,
+  step: null,
+  file: null,
+  problem: null,
+  ...over,
+})
+
+const switchFor = (name: string) => screen.getByRole('switch', { name })
+const checked = (element: HTMLElement) => element.getAttribute('aria-checked') === 'true'
+const summaryValue = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent
+
+describe('extras, the summary and downloading', () => {
+  it('turns off extras that cannot apply and says why', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+
+    expect(checked(switchFor('Details inside the file'))).toBe(true)
+    expect(checked(switchFor('Skip sponsors'))).toBe(false)
+    expect(screen.getByRole('group', { name: 'Subtitle languages' })).toBeTruthy()
+    expect(pressed(screen.getByRole('button', { name: 'English' }))).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: /^WebM/ }))
+    const cover = switchFor('Cover picture')
+    expect(checked(cover)).toBe(false)
+    expect((cover as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Not available for WebM files. Pick MP4 or MKV to use it.')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^Audio only/ }))
+    expect(checked(switchFor('Subtitles'))).toBe(false)
+    expect(screen.getByText('Only for video files.')).toBeTruthy()
+    // The cover picture is back for audio, which has no WebM.
+    expect(checked(switchFor('Cover picture'))).toBe(true)
+
+    await user.click(switchFor('Skip sponsors'))
+    expect(screen.getByRole('group', { name: 'Segments to cut' })).toBeTruthy()
+    expect(summaryValue('Skipping')).toBe('sponsor reads, self-promotion')
+  })
+
+  it('offers Skip sponsors only for YouTube', async () => {
+    serverAnswers(READY, { onLookup: () => json({ ...FOUND_VIDEO, site: 'Vimeo' }) })
+    await lookUpLink('https://vimeo.com/123')
+    await screen.findByText('Found a video')
+    expect((switchFor('Skip sponsors') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Only for YouTube videos.')).toBeTruthy()
+  })
+
+  it('sums up what is about to be saved and sends the plan', async () => {
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [job({})] }, 202)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+
+    expect(summaryValue('Saving')).toBe('Video · Best available (2160p) · MP4')
+    expect(summaryValue('Files')).toBe('1 file')
+    expect(summaryValue('Extras')).toBe('details, cover picture, subtitles, chapters')
+    expect(summaryValue('Size')).toBe('About 3.1 GB')
+    expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
+
+    await user.click(screen.getByRole('button', { name: /^Audio only/ }))
+    await user.click(screen.getByRole('button', { name: 'Download' }))
+    expect(await screen.findByText(/to the Downloads list/)).toBeTruthy()
+    expect(plans).toHaveLength(1)
+    expect(plans[0]).toMatchObject({
+      kind: 'audio',
+      sound: 'mp3',
+      exact: null,
+      extras: { details: true, cover: true, subtitles: false, subtitle_languages: [], chapters: true, sponsors: false },
+      items: [{ url: FOUND_VIDEO.url, title: FOUND_VIDEO.title, folders: [], name: 'Restoring a 1968 Wooden Sailboat' }],
+    })
+  })
+
+  it('names playlist files apart and needs at least one video', async () => {
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () =>
+        json({
+          ...FOUND_PLAYLIST,
+          entries: [
+            { index: 1, title: 'Live: Part 1?', duration: 100, url: 'a', available: true },
+            { index: 2, title: 'Live: Part 1', duration: 100, url: 'b', available: true },
+          ],
+        }),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [] }, 202)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    await screen.findByText('Found a playlist')
+    expect(summaryValue('Files')).toBe('2 files')
+
+    await user.click(screen.getByRole('button', { name: 'Download' }))
+    await screen.findByText(/to the Downloads list/)
+    expect(plans[0].items.map((i) => i.name)).toEqual(['Live Part 1', 'Live Part 1 (2)'])
+
+    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    const button = screen.getByRole('button', { name: 'Pick at least one video' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+  })
+
+  it('shows the yt-dlp command for the curious', async () => {
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onCommand: () => json({ command: 'yt-dlp --embed-metadata -- https://www.youtube.com/watch?v=abc', videos: 1 }),
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: 'Show the yt-dlp command' }))
+    expect(await screen.findByText('yt-dlp --embed-metadata -- https://www.youtube.com/watch?v=abc')).toBeTruthy()
+  })
+
+  it('says why a download could not start', async () => {
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onDownload: () =>
+        json({ detail: { what: 'FrostByte cannot start this download', todo: 'Two files would get the same name.', details: '', retry: false } }, 422),
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: 'Download' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Two files would get the same name.')
+  })
+})
+
+describe('the Downloads list', () => {
+  it('shows progress, saved files and failures in plain words', async () => {
+    const downloads = [
+      job({ id: 'a', title: 'Done one', state: 'done', percent: 100, file: 'C:\\Users\\me\\Downloads\\Done one.mp4' }),
+      job({ id: 'b', title: 'Going one', state: 'downloading', percent: 42.4, eta: 65, speed: 2_400_000 }),
+      job({ id: 'c', title: 'Finishing one', state: 'finishing', step: 'EmbedThumbnail' }),
+      job({
+        id: 'd',
+        title: 'Broken one',
+        state: 'failed',
+        problem: { what: 'That video is no longer available', todo: 'Check the link.', details: 'ERROR: Video unavailable', retry: false },
+      }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Downloads' })).toBeTruthy()
+    expect(screen.getByText('Saved')).toBeTruthy()
+    expect(screen.getByText('Video · Best quality · MP4 · C:\\Users\\me\\Downloads\\Done one.mp4')).toBeTruthy()
+    expect(screen.getByText('42% · 1 min left')).toBeTruthy()
+    expect(screen.getByText('Video · Best quality · MP4 · 2 MB/s')).toBeTruthy()
+    expect(screen.getByText('Video · Best quality · MP4 · Adding the cover picture')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Going one' }).getAttribute('aria-valuenow')).toBe('42')
+
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('That video is no longer available')
+    expect(alert.textContent).toContain('What to do: Check the link.')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull() // retrying cannot help here
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText('ERROR: Video unavailable')).toBeTruthy()
+
+    // The header points at the failure.
+    expect(screen.getByRole('button', { name: '1 download failed' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.queryByText('Broken one')).toBeNull()
+    expect(screen.queryByRole('button', { name: '1 download failed' })).toBeNull()
+  })
+
+  it('tries a failed download again', async () => {
+    const downloads = [
+      job({
+        id: 'x',
+        title: 'Flaky one',
+        state: 'failed',
+        problem: { what: 'The connection dropped', todo: 'Check this computer is online, then try again.', details: '', retry: true },
+      }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Waiting')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })

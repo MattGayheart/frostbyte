@@ -31,6 +31,7 @@ const MEDIA: MediaOptions = {
     ],
   },
   formats: [],
+  subtitles: [],
 }
 
 const VIDEO: Found = {
@@ -150,5 +151,27 @@ describe('fitChoice', () => {
     expect(fitChoice({ ...DEFAULT_CHOICE, quality: '1080' }, MEDIA).quality).toBe('best')
     expect(fitChoice(DEFAULT_CHOICE, { ...MEDIA, qualities: [] }).kind).toBe('audio')
     expect(fitChoice({ ...DEFAULT_CHOICE, kind: 'audio' }, { ...MEDIA, audio: null }).kind).toBe('video')
+  })
+})
+
+describe('languageName', () => {
+  it('names languages, including codes with a site-specific ending', async () => {
+    const { languageName } = await import('./words.ts')
+    expect(languageName('en')).toBe('English')
+    expect(languageName('nl-3qLcwtbWM-Y')).toBe('Dutch')
+    expect(languageName('xx-nonsense!')).toBe('xx-nonsense!')
+  })
+})
+
+describe('download progress words', () => {
+  it('names finishing steps as yt-dlp reports them', async () => {
+    const { stepWords, timeLeft } = await import('./progress.ts')
+    expect(stepWords('ExtractAudio')).toBe('Converting the sound')
+    expect(stepWords('FFmpegExtractAudio')).toBe('Converting the sound')
+    expect(stepWords('FixupM3u8')).toBe('Tidying the file')
+    expect(stepWords('SomethingNew')).toBe('Finishing')
+    expect(timeLeft(20)).toBe('20 s left')
+    expect(timeLeft(65)).toBe('1 min left')
+    expect(timeLeft(3900)).toBe('1 h 5 min left')
   })
 })

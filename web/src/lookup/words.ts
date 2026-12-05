@@ -55,14 +55,25 @@ export function formatDate(isoDate: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`
 }
 
-/** "en" becomes "English". Codes the browser does not know are shown as they are. */
-export function languageName(code: string): string {
+function nameOf(code: string): string | null {
   try {
-    const names = new Intl.DisplayNames(['en'], { type: 'language' })
-    return names.of(code) ?? code
+    const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(code)
+    return name && name.toLowerCase() !== code.toLowerCase() ? name : null
   } catch {
-    return code
+    return null
   }
+}
+
+/**
+ * "en" becomes "English". Sites add their own endings to codes, such as
+ * YouTube's "nl-3qLcwtbWM-Y" or "en-orig", so when the whole code is not known
+ * its first part is tried. Codes the browser does not know are shown as they are.
+ */
+export function languageName(code: string): string {
+  // A plain tag such as "pt-BR" or "zh-Hans" is named whole. Anything longer
+  // would be read as made-up regions and variants, so only its first part is named.
+  const plain = /^[a-z]{2,3}([-_][A-Za-z]{4})?([-_]([A-Z]{2}|\d{3}))?$/.test(code)
+  return (plain ? nameOf(code) : null) ?? nameOf(code.split(/[-_]/)[0]) ?? code
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

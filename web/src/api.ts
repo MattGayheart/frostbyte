@@ -125,6 +125,8 @@ export interface MediaOptions {
   qualities: QualityOption[]
   audio: AudioOptions | null
   formats: FormatRow[]
+  /** Subtitle languages of the video these options were read from. */
+  subtitles: string[]
 }
 
 export interface PlaylistEntry {
@@ -208,4 +210,107 @@ export async function lookUp(url: string): Promise<Found> {
     throw new LookupFailed({ what: detail.what, todo: detail.todo ?? '', details: detail.details ?? '', retry: !!detail.retry })
   }
   throw new LookupFailed({ ...NOT_ANSWERING, what: `FrostByte answered with an error (${response.status})` })
+}
+
+// --- Downloading. Mirrors server/frostbyte/plan.py and jobs.py. ---
+
+export interface ExtrasPlan {
+  details: boolean
+  cover: boolean
+  subtitles: boolean
+  subtitle_languages: string[]
+  chapters: boolean
+  sponsors: boolean
+  sponsor_segments: string[]
+}
+
+export interface PlanItem {
+  url: string
+  title: string
+  /** Folders inside the save location, outermost first. */
+  folders: string[]
+  /** The file name without its extension. */
+  name: string
+}
+
+export interface DownloadPlan {
+  kind: 'video' | 'audio'
+  quality: string
+  container: string
+  sound: SoundChoice
+  exact: string | null
+  extras: ExtrasPlan
+  items: PlanItem[]
+}
+
+export type JobState = 'waiting' | 'downloading' | 'finishing' | 'done' | 'failed'
+
+export interface Job {
+  id: string
+  title: string
+  /** "Video · 1080p · MP4" */
+  what: string
+  state: JobState
+  percent: number
+  speed: number | null
+  eta: number | null
+  /** The finishing step running now, such as "Merger". */
+  step: string | null
+  /** Where the file was saved, once it is. */
+  file: string | null
+  problem: Problem | null
+}
+
+/** Send a request and return its JSON, or throw LookupFailed with the server's explanation. */
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, init)
+  } catch {
+    throw new LookupFailed(NOT_ANSWERING)
+  }
+  let body: unknown = null
+  try {
+    body = await response.json()
+  } catch {
+    // Handled below.
+  }
+  if (response.ok) return body as T
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (detail && typeof detail === 'object' && 'what' in detail) {
+    const d = detail as Partial<Problem>
+    throw new LookupFailed({ what: d.what ?? '', todo: d.todo ?? '', details: d.details ?? '', retry: !!d.retry })
+  }
+  throw new LookupFailed({
+    ...NOT_ANSWERING,
+    what: typeof detail === 'string' ? detail : `FrostByte answered with an error (${response.status})`,
+  })
+}
+
+const asJson = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+/** Add a plan's videos to the download queue. */
+export function startDownload(plan: DownloadPlan): Promise<{ added: Job[] }> {
+  return call('/api/downloads', asJson(plan))
+}
+
+/** The yt-dlp command FrostByte would run for the plan's first video. */
+export function commandFor(plan: DownloadPlan): Promise<{ command: string; videos: number }> {
+  return call('/api/downloads/command', asJson(plan))
+}
+
+export function getDownloads(): Promise<{ downloads: Job[] }> {
+  return call('/api/downloads')
+}
+
+export function retryDownload(id: string): Promise<{ downloads: Job[] }> {
+  return call(`/api/downloads/${encodeURIComponent(id)}/retry`, { method: 'POST' })
+}
+
+export function removeDownload(id: string): Promise<{ downloads: Job[] }> {
+  return call(`/api/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

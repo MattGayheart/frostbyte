@@ -77,8 +77,20 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 
 - **A link to one video inside a playlist** (`watch?v=...&list=...`) means that video. To get the whole playlist, paste the playlist's own link. This avoids YouTube's endless "Mix" lists turning up when someone only wanted one song.
 - **Playlists are listed flat**, without opening each video, so even long ones are quick. The formats come from the playlist's first video, looked up separately, and sizes are scaled by the total length of the videos picked.
-- **Size estimates** use the format yt-dlp itself would pick for each card: plain downloads before streamed copies (YouTube's streamed copies are several times larger), then the codec yt-dlp prefers. Converted sound assumes MP3 at about 190 kbps, M4A 160, Opus 128 and FLAC 800. Stage 3 should convert at those rates, or update the estimates in `lookup.py`.
+- **Size estimates** use the format yt-dlp itself would pick for each card: plain downloads before streamed copies (YouTube's streamed copies are several times larger), then the codec yt-dlp prefers. Converted sound assumes MP3 at about 190 kbps, M4A 160, Opus 128 and FLAC 800, and downloads convert at those rates (`ytdlp.py`), so the two stay in step.
 - **Some sites list one item as several files.** An Internet Archive item comes back as a playlist of every file in it (for a film: the original, each re-encode, the phone versions). That is how yt-dlp reports it, so FrostByte shows it the same way.
+
+### Downloading
+
+- **One download at a time.** The queue (`jobs.py`) runs each video as its own yt-dlp process on a background thread. The Downloads list is kept in the data folder (`downloads.json`), so it survives a restart. A download that was running when FrostByte closed shows as failed, with Try again.
+- **Progress** comes from yt-dlp's `--progress-template` and `--print` lines, never its human-readable output. The picture and sound streams are counted together against the size yt-dlp expects, and the bar holds at 99% until the file is moved into place. The browser gets live updates over Server-Sent Events.
+- **Format choices** become yt-dlp's `-f` and `-S` options. MP4 prefers H.264 pictures and AAC sound, so it really does play almost anywhere. WebM asks for streams that are already WebM. An exact format adds the best sound only when it has none of its own.
+- **Extras that cannot apply are switched off** in the browser, with the reason, and the server switches them off again when it checks the plan: no cover picture in WebM, no subtitles in audio, SponsorBlock only for YouTube.
+- **Until stage 4,** each file is named after its video, and a playlist's repeated titles get " (2)", " (3)". The summary's Download button starts the queue straight away; stage 4 puts "Next: check the names" in its place.
+- **"Show the yt-dlp command"** leaves out the lines that only let FrostByte follow progress and find its own ffmpeg, so it is a command a person could run.
+- **Errors** are matched against known yt-dlp and ffmpeg messages (`errors.py`): gone or private videos, region and age limits, a full disk, a missing ffmpeg, a dropped connection. Anything else says "The download stopped" with Try again, and the raw lines are behind Details.
+
+*To watch:* yt-dlp now warns when it finds no JavaScript runtime (it suggests deno) and says some YouTube formats may be missing. Downloads still work today. Decided: if YouTube tightens this, the tools manager fetches deno as a third helper tool, alongside yt-dlp and ffmpeg.
 
 ### Splitting and tagging
 
@@ -110,7 +122,7 @@ frostbyte/
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
-      store.py        settings now; presets, save locations, history in stage 5 (JSON files)
+      store.py        settings and the Downloads list now; presets and save locations in stage 5 (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
       tray.py         tray icon for the packaged app
     tests/
@@ -135,7 +147,7 @@ Each stage ends with something that runs and can be tried.
 | 0. Foundations | This repository, the README, the plan, the feature list, the prototype. | Done. |
 | 1. Skeleton | Server and web app wired together. Start scripts. Tools manager that fetches yt-dlp and ffmpeg. App shell with the header, both themes and the phone layout. | After cloning, one script opens FrostByte in the browser and it reports the yt-dlp and ffmpeg versions it found. **Done.** |
 | 2. Look up a link | The link box, link errors, the "found" card, the playlist checklist, and real format data feeding the quality cards and the format list. | Pasting a real video or playlist link shows its real details and formats. **Done.** |
-| 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. |
+| 3. Download | The queue, live progress, video and audio choices, exact formats, all five extras, the Downloads list, and friendly error messages with Try again. | A video and an audio-only download both finish with the chosen extras, and a deliberately broken link shows a clear error. **Done.** |
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. |

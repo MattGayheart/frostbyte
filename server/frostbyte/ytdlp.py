@@ -10,9 +10,16 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import errors, lookup, tools
+
+if TYPE_CHECKING:
+    from .plan import Checked, DownloadPlan
 
 # Long playlists take a while to list, so this is generous.
 LOOKUP_TIMEOUT = 180
@@ -117,3 +124,240 @@ def look_up(text: str) -> dict:
                 # formats could not be read.
                 found["media"] = None
     return found
+
+
+# --------------------------------------------------------------------------
+# Downloading
+# --------------------------------------------------------------------------
+
+# Converted sound aims for the rates lookup.py uses for its size estimates.
+_AUDIO_QUALITY = {"mp3": "2", "m4a": "160K", "opus": "128K"}  # mp3: VBR 2, about 190 kbps
+
+# yt-dlp reports progress through these templates, one line each, so FrostByte
+# never has to read its human-readable output.
+_PROGRESS = (
+    "download:FBDL %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|"
+    "%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|"
+    "%(info.vcodec)s|%(info.acodec)s"
+)
+_POSTPROCESS = "postprocess:FBPP %(progress.status)s|%(progress.postprocessor)s"
+
+
+def _output_template(target: Path, root: Path) -> str:
+    # "%" starts a field in yt-dlp's templates, so a literal one is doubled.
+    relative = target.relative_to(root).as_posix().replace("%", "%%")
+    return relative + ".%(ext)s"
+
+
+def download_command(
+    program: Path,
+    ffmpeg: Path | None,
+    plan: DownloadPlan,
+    item: Checked,
+    *,
+    for_people: bool = False,
+) -> list[str]:
+    """The yt-dlp command for one video of a checked plan.
+
+    With for_people, the parts that only let FrostByte follow progress and find
+    its own ffmpeg are left out, so "Show the yt-dlp command" shows what matters.
+    """
+    command = [str(program), "--ignore-config", "--no-playlist"]
+    if not for_people:
+        command += [
+            "--encoding", "utf-8",
+            "--newline",
+            "--no-colors",
+            "--quiet",
+            "--progress",
+            "--no-simulate",
+            "--progress-template", _PROGRESS,
+            "--progress-template", _POSTPROCESS,
+            "--print", "before_dl:FBSIZE %(filesize,filesize_approx)s",
+            "--print", "after_move:FBFILE %(filepath)s",
+        ]
+        if ffmpeg is not None:
+            command += ["--ffmpeg-location", str(ffmpeg.parent)]
+    command += ["--no-mtime"]  # the file's date is when it was saved, not when it was uploaded
+
+    if plan.kind == "video":
+        if plan.exact:
+            # Add the best sound only when the exact format has none of its own.
+            command += ["-f", f"{plan.exact}[acodec=none]+ba/{plan.exact}"]
+        else:
+            # WebM can only hold VP9, AV1 or VP8 pictures with Opus or Vorbis sound,
+            # so it asks for streams that are already WebM.
+            selector = "bv*[ext=webm]+ba[ext=webm]/b[ext=webm]/bv*+ba/b" if plan.container == "webm" else "bv*+ba/b"
+            command += ["-f", selector]
+            cap = {"best": "", "1080": ":1080", "720": ":720", "480": ":480"}[plan.quality]
+            # Resolution first, then codecs that suit the file type. MP4 promises
+            # "plays on almost anything", so it prefers H.264 pictures and AAC sound.
+            prefer = "vcodec:h264,acodec:m4a" if plan.container == "mp4" else ""
+            command += ["-S", ",".join(part for part in (f"res{cap}", "fps", prefer) if part)]
+        command += ["--merge-output-format", plan.container, "--remux-video", plan.container]
+    else:
+        if plan.exact:
+            command += ["-f", plan.exact, "-x"]  # the exact sound, not converted
+        else:
+            command += ["-f", "ba/b", "-x", "--audio-format", plan.sound]
+            if plan.sound == "m4a":
+                command += ["-S", "acodec:aac"]  # take AAC when offered, so nothing is converted
+            if plan.sound in _AUDIO_QUALITY:
+                command += ["--audio-quality", _AUDIO_QUALITY[plan.sound]]
+
+    extras = plan.extras
+    if extras.details:
+        command += ["--embed-metadata", "--no-embed-info-json"]
+    if extras.cover:
+        command += ["--embed-thumbnail"]
+    if extras.subtitles:
+        command += ["--embed-subs", "--sub-langs", ",".join(extras.subtitle_languages)]
+    command += ["--embed-chapters"] if extras.chapters else ["--no-embed-chapters"]
+    if extras.sponsors:
+        command += ["--sponsorblock-remove", ",".join(extras.sponsor_segments)]
+
+    command += ["-P", str(item.save_root), "-o", _output_template(item.target, item.save_root)]
+    command += ["--", item.url]
+    return command
+
+
+def readable_command(command: list[str]) -> str:
+    """The command as someone would type it, for "Show the yt-dlp command"."""
+
+    def quote(part: str) -> str:
+        return f'"{part}"' if re.search(r'[\s"%*?|<>&()]', part) or part == "" else part
+
+    shown = ["yt-dlp", *command[1:]]
+    return " ".join(quote(part) for part in shown)
+
+
+@dataclass
+class Progress:
+    """What a running download has reported so far."""
+
+    phase: str = "starting"  # "starting", "downloading" or "finishing"
+    percent: float = 0.0
+    speed: float | None = None  # bytes per second
+    eta: float | None = None  # seconds
+    step: str | None = None  # the finishing step running now, such as "Merger"
+    file: str | None = None
+    errors: list[str] = field(default_factory=list)
+    log: list[str] = field(default_factory=list)
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+class ProgressReader:
+    """Turns yt-dlp's output lines into a Progress, one line at a time."""
+
+    def __init__(self) -> None:
+        self.progress = Progress()
+        self._total: float | None = None  # all streams together, when yt-dlp knows
+        self._done = 0.0  # bytes of streams already finished
+        self._stream = 0.0  # bytes of the stream downloading now
+
+    def feed(self, line: str) -> bool:
+        """Read one line. Returns True if the progress changed."""
+        line = line.rstrip("\r\n")
+        progress = self.progress
+        if line.startswith("FBSIZE "):
+            self._total = _number(line[7:])
+            return False
+        if line.startswith("FBFILE "):
+            progress.file = line[7:].strip()
+            return True
+        if line.startswith("FBPP "):
+            status, _, step = line[5:].partition("|")
+            if progress.phase == "starting":
+                # Steps that run before downloading, such as fetching the
+                # SponsorBlock segments, are part of getting started.
+                return False
+            progress.phase = "finishing"
+            progress.step = step if status == "started" else progress.step
+            progress.speed = progress.eta = None
+            return True
+        if line.startswith("FBDL "):
+            parts = line[5:].split("|")
+            if len(parts) < 8:
+                return False
+            status, done, total, estimate, speed, eta, vcodec, acodec = parts[:8]
+            # Subtitles and thumbnails download too, but they are tiny and carry
+            # no codec. Only the picture and sound streams count towards progress.
+            if vcodec == "NA" and acodec == "NA":
+                return False
+            done_bytes = _number(done) or 0.0
+            stream_total = _number(total) or _number(estimate)
+            if status == "finished":
+                self._done += stream_total or done_bytes
+                self._stream = 0.0
+            else:
+                self._stream = done_bytes
+            progress.phase = "downloading"
+            progress.step = None
+            progress.speed = _number(speed)
+            progress.eta = _number(eta)
+            if self._total:
+                share = (self._done + self._stream) / self._total
+            elif stream_total:
+                share = done_bytes / stream_total
+            else:
+                share = 0.0
+            progress.percent = max(progress.percent, min(99.0, share * 100))
+            return True
+        if line.strip():
+            progress.log.append(line)
+            del progress.log[:-40]  # keep the last few lines for the details
+            if line.startswith("ERROR:"):
+                progress.errors.append(line)
+        return False
+
+
+class Download:
+    """One running yt-dlp download. ``run`` blocks; ``cancel`` may be called from another thread."""
+
+    def __init__(self, command: list[str]) -> None:
+        self.command = command
+        self._process: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+        self.cancelled = False
+
+    def run(self, on_progress: Callable[[Progress], None]) -> Progress:
+        reader = ProgressReader()
+        with self._lock:
+            if self.cancelled:
+                return reader.progress
+            try:
+                self._process = subprocess.Popen(
+                    self.command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=_NO_WINDOW,
+                )
+            except OSError as error:
+                reader.progress.errors.append(f"ERROR: yt-dlp would not start: {error}")
+                return reader.progress
+        process = self._process
+        assert process.stdout is not None
+        for line in process.stdout:
+            if reader.feed(line):
+                on_progress(reader.progress)
+        code = process.wait()
+        if code != 0 and not reader.progress.errors and not self.cancelled:
+            reader.progress.errors.append(
+                (reader.progress.log or [f"yt-dlp stopped with code {code}"])[-1]
+            )
+        return reader.progress
+
+    def cancel(self) -> None:
+        with self._lock:
+            self.cancelled = True
+            if self._process and self._process.poll() is None:
+                self._process.kill()

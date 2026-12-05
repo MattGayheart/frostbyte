@@ -4,12 +4,15 @@ import { StatusCard } from './components/StatusCard.tsx'
 import { SaveLocationsPanel } from './screens/SaveLocationsPanel.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
+import { failedCount } from './lookup/progress.ts'
 import { useTheme } from './theme/theme.ts'
+import { useDownloads } from './useDownloads.ts'
 import { useHealth } from './useHealth.ts'
 
 /**
  * The app shell: header and the panels it opens. Until both helper tools are
- * ready it shows the setup card; after that, the settings screen.
+ * ready it shows the setup card; after that, the settings screen and the
+ * Downloads list.
  */
 export default function App() {
   const [theme, setTheme] = useTheme()
@@ -17,6 +20,16 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const savingTo = health ? health.saving_to : null
+  const ready = !!health?.ready
+  const { downloads, refresh, retry, remove } = useDownloads(ready)
+  const failed = failedCount(downloads)
+
+  function showDownloads() {
+    const list = document.getElementById('downloads')
+    if (!list) return
+    list.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    list.focus({ preventScroll: true })
+  }
 
   return (
     <div className="app">
@@ -27,6 +40,8 @@ export default function App() {
           saveOpen={saveOpen}
           onToggleSave={() => setSaveOpen(!saveOpen)}
           savingTo={savingTo}
+          failed={ready ? failed : 0}
+          onShowDownloads={showDownloads}
         />
         {settingsOpen && (
           <SettingsPanel
@@ -39,7 +54,13 @@ export default function App() {
         {saveOpen && <SaveLocationsPanel savingTo={savingTo} onDone={() => setSaveOpen(false)} />}
         <main className="main">
           {health?.ready ? (
-            <SettingsScreen />
+            <SettingsScreen
+              saveFolder={health.saving_to.folder}
+              downloads={downloads}
+              onRetry={retry}
+              onRemove={remove}
+              onStarted={refresh}
+            />
           ) : (
             <StatusCard
               health={health}

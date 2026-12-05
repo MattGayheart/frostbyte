@@ -30,11 +30,13 @@ class FakeThread:
 
     jobs: list[tuple] = []
 
-    def __init__(self, target, args, daemon) -> None:
+    def __init__(self, target, args=(), daemon=None, **kwargs) -> None:
         self.job = (target, args)
 
     def start(self) -> None:
-        FakeThread.jobs.append(self.job)
+        # Only the browser-opening job matters here, not the download queue's worker.
+        if self.job[0] is entry._open_when_ready:
+            FakeThread.jobs.append(self.job)
 
 
 @pytest.fixture

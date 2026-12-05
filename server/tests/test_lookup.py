@@ -36,16 +36,15 @@ def test_describes_a_single_video(video: dict):
     assert found["thumbnail"].startswith("https://i.ytimg.com/")
     assert found["entries"] == []
     assert found["url"] == "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    assert found["media"]["subtitles"] == ["en", "de"]
 
 
 def test_best_quality_estimate_uses_the_format_yt_dlp_would_pick(video: dict):
     media = lookup.media_options(video)
-    # yt-dlp picks 395 (AV1, 240p) plus 251 (Opus) for this video. The streamed
-    # copies are listed too, but are not what gets downloaded.
-    sizes = {f["id"]: f["bytes"] for f in media["formats"]}
-    assert media["qualities"] == [
-        {"id": "best", "height": 240, "fps": 15, "bytes": sizes["395"] + sizes["140"]}
-    ]
+    # For MP4, yt-dlp picks 133 (H.264, 240p) plus 140 (AAC) for this video, and
+    # estimates 742369 bytes. The streamed copies are listed too, but are not
+    # what gets downloaded.
+    assert media["qualities"] == [{"id": "best", "height": 240, "fps": 15, "bytes": 742369}]
 
 
 def test_lower_quality_cards_only_appear_when_they_differ():
@@ -68,9 +67,14 @@ def test_lower_quality_cards_only_appear_when_they_differ():
     assert [q["id"] for q in only_1080["qualities"]] == ["best"]
 
 
-def test_upright_videos_are_measured_by_their_short_side():
-    fmt = {"format_id": "v", "vcodec": "vp9", "acodec": "none", "width": 1080, "height": 1920, "filesize": 5}
-    assert lookup.lines_of(fmt) == 1080
+@pytest.mark.parametrize(
+    ("width", "height", "p"),
+    [(1920, 1080, 1080), (1080, 1920, 1080), (1920, 818, 1080), (854, 364, 480), (640, 480, 480), (3840, 1636, 2160)],
+)
+def test_pictures_are_labelled_the_way_youtube_does(width: int, height: int, p: int):
+    # Upright videos and widescreen films get the label of the 16:9 size they fit.
+    fmt = {"format_id": "v", "vcodec": "vp9", "acodec": "none", "width": width, "height": height}
+    assert lookup.lines_of(fmt) == p
 
 
 def test_sound_cards_mark_the_original_and_estimate_conversions(video: dict):
@@ -104,7 +108,7 @@ def test_format_list_puts_pictures_first_best_first(video: dict):
     rows = lookup.media_options(video)["formats"]
     kinds = [r["kind"] for r in rows]
     assert kinds == sorted(kinds, key=lambda k: k != "video")
-    assert rows[0]["id"] == "395"
+    assert rows[0]["id"] == "133"
 
 
 def test_describes_a_flat_playlist():

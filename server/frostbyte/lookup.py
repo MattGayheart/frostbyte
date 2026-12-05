@@ -91,10 +91,16 @@ def has_sound(fmt: dict) -> bool | None:
 
 
 def lines_of(fmt: dict) -> int | None:
-    """The picture's "p" number: 1080 for 1920x1080, and also for an upright 1080x1920."""
+    """The picture's "p" number, the way YouTube labels it.
+
+    1080 for 1920x1080, for an upright 1080x1920, and for a widescreen film
+    cropped to 1920x818: the short side, or the long side's 16:9 equivalent if
+    that is larger.
+    """
     height, width = fmt.get("height"), fmt.get("width")
     if height and width:
-        return min(height, width)
+        short, long = min(height, width), max(height, width)
+        return max(short, round(long * 9 / 16))
     return height or None
 
 
@@ -112,8 +118,10 @@ def _is_drc(fmt: dict) -> bool:
     return "drc" in (fmt.get("format_id") or "").lower() or "drc" in (fmt.get("format_note") or "").lower()
 
 
-# Picture codecs in the order yt-dlp prefers them, worst first.
-_PICTURE_CODEC_ORDER = ("H.264", "H.265", "VP9", "AV1")
+# Picture codecs in the order FrostByte asks for them, least wanted first. The
+# estimates assume MP4, the default file type, which prefers H.264 because it
+# plays on almost anything (see download_command in ytdlp.py).
+_PICTURE_CODEC_ORDER = ("VP8", "AV1", "VP9", "H.265", "H.264")
 
 
 def _plain_download(fmt: dict) -> int:
@@ -143,6 +151,7 @@ def _sound_rank(fmt: dict) -> tuple:
     return (
         0 if _is_drc(fmt) else 1,
         _plain_download(fmt),
+        1 if codec_name(fmt.get("acodec")) == "AAC" else 0,  # MP4 asks for AAC sound
         fmt.get("abr") or fmt.get("tbr") or 0,
     )
 
@@ -256,7 +265,14 @@ def media_options(info: dict) -> dict | None:
     for fmt in sorted(sounds, key=_sound_rank, reverse=True):
         rows.append(_row(fmt, "audio", duration))
 
-    return {"duration": duration, "qualities": qualities, "audio": audio, "formats": rows}
+    return {
+        "duration": duration,
+        "qualities": qualities,
+        "audio": audio,
+        "formats": rows,
+        # For the Subtitles switch. For a playlist, these are its first video's.
+        "subtitles": _subtitle_languages(info),
+    }
 
 
 def _row(fmt: dict, kind: str, duration: float | None) -> dict:

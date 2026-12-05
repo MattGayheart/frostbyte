@@ -1,7 +1,7 @@
 """FrostByte's saved settings, kept as a small JSON file in its data folder.
 
-Presets, save locations and the Downloads list join this module in stage 5.
-For now it holds the settings that the server itself needs, such as its port.
+It holds the settings the server itself needs, such as its port, and the
+Downloads list. Presets and save locations join it in stage 5.
 """
 
 from __future__ import annotations
@@ -49,16 +49,43 @@ def save_settings(changes: dict) -> dict:
     """Merge changes into the saved settings and write them. Returns the result."""
     settings = load_settings()
     settings.update(changes)
-    target = settings_path()
+    _write_json(settings_path(), settings)
+    return settings
+
+
+def _write_json(target: Path, data: object) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     # Write to a temporary file and swap it in, so a crash never leaves half a file.
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".settings-", suffix=".json")
+    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{target.stem}-", suffix=".json")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as file:
-            json.dump(settings, file, indent=2)
+            json.dump(data, file, indent=2, ensure_ascii=False)
             file.write("\n")
         os.replace(temporary, target)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
-    return settings
+
+
+# --------------------------------------------------------------------------
+# The Downloads list
+# --------------------------------------------------------------------------
+
+
+def downloads_path() -> Path:
+    return paths.data_dir() / "downloads.json"
+
+
+def load_downloads() -> list[dict]:
+    """The saved Downloads list. Anything unreadable is treated as an empty list."""
+    try:
+        saved = json.loads(downloads_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(saved, list):
+        return []
+    return [entry for entry in saved if isinstance(entry, dict)]
+
+
+def save_downloads(entries: list[dict]) -> None:
+    _write_json(downloads_path(), entries)

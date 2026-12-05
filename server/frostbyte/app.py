@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, errors, paths, store, tools, ytdlp
+from . import __version__, errors, jobs, paths, plan, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer. That stops
 # another website from reaching it through a made-up address.
@@ -82,6 +84,7 @@ def create_app(
     allowed_hosts: tuple[str, ...] = LOCAL_HOSTS,
     port: int = store.DEFAULT_PORT,
     port_is_free: Callable[[int], bool] = lambda port: True,
+    queue: jobs.Queue | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -93,6 +96,7 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.state.fetcher = fetcher or tools.Fetcher()
     app.state.port = port
+    app.state.queue = queue or jobs.Queue()
 
     @app.middleware("http")
     async def no_stale_pages(request: Request, call_next):
@@ -128,6 +132,83 @@ def create_app(
                 status_code=_problem_status(failure.problem),
                 content={"detail": failure.problem.as_dict()},
             )
+
+    # --- Downloads ---------------------------------------------------------
+
+    def _checked(download_plan: plan.DownloadPlan):
+        try:
+            return plan.check(download_plan)
+        except plan.PlanProblem as problem:
+            raise HTTPException(
+                status_code=422,
+                detail=errors.Problem("FrostByte cannot start this download", problem.message).as_dict(),
+            ) from problem
+
+    @app.post("/api/downloads", status_code=202)
+    def start_downloads(download_plan: plan.DownloadPlan) -> dict:
+        """Check a download plan and add each of its videos to the queue."""
+        checked_plan, items = _checked(download_plan)
+        return {"added": app.state.queue.add(checked_plan, items)}
+
+    @app.post("/api/downloads/command")
+    def download_command(download_plan: plan.DownloadPlan) -> dict:
+        """The yt-dlp command FrostByte would run for the plan's first video, for the curious."""
+        checked_plan, items = _checked(download_plan)
+        found = tools.find(tools.YTDLP)
+        ffmpeg = tools.find(tools.FFMPEG)
+        command = ytdlp.download_command(
+            found.path if found else Path("yt-dlp"),
+            ffmpeg.path if ffmpeg else None,
+            checked_plan,
+            items[0],
+            for_people=True,
+        )
+        return {"command": ytdlp.readable_command(command), "videos": len(items)}
+
+    @app.get("/api/downloads")
+    def list_downloads() -> dict:
+        return {"downloads": app.state.queue.snapshot()}
+
+    @app.post("/api/downloads/{job_id}/retry")
+    def retry_download(job_id: str) -> dict:
+        if not app.state.queue.retry(job_id):
+            raise HTTPException(status_code=404, detail="There is no failed download with that id.")
+        return {"downloads": app.state.queue.snapshot()}
+
+    @app.delete("/api/downloads/{job_id}")
+    def remove_download(job_id: str) -> dict:
+        if not app.state.queue.remove(job_id):
+            raise HTTPException(status_code=404, detail="There is no download with that id.")
+        return {"downloads": app.state.queue.snapshot()}
+
+    @app.get("/api/downloads/events")
+    async def download_events(request: Request) -> StreamingResponse:
+        """Live progress: a fresh copy of the Downloads list whenever it changes.
+
+        Server-Sent Events, which the browser reconnects to on its own.
+        """
+        downloads = app.state.queue
+
+        async def stream():
+            seen = -1
+            quiet = 0
+            while not await request.is_disconnected():
+                if downloads.version != seen:
+                    seen = downloads.version
+                    yield f"data: {json.dumps({'downloads': downloads.snapshot()})}\n\n"
+                    quiet = 0
+                else:
+                    quiet += 1
+                    if quiet >= 60:  # a comment every 15 seconds keeps the line open
+                        yield ": still here\n\n"
+                        quiet = 0
+                await asyncio.sleep(0.25)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/settings")
     def get_settings() -> dict:

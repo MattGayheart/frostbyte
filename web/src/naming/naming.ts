@@ -417,6 +417,20 @@ export function fixClashes(layout: Layout, context: NamingContext): Layout {
   return { ...layout, file: next }
 }
 
+/**
+ * Which of a video's names its folders and file names use. Any other name only
+ * goes into the details inside the file (when that extra is on). `whole` is a
+ * video saved as one file, whose "Chapter title" or "Song" piece is its title.
+ */
+export function namesUsed(layout: Layout, whole: boolean): Record<NameField, boolean> {
+  const used = new Set([...layout.folders.flat(), ...fileRow(layout)])
+  return {
+    artist: used.has('artist'),
+    title: used.has('title') || used.has('movie') || (whole && used.has('song')),
+    year: used.has('year') || used.has('movie'),
+  }
+}
+
 /** Whether the layout uses a year, so the year check applies. */
 export function usesYear(layout: Layout): boolean {
   return [...layout.folders, fileRow(layout)].some((row) => row.includes('year') || row.includes('movie'))

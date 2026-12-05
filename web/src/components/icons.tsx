@@ -102,6 +102,16 @@ export function FileIcon(props: IconProps) {
   )
 }
 
+/** A label tag: details written inside a file. */
+export function TagIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z" />
+      <circle cx="8" cy="8" r="1.5" />
+    </Svg>
+  )
+}
+
 export function CloseIcon(props: IconProps) {
   return (
     <Svg {...props} width={2.6}>

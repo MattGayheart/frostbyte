@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { LookupFailed, NOT_ANSWERING, startDownload, type Job, type Problem } from '../api.ts'
-import { BackIcon, CloseIcon, FileIcon, FolderIcon } from '../components/icons.tsx'
+import { BackIcon, CloseIcon, FileIcon, FolderIcon, TagIcon } from '../components/icons.tsx'
 import type { DetailsCache, Naming, Prepared } from '../lookup/plan.ts'
 import { fileCount } from '../lookup/plan.ts'
 import {
@@ -8,12 +8,14 @@ import {
   artistSpellings,
   fileRow,
   layoutLabel,
+  namesUsed,
   pieceLabels,
   treeLines,
   usesYear,
   yearInTitle,
   type Cleanups,
   type Name,
+  type NameField,
   type PlannedFile,
   type VideoNames,
 } from '../naming/naming.ts'
@@ -43,6 +45,8 @@ const CLEANUPS: { id: 'numbers' | 'brackets' | 'capitals'; title: string; exampl
   { id: 'brackets', title: 'Remove text in brackets', example: 'Drops "(Remastered)" and "[Live]"' },
   { id: 'capitals', title: 'Tidy capital letters', example: '"HARBOR LIGHTS" becomes "Harbor Lights"' },
 ]
+
+const NAME_FIELDS: NameField[] = ['artist', 'title', 'year']
 
 /** The most files listed in the folder tree. */
 const TREE_FILES = 60
@@ -99,8 +103,24 @@ export function NamesScreen({
   const reading = urls.filter((url) => details[url]?.state === 'loading').length
   const waiting = context.isPlaylist && urls.some((url) => !details[url] || details[url].state === 'loading')
 
+  // --- which names go where ---
+  // A name is part of the folder and file names when the layout uses it. The
+  // others only go inside the file, and only when "Details inside the file" is
+  // on: otherwise they would change nothing, so they are not shown.
+  const writesDetails = prepared.plan.extras.details
+  const whole = (v: VideoNames) => !files.some((f) => f.video.url === v.video.url && f.chapter !== null)
+  const sorted = (v: VideoNames) => {
+    const used = namesUsed(layout, whole(v))
+    return {
+      inName: NAME_FIELDS.filter((k) => used[k]),
+      detailsOnly: writesDetails ? NAME_FIELDS.filter((k) => !used[k]) : [],
+    }
+  }
+
   // --- the checks ---
-  const spelling = artistSpellings(videos)
+  // Only where the artist is used: in a name, or inside the files.
+  const artistInFolders = layout.folders.some((row) => row.includes('artist'))
+  const spelling = videos.some((v) => sorted(v).inName.includes('artist')) || writesDetails ? artistSpellings(videos) : null
   const yearPending = usesYear(layout)
     ? videos.filter((v) => v.yearFromUpload && !v.year.manual && !yearOk[v.video.url])
     : []
@@ -108,8 +128,10 @@ export function NamesScreen({
   const titleYear = withTitleYear ? yearInTitle(withTitleYear.video, withTitleYear.year.value) : null
 
   // --- counts ---
-  const changedIn = (v: VideoNames) =>
-    [v.artist, v.title, v.year, ...(layout.split ? v.songs : [])].filter((n) => n.changed).length
+  const changedIn = (v: VideoNames) => {
+    const { inName, detailsOnly } = sorted(v)
+    return [...[...inName, ...detailsOnly].map((k) => v[k]), ...(layout.split ? v.songs : [])].filter((n) => n.changed).length
+  }
   const changed = videos.reduce((n, v) => n + changedIn(v), 0)
   const unit = fileCount(files.length, context.kind, layout.split)
 
@@ -161,6 +183,11 @@ export function NamesScreen({
 
   const shownFiles = files.slice(0, TREE_FILES)
   const separator = saveFolder.includes('\\') ? '\\' : '/'
+  /** "Blender\Caminandes 3 Llamigos.mp4": where in the save folder a file goes, or went before any changes. */
+  const savedAs = (file: PlannedFile, before = false) =>
+    [...(before ? file.rawFolders : file.folders), (before ? file.rawName : file.name) + (context.extension ? `.${context.extension}` : '')].join(
+      separator,
+    )
 
   function undoAll() {
     setYearOk({})
@@ -285,8 +312,8 @@ export function NamesScreen({
               <div className="alert-text">
                 <div className="alert-title">One {labels.artist.toLowerCase()}, two spellings</div>
                 <div>
-                  "{spelling.use}" and "{spelling.others[0].artist.value}" look like the same {labels.artist.toLowerCase()}. Left alone,
-                  they would land in two separate folders.
+                  "{spelling.use}" and "{spelling.others[0].artist.value}" look like the same {labels.artist.toLowerCase()}.{' '}
+                  {artistInFolders ? 'Left alone, they would land in two separate folders.' : 'Left alone, they would be spelled two ways.'}
                 </div>
               </div>
               <button
@@ -354,6 +381,13 @@ export function NamesScreen({
                 {!name.changed && warn && <span className="name-was">From the upload date</span>}
               </label>
             )
+            const where = sorted(v)
+            const nameField = (k: NameField) =>
+              k === 'year' ? (
+                <Fragment key={k}>{field('Year', v.year, null, false, yearPending.includes(v))}</Fragment>
+              ) : (
+                <Fragment key={k}>{field(k === 'artist' ? labels.artist : labels.title, v[k], null, true)}</Fragment>
+              )
             return (
               <section key={url} className="card video-card">
                 <button
@@ -381,47 +415,64 @@ export function NamesScreen({
                         FrostByte could not read this video's details: {entry.problem.what}. It is named from the playlist instead.
                       </p>
                     )}
-                    <div className="name-fields">
-                      {field(labels.artist, v.artist, null, true)}
-                      {field(labels.title, v.title, null, true)}
-                      {field('Year', v.year, null, false, yearPending.includes(v))}
-                    </div>
-                    {own[0]?.chapter !== null && own[0]?.chapter !== undefined ? (
-                      <div className="songs" role="group" aria-label={`${labels.song}s of ${v.title.value}`}>
-                        <div className="song song-head" aria-hidden="true">
-                          <span>No.</span>
-                          <span>{labels.song}</span>
-                          <span>File name</span>
-                        </div>
-                        {v.songs.map((song, j) => (
-                          <div key={song.key} className="song">
-                            <span className="song-number">{String(j + 1).padStart(2, '0')}</span>
-                            <div className="song-edit">
-                              <input
-                                className={song.changed ? 'field field-changed' : 'field'}
-                                type="text"
-                                aria-label={`${labels.song} ${j + 1}`}
-                                value={song.value}
-                                onChange={(e) => edit(song.key, e.target.value)}
-                                onFocus={() => setFocus({ url, chapter: j })}
-                              />
-                              {song.changed && <span className="name-was">Was: {song.raw}</span>}
-                            </div>
-                            <div className="song-file">
-                              <span className={own[j]?.name !== own[j]?.rawName ? 'tone-ok' : ''}>{own[j]?.name}</span>
-                              {song.manual && (
-                                <button type="button" className="link-button" onClick={() => undo(song.key)}>
-                                  Undo
-                                </button>
-                              )}
-                            </div>
+                    <div className="name-group" role="group" aria-labelledby={`in-name-${i}`}>
+                      <h3 id={`in-name-${i}`} className="name-group-title">
+                        <FileIcon size={16} />
+                        In the folder and file {whole(v) ? 'name' : 'names'}
+                      </h3>
+                      {writesDetails && <p className="name-group-note">Also saved inside the file, for your player.</p>}
+                      {where.inName.length > 0 && (
+                        <div className="name-fields">{where.inName.map((k) => nameField(k))}</div>
+                      )}
+                      {own[0]?.chapter !== null && own[0]?.chapter !== undefined ? (
+                        <div className="songs" role="group" aria-label={`${labels.song}s of ${v.title.value}`}>
+                          <div className="song song-head" aria-hidden="true">
+                            <span>No.</span>
+                            <span>{labels.song}</span>
+                            <span>File name</span>
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="single-file">
-                        <span className="panel-label">File name</span>
-                        <span className={own[0]?.name !== own[0]?.rawName ? 'tone-ok' : ''}>{own[0]?.name}</span>
+                          {v.songs.map((song, j) => (
+                            <div key={song.key} className="song">
+                              <span className="song-number">{String(j + 1).padStart(2, '0')}</span>
+                              <div className="song-edit">
+                                <input
+                                  className={song.changed ? 'field field-changed' : 'field'}
+                                  type="text"
+                                  aria-label={`${labels.song} ${j + 1}`}
+                                  value={song.value}
+                                  onChange={(e) => edit(song.key, e.target.value)}
+                                  onFocus={() => setFocus({ url, chapter: j })}
+                                />
+                                {song.changed && <span className="name-was">Was: {song.raw}</span>}
+                              </div>
+                              <div className="song-file">
+                                <span className={own[j]?.name !== own[j]?.rawName ? 'tone-ok' : ''}>{own[j]?.name}</span>
+                                {song.manual && (
+                                  <button type="button" className="link-button" onClick={() => undo(song.key)}>
+                                    Undo
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="single-file">
+                          <span className="panel-label">Saved as</span>
+                          <span className={own[0] && savedAs(own[0]) !== savedAs(own[0], true) ? 'tone-ok' : ''}>
+                            {own[0] ? savedAs(own[0]) : ''}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    {where.detailsOnly.length > 0 && (
+                      <div className="name-group name-group-details" role="group" aria-labelledby={`in-file-${i}`}>
+                        <h3 id={`in-file-${i}`} className="name-group-title">
+                          <TagIcon size={16} />
+                          Only inside the file
+                        </h3>
+                        <p className="name-group-note">Your player shows these. They do not change the folder or file name.</p>
+                        <div className="name-fields">{where.detailsOnly.map((k) => nameField(k))}</div>
                       </div>
                     )}
                   </div>
@@ -483,28 +534,37 @@ export function NamesScreen({
               <h2 id="tags-title" className="panel-title">
                 What your player will show
               </h2>
-              <p className="note">
-                The tags inside each file come from the same names, so fixing a name fixes both. Example:{' '}
-                <span className="mono">{focusFile.name}</span>
-              </p>
-              <dl className="summary-rows">
-                {[
-                  { k: 'Title', v: focusFile.tags.title },
-                  { k: labels.artist, v: focusFile.tags.artist },
-                  ...(focusFile.tags.track !== null
-                    ? [
-                        { k: labels.title, v: focusFile.tags.album },
-                        { k: 'Track', v: `${focusFile.tags.track} of ${focusFile.tags.tracks}` },
-                      ]
-                    : []),
-                  { k: 'Year', v: focusFile.tags.year || 'Not known' },
-                ].map((row) => (
-                  <div key={row.k} className="summary-row">
-                    <dt>{row.k}</dt>
-                    <dd>{row.v}</dd>
-                  </div>
-                ))}
-              </dl>
+              {!writesDetails ? (
+                <p className="note">
+                  Nothing: "Details inside the file" is off in step 2, so only the folder and file names are saved. Turn it on there
+                  to have your player show a title, {labels.artist.toLowerCase()} and year.
+                </p>
+              ) : (
+                <>
+                <p className="note">
+                  The details inside each file come from these names. Example:{' '}
+                  <span className="mono">{focusFile.name}</span>
+                </p>
+                <dl className="summary-rows">
+                  {[
+                    { k: 'Title', v: focusFile.tags.title },
+                    { k: labels.artist, v: focusFile.tags.artist },
+                    ...(focusFile.tags.track !== null
+                      ? [
+                          { k: labels.title, v: focusFile.tags.album },
+                          { k: 'Track', v: `${focusFile.tags.track} of ${focusFile.tags.tracks}` },
+                        ]
+                      : []),
+                    { k: 'Year', v: focusFile.tags.year || 'Not known' },
+                  ].map((row) => (
+                    <div key={row.k} className="summary-row">
+                      <dt>{row.k}</dt>
+                      <dd>{row.v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                </>
+              )}
             </section>
           )}
         </aside>

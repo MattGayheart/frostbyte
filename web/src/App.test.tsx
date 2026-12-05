@@ -815,7 +815,7 @@ describe('splitting and naming', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
     await screen.findByRole('heading', { name: 'Check the names before you save' })
-    expect(screen.getByText('File name').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat - 1080p')
+    expect(screen.getByText('Saved as').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat - 1080p.mp4')
     // The card is headed by the video's title, not something that reads like folders.
     expect(screen.getByText('Restoring a 1968 Wooden Sailboat', { selector: '.video-card-title' })).toBeTruthy()
     expect(screen.getByText(/^Harbor Light Workshop · 1 file/)).toBeTruthy()
@@ -836,7 +836,7 @@ describe('splitting and naming', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
     await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
-    expect(screen.getByText('File name').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat')
+    expect(screen.getByText('Saved as').nextElementSibling?.textContent).toBe('Restoring a 1968 Wooden Sailboat.mp4')
 
     // A new link starts from the setup saved last.
     await user.click(screen.getByRole('button', { name: 'Back to settings' }))
@@ -846,6 +846,44 @@ describe('splitting and naming', () => {
     await user.click(screen.getByRole('button', { name: 'Look it up' }))
     await waitFor(() =>
       expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\2026-03-14 - Restoring a 1968 Wooden Sailboat.mp4'),
+    )
+  })
+
+  it('says which names make the file name and which only go inside the file', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await user.click(await screen.findByRole('button', { name: 'Next: check the names' }))
+    await screen.findByRole('heading', { name: 'Check the names before you save' })
+
+    // The layout is just the title, with "Details inside the file" on.
+    const inName = screen.getByRole('group', { name: 'In the folder and file name' })
+    const inFile = screen.getByRole('group', { name: 'Only inside the file' })
+    expect(within(inName).getByLabelText('Title')).toBeTruthy()
+    expect(within(inName).queryByLabelText('Channel')).toBeNull()
+    expect(within(inFile).getByLabelText('Channel')).toBeTruthy()
+    expect(within(inFile).getByLabelText(/^Year/)).toBeTruthy()
+    expect(within(inFile).getByText('Your player shows these. They do not change the folder or file name.')).toBeTruthy()
+
+    // With the details off, a name the layout does not use would change nothing, so it is not asked for.
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }))
+    await user.click(await screen.findByRole('switch', { name: 'Details inside the file' }))
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    await screen.findByRole('heading', { name: 'Check the names before you save' })
+    expect(screen.queryByRole('group', { name: 'Only inside the file' })).toBeNull()
+    expect(screen.queryByLabelText('Channel')).toBeNull()
+    expect(screen.getByText(/"Details inside the file" is off in step 2/)).toBeTruthy()
+
+    // A layout that uses the channel and year moves them into the name.
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Channel / Title' }))
+    await user.click(screen.getByRole('button', { name: 'Add to File name' }))
+    await user.click(screen.getByRole('button', { name: /^\+ Year/ }))
+    await user.click(screen.getByRole('button', { name: 'Next: check the names' }))
+    const named = await screen.findByRole('group', { name: 'In the folder and file name' })
+    expect(within(named).getByLabelText('Channel')).toBeTruthy()
+    expect(within(named).getByLabelText(/^Year/)).toBeTruthy()
+    expect(screen.getByText('Saved as').nextElementSibling?.textContent).toBe(
+      'Harbor Light Workshop\\Restoring a 1968 Wooden Sailboat - 2026.mp4',
     )
   })
 })

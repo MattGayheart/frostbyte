@@ -1116,6 +1116,41 @@ a:hover {
   padding: 4px;
 }
 
+/* "In the folder and file name" and "Only inside the file": which names do what. */
+.name-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.name-group-details {
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.name-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.name-group-title svg {
+  color: var(--accent);
+}
+
+.name-group-note {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
 .single-file {
   display: flex;
   flex-wrap: wrap;

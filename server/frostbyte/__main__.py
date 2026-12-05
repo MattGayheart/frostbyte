@@ -13,7 +13,7 @@ import webbrowser
 
 import uvicorn
 
-from . import __version__, network, store
+from . import __version__, network, paths, store
 from .app import create_app
 
 # FrostByte listens only on this computer, unless "Allow phones on my network"
@@ -90,6 +90,82 @@ def _open_when_ready(server: uvicorn.Server, url: str) -> None:
         webbrowser.open(url)
 
 
+def _packaged() -> bool:
+    """True in the packaged Windows app, built with PyInstaller."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def _log_to_file() -> None:
+    """The packaged app has no window to print to, so messages go to a log file in the data folder."""
+    folder = paths.data_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    log = folder / "frostbyte.log"
+    try:
+        if log.exists() and log.stat().st_size > 1_000_000:
+            os.replace(log, log.with_suffix(".old.log"))
+    except OSError:
+        pass
+    stream = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - open for the whole run
+    sys.stdout = sys.stderr = stream
+
+
+def _tell(message: str) -> None:
+    """Report a problem: in a message box in the packaged app, otherwise in the terminal."""
+    print(message, file=sys.stderr, flush=True)
+    if _packaged() and sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, "FrostByte", 0x10)  # MB_ICONERROR
+
+
+def _frostbyte_answers(port: int) -> bool:
+    """True when the program on this port is FrostByte itself, already running."""
+    import httpx
+
+    try:
+        answer = httpx.get(f"http://127.0.0.1:{port}/api/health", headers={"Host": "localhost"}, timeout=3)
+        return answer.json().get("app", {}).get("name") == paths.APP_NAME
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def _phone_address(port: int):
+    """For the tray menu: the address phones can open, or None while they are not allowed."""
+
+    def address() -> str | None:
+        if not store.load_settings()["allow_network"]:
+            return None
+        found = network.addresses()
+        return f"http://{found[0].ip}:{port}" if found else None
+
+    return address
+
+
+def _run_with_tray(server: uvicorn.Server, url: str, port: int) -> int:
+    """Run the server in the background and the icon next to the clock in front, until Quit."""
+    from . import tray
+
+    thread = threading.Thread(target=server.run, name="frostbyte-server")
+    thread.start()
+    deadline = time.monotonic() + 30
+    while not server.started and thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    if not server.started:
+        server.should_exit = True
+        _tell(
+            f"FrostByte could not start on port {port}. Another program may be using it.\n\n"
+            f"The details are in {paths.data_dir() / 'frostbyte.log'}."
+        )
+        return 1
+    first_time = not store.settings_path().exists()
+    if first_time:
+        store.save_settings({})  # so the welcome note shows only once
+    tray.run(url, paths.web_dir() / "icon-192.png", _phone_address(port), first_time)
+    server.should_exit = True
+    thread.join(timeout=10)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="frostbyte", description="A friendly web UI for yt-dlp.")
     parser.add_argument(
@@ -101,14 +177,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-browser", action="store_true", help="do not open the browser automatically"
     )
+    parser.add_argument(
+        "--tray",
+        action="store_true",
+        help="run with an icon next to the clock instead of in this window (the packaged app does this)",
+    )
     parser.add_argument("--version", action="version", version=f"FrostByte {__version__}")
     args = parser.parse_args(argv)
+    with_tray = args.tray or _packaged()
+    if _packaged():
+        _log_to_file()
 
     port = _choose_port(args.port)
     url = f"http://localhost:{port}"
     phones_allowed = store.load_settings()["allow_network"]
     host = EVERYWHERE if phones_allowed else HOST
     if not _port_is_free(port):
+        if with_tray and _frostbyte_answers(port):
+            # Started a second time: show the one that is already running.
+            webbrowser.open(url)
+            return 0
+        if with_tray:
+            _tell(
+                f"Port {port} is already in use by another program, so FrostByte cannot start.\n\n"
+                f"Close the other program and start FrostByte again."
+            )
+            return 1
         print(
             f"Port {port} is already in use on this computer.\n"
             f"FrostByte may already be running: try opening {url} in your browser.\n"
@@ -121,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
     listeners = network.Listeners(everywhere=phones_allowed)
     app = create_app(port=port, port_is_free=port_is_free, listeners=listeners)
     listeners.set_starter(_listener_starter(app, port))
+    # Sites change often and yt-dlp keeps up, so see whether a newer one is out.
+    app.state.fetcher.check_latest()
     # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.
     atexit.register(app.state.queue.shutdown)
     server = uvicorn.Server(_config(app, host, port))
@@ -131,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     if phones_allowed:
         for address in network.addresses():
             print(f"Phones on your network can open http://{address.ip}:{port}")
+    if with_tray:
+        return _run_with_tray(server, url, port)
     print("Leave this window open while you use it. Press Ctrl+C here to stop it.", flush=True)
     server.run()
     return 0

@@ -107,3 +107,53 @@ def test_busy_port_gives_a_plain_message_instead_of_a_crash(monkeypatch, capsys)
     message = capsys.readouterr().err
     assert f"Port {port} is already in use" in message
     assert f"http://localhost:{port}" in message
+
+
+# --- The packaged app: an icon next to the clock instead of a window ---------
+
+
+class StartedServer(FakeServer):
+    started = True
+    should_exit = False
+
+
+def test_with_the_tray_the_server_runs_behind_the_icon_until_quit(monkeypatch):
+    from frostbyte import tools, tray
+
+    shown: list[tuple] = []
+    monkeypatch.setattr(entry.uvicorn, "Server", StartedServer)
+    monkeypatch.setattr(entry, "_port_is_free", lambda port: True)
+    monkeypatch.setattr(tools.Fetcher, "check_latest", lambda self: None)
+    monkeypatch.setattr(tray, "run", lambda *args: shown.append(args))
+    monkeypatch.delenv(entry.PORT_ENV, raising=False)
+
+    assert entry.main(["--tray", "--no-browser"]) == 0
+    url, image, phone_address, first_time = shown[0]
+    assert url == "http://localhost:8787"
+    assert image.name == "icon-192.png"
+    assert first_time is True
+    assert phone_address() is None  # phones are not allowed
+    assert FakeServer.last.ran and FakeServer.last.should_exit
+    # The welcome note is shown only the first time.
+    entry.main(["--tray", "--no-browser"])
+    assert shown[1][3] is False
+
+
+def test_starting_the_packaged_app_twice_shows_the_running_one(monkeypatch):
+    opened: list[str] = []
+    monkeypatch.setattr(entry, "_port_is_free", lambda port: False)
+    monkeypatch.setattr(entry, "_frostbyte_answers", lambda port: True)
+    monkeypatch.setattr(entry.webbrowser, "open", opened.append)
+    monkeypatch.delenv(entry.PORT_ENV, raising=False)
+    assert entry.main(["--tray"]) == 0
+    assert opened == ["http://localhost:8787"]
+
+
+def test_another_program_on_the_port_is_reported_in_plain_words(monkeypatch):
+    told: list[str] = []
+    monkeypatch.setattr(entry, "_port_is_free", lambda port: False)
+    monkeypatch.setattr(entry, "_frostbyte_answers", lambda port: False)
+    monkeypatch.setattr(entry, "_tell", told.append)
+    monkeypatch.delenv(entry.PORT_ENV, raising=False)
+    assert entry.main(["--tray"]) == 1
+    assert told[0].startswith("Port 8787 is already in use by another program")

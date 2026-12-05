@@ -58,7 +58,7 @@ So FrostByte does **not** bundle yt-dlp into its own program. Instead:
 
 - On first run it downloads the official yt-dlp program and an ffmpeg build into a `tools` folder inside its data folder.
 - It runs yt-dlp as a separate process: `--dump-single-json` to look up a link, and `--newline` with `--progress-template` to report progress.
-- Settings has an "Update downloader" button, and FrostByte checks for a newer yt-dlp on start. The official yt-dlp program can update itself with `-U`.
+- Settings has an "Update downloader" button, and FrostByte checks for a newer yt-dlp on start. It finds the newest version from where GitHub's "latest release" page redirects to, so no API limits apply, and says in Settings when one is out. The update downloads the official program again and checks it against the published checksum, as on first run, rather than using yt-dlp's own `-U`, so both paths share one checked download. It waits while downloads are running (Windows cannot replace a program that is in use), and leaves alone a yt-dlp set with `FROSTBYTE_YTDLP`.
 - People running from source can point FrostByte at their own yt-dlp and ffmpeg instead.
 
 All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
@@ -147,7 +147,8 @@ frostbyte/
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       memory.py       the last setup, presets and save locations (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
-      tray.py         tray icon for the packaged app
+      tray.py         the icon next to the clock, for the packaged app
+    packaging/      PyInstaller recipe, the app icon and the zip's "Read me.txt"
     tests/
     pyproject.toml
   web/            React app
@@ -159,7 +160,7 @@ frostbyte/
       access/         the PIN screen
       theme/          color and monochrome variables
     package.json
-  scripts/        start.ps1, start.sh, make_icons.py (home-screen icons), build-release.ps1
+  scripts/        start.ps1, start.sh, make_icons.py (icons), build-release.ps1, zip_release.py
   .github/workflows/release.yml
 ```
 
@@ -176,17 +177,24 @@ Each stage ends with something that runs and can be tried.
 | 4. Naming | The folder and file name builder, one file per chapter, tags, the "Check the names" screen with clean-ups, find and replace, the year check and the artist-spelling check. | An album playlist comes out as Artist / Album / 01 - Song with correct tags in a music player. **Done.** |
 | 5. Remembering | Presets with automatic matching and Custom, the preset manager, save locations, the Settings panel, and reopening where you left off. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. **Done.** |
-| 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. |
+| 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. **Built and tried**; published when the first version tag is pushed. |
 | 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer, a default preset per site. | As wanted. |
 
 ## How releases will be made
 
-1. Bump the version and push a tag such as `v0.1.0`.
-2. GitHub Actions builds the web screens, runs the tests, and packages the Windows app with PyInstaller.
+1. Bump the version (in `server/pyproject.toml` and `server/frostbyte/__init__.py`) and push a matching tag such as `v0.1.0`. The workflow refuses a tag that does not match.
+2. GitHub Actions runs the tests, then `scripts/build-release.ps1`: it builds the web screens and packages the Windows app with PyInstaller. Run by hand from the Actions tab, the workflow builds the zip without publishing it.
 3. The workflow attaches `FrostByte-windows.zip` and its SHA-256 checksum to a GitHub Release for that tag.
 4. The README's download steps always point at the latest release.
 
 The packaged app contains the server and the web screens. It downloads yt-dlp and ffmpeg itself on first run, which keeps the download small and those tools current.
+
+### The packaged app
+
+- **One folder, zipped.** `FrostByte.exe` sits next to an `_internal` folder holding Python, the server and the web screens. It has no console window.
+- **The icon next to the clock** shows it is running: click it to open FrostByte, right-click for the phone address and **Quit FrostByte**. The first start shows a short notification saying where the icon is. Starting `FrostByte.exe` while it already runs just opens the browser.
+- **Messages go to a log file**, `frostbyte.log` in the data folder, since there is no window. Problems that stop it starting, such as a port in use, are shown in a message box.
+- `--tray` gives the same behavior when running from source.
 
 ## Decisions
 

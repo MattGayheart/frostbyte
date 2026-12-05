@@ -2,8 +2,9 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: early build. Everything works from the source code; the ready-to-run download comes next.**
-> The screens and features are agreed and prototyped, and the app is being built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Stages 1 to 6 are done: FrostByte starts from the source code, opens in your browser, fetches the two helper tools it needs, looks up a pasted link, lets you build the folder and file names (including one file per chapter, with tags), lets you check and fix every name, and downloads with live progress. It keeps presets and your own save folders, reopens with the settings you used last, and can be opened from a phone on your Wi-Fi, with an optional PIN. The packaged Windows download comes in the next stage. The rest of this page describes how the finished app will work.
+> **Status: first release.** Every feature in [docs/FEATURES.md](docs/FEATURES.md) is built, and FrostByte comes as a ready-to-run Windows download. It was built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Packages for macOS and Linux, and a Docker image for home servers, may come later.
+
+![FrostByte on a PC: a looked-up video, the choices, and "Ready to go"](docs/images/desktop.png)
 
 ## What it does
 
@@ -30,20 +31,39 @@ FrostByte is a small program that runs on the computer where you want your files
 
 ## Getting FrostByte
 
-There will be two ways to get it. The download is not available yet. Running from the source code works today, as far as the app has been built.
+There are two ways to get it: download the Windows app, or run it from the source code.
 
 ### 1. Download it (no programming needed)
 
-This is the route for most people.
+This is the route for most people. It needs Windows 10 or 11, 64-bit.
 
-1. Go to the [Releases page](https://github.com/MattGayheart/frostbyte/releases).
-2. Download the latest `FrostByte-windows.zip`.
-3. Unzip it anywhere and double-click `FrostByte.exe`.
-4. Your browser opens FrostByte. On first run it fetches the two helper tools it needs (yt-dlp and ffmpeg).
+1. Go to the [latest release](https://github.com/MattGayheart/frostbyte/releases/latest) and download **FrostByte-windows.zip** (about 25 MB).
+2. Right-click the zip and choose **Extract All**. Put the folder anywhere you like, such as Documents. Keep everything in the `FrostByte` folder together.
+3. Open the folder and double-click **FrostByte.exe**.
+4. Windows shows **"Windows protected your PC"** the first time, because FrostByte is not code-signed (see [why](docs/PLAN.md#unsigned-releases)). Choose **More info**, then **Run anyway**. It does not ask again.
+5. Your browser opens FrostByte. Press **Get the helper tools**: FrostByte fetches yt-dlp and ffmpeg (about 115 MB) and checks each one against its published checksum. When both say **Ready**, paste a link and go.
 
-Windows will show a "Windows protected your PC" message the first time, because FrostByte is not code-signed. Choose **More info**, then **Run anyway**. Each release lists a checksum for the zip, so you can check that your download is the real one.
+![The first-run card: FrostByte asks to fetch its two helper tools](docs/images/first-run.png)
 
-No release has been published yet. This section will be updated with screenshots when the first one is.
+FrostByte has no window of its own. While it runs, its orange icon sits next to the clock (it may be under the ^ arrow). **Click the icon** to open FrostByte in your browser again. **Right-click it** and choose **Quit FrostByte** to stop it. Starting FrostByte.exe while it is already running just opens it.
+
+**Check that your download is the real one (optional).** Each release lists the SHA-256 checksum of the zip. In the folder you saved it to, run this in PowerShell and compare the result with the one on the release page:
+
+```powershell
+(Get-FileHash FrostByte-windows.zip).Hash.ToLower()
+```
+
+The zip is built by GitHub Actions from the tagged source code ([the workflow](.github/workflows/release.yml)), never on someone's own computer.
+
+**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new zip and replace the old folder: your settings and presets are kept.
+
+**If something goes wrong:**
+
+- *Microsoft Defender or another antivirus flags it.* Unsigned apps packaged like this one are sometimes flagged by mistake. You can check the zip's checksum as above. Please [open an issue](https://github.com/MattGayheart/frostbyte/issues) so it can be reported as a false positive.
+- *A message says the port is in use.* Another program is using port 8787. Close it, or change FrostByte's port in Settings.
+- *FrostByte does not open, or stops.* Its log is `%APPDATA%\FrostByte\frostbyte.log`. Include it if you open an issue.
+
+**To remove FrostByte,** quit it, then delete its folder and `%APPDATA%\FrostByte` (your settings, presets and helper tools). Files you downloaded stay where they were saved.
 
 ### 2. Run it from the source code
 
@@ -73,7 +93,7 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**What works so far:** the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), step 3 (one file per video or one file per chapter, and the folder and file name builder with a live preview), the "Ready to go" summary with the equivalent yt-dlp command, the "Check the names" screen (clean-ups, find and replace, the year and artist-spelling checks, hand edits and the tags your music player will show), and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations (the **Change** link in the header). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Presets fill in steps 1 to 3, the name clean-ups and the save location in one go. Six starters come ready (Music albums, Movies, Quick video, Podcasts, Lectures by chapter and Small phone copies), and **Save as a preset** keeps your own. Also the Settings panel with the Color and Monochrome themes, the preset manager, phones and tablets, what is remembered, the port and the helper tool versions. Your presets, save locations, theme and last settings are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
+**A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the five extras), step 3 (one file per video or one file per chapter, and the folder and file name builder with a live preview), the "Ready to go" summary with the equivalent yt-dlp command, the "Check the names" screen (clean-ups, find and replace, the year and artist-spelling checks, hand edits and the tags your music player will show), and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations (the **Change** link in the header). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Presets fill in steps 1 to 3, the name clean-ups and the save location in one go. Six starters come ready (Music albums, Movies, Quick video, Podcasts, Lectures by chapter and Small phone copies), and **Save as a preset** keeps your own. Also the Settings panel with the Color and Monochrome themes, the preset manager, phones and tablets, what is remembered, the port and the helper tool versions. Your presets, save locations, theme and last settings are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
 
 **To stop it,** press Ctrl+C in the window the script is running in.
 
@@ -81,12 +101,14 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 
 FrostByte only answers on the computer it runs on until you let phones in.
 
+<img src="docs/images/phone.png" alt="FrostByte on a phone, with the name being built pinned to the bottom of the screen" width="300" align="right">
+
 1. On the computer, open **Settings** and turn on **Allow phones on my network**. You do not need to restart FrostByte.
 2. Scan the QR code with your phone's camera, or type the address shown (it looks like `http://192.168.1.20:8787`). The phone must be on the same Wi-Fi.
 3. To keep out other people on the same Wi-Fi, set a **PIN** in the same place. Each phone asks for it once.
 4. To open FrostByte like an app, add it to your home screen: on an iPhone, tap Share, then **Add to Home Screen**; on Android, tap the ⋮ menu, then **Add to Home screen**.
 
-The first time, Windows may ask whether to let Python through the firewall. Choose **Allow**, on private networks only. If the phone cannot open the address, that is the first thing to check.
+The first time, Windows may ask whether to let FrostByte (or Python, when you run it from the source code) through the firewall. Choose **Allow**, on private networks only. If the phone cannot open the address, that is the first thing to check.
 
 **Do not forward a port to FrostByte on your router.** It is made for your home network, not the open internet. To use it away from home, install [Tailscale](https://tailscale.com/) on the computer and the phone: FrostByte then shows a second address that works from anywhere, only for your own devices.
 
@@ -96,6 +118,7 @@ A few extras, if you need them:
 | --- | --- |
 | Use a different port | Change it in **Settings**, then restart FrostByte. For one run only, add `--port 9000` after the script name |
 | Not open the browser | Add `--no-browser` after the script name |
+| Run with an icon next to the clock, like the downloaded app | Add `--tray` after the script name |
 | Use your own yt-dlp or ffmpeg | Set `FROSTBYTE_YTDLP` or `FROSTBYTE_FFMPEG` to the program's full path |
 | Keep FrostByte's data somewhere else | Set `FROSTBYTE_DATA_DIR` to a folder |
 
@@ -116,11 +139,12 @@ npm test
 | `prototype/` | The clickable design prototype the app is being built from |
 | `server/` | The program that runs on the computer and does the downloading |
 | `web/` | The screens you see in the browser |
-| `scripts/` | The start scripts. Build and release scripts come later |
+| `scripts/` | The start scripts, the release build and the icon drawing script |
+| `.github/workflows/` | The release workflow that builds the Windows zip |
 
 ## Roadmap
 
-See [docs/PLAN.md](docs/PLAN.md) for the design decisions, the build stages and how releases will be produced.
+See [docs/PLAN.md](docs/PLAN.md) for the design decisions, the build stages and how releases are made.
 
 ## Using it responsibly
 

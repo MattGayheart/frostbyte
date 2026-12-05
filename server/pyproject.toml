@@ -29,3 +29,8 @@ testpaths = ["tests"]
 dev = [
     "pytest>=9.2.0",
 ]
+package = [
+    "pillow>=13.0.0",
+    "pyinstaller>=6.22.3",
+    "pystray>=0.19.5",
+]

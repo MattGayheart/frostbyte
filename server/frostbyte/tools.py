@@ -43,6 +43,8 @@ FFMPEG = "ffmpeg"
 
 YTDLP_RELEASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
 YTDLP_CHECKSUMS = "SHA2-256SUMS"
+# Redirects to the page of the newest release, whose address ends in its version.
+YTDLP_LATEST = "https://github.com/yt-dlp/yt-dlp/releases/latest"
 FFMPEG_RELEASE = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/"
 FFMPEG_CHECKSUMS = "checksums.sha256"
 
@@ -492,8 +494,28 @@ _INSTALLERS: dict[str, Callable[[httpx.Client, Progress | None], Path]] = {
 # --------------------------------------------------------------------------
 
 
+def version_key(version: str) -> tuple[int, ...]:
+    """yt-dlp versions are dates, such as 2026.11.23, sometimes with a build number after."""
+    return tuple(int(part) for part in re.findall(r"\d+", version))
+
+
+def is_newer(candidate: str, current: str) -> bool:
+    return version_key(candidate) > version_key(current)
+
+
+def latest_ytdlp(client: httpx.Client) -> str | None:
+    """The newest yt-dlp version published, or None when it cannot be found out."""
+    try:
+        response = client.head(YTDLP_LATEST)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        return None
+    tag = response.url.path.rstrip("/").rsplit("/", 1)[-1]
+    return tag if re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?", tag) else None
+
+
 def _idle() -> dict:
-    return {"state": "idle", "received": 0, "total": 0, "error": None, "detail": None}
+    return {"state": "idle", "received": 0, "total": 0, "error": None, "detail": None, "note": None}
 
 
 class Fetcher:
@@ -509,6 +531,57 @@ class Fetcher:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._progress: dict[str, dict] = {key: _idle() for key in TOOLS}
+        self._latest: str | None = None
+
+    @property
+    def latest(self) -> str | None:
+        """The newest yt-dlp version published, once it has been checked."""
+        return self._latest
+
+    def check_latest(self) -> None:
+        """Find out, in the background, whether a newer yt-dlp is out. Done when FrostByte starts."""
+
+        def check() -> None:
+            try:
+                with self._client_factory() as client:
+                    found = latest_ytdlp(client)
+            except Exception:  # noqa: BLE001 - being offline must never stop FrostByte
+                found = None
+            if found:
+                self._latest = found
+
+        threading.Thread(target=check, name="frostbyte-update-check", daemon=True).start()
+
+    def update(self) -> bool:
+        """Fetch the newest yt-dlp, even though one is installed. False if a fetch is already running."""
+        with self._lock:
+            if self.running:
+                return False
+            for key in TOOLS:
+                self._progress[key] = _idle()
+            self._progress[YTDLP]["state"] = "waiting"
+            self._thread = threading.Thread(target=self._update, name="frostbyte-update", daemon=True)
+            self._thread.start()
+            return True
+
+    def _update(self) -> None:
+        current = status(YTDLP)
+        try:
+            with self._client_factory() as client:
+                newest = latest_ytdlp(client)
+        except Exception:  # noqa: BLE001
+            newest = None
+        if newest:
+            self._latest = newest
+        if newest and current.source == "app" and current.version and not is_newer(newest, current.version):
+            self._set(YTDLP, state="done", note=f"yt-dlp is up to date ({current.version}).")
+            return
+        self._run([YTDLP])
+        if self.snapshot()[YTDLP]["state"] == "done":
+            version = status(YTDLP).version
+            if version and (not self._latest or is_newer(version, self._latest)):
+                self._latest = version
+            self._set(YTDLP, note=f"Updated yt-dlp to {version}." if version else None)
 
     def snapshot(self) -> dict[str, dict]:
         with self._lock:

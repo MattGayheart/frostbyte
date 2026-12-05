@@ -26,7 +26,7 @@ export default function App() {
 
 function Main() {
   const memory = useMemory()
-  const { health, error, checking, fetching, check, getTools } = useHealth()
+  const { health, error, checking, fetching, check, getTools, update } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [screen, setScreen] = useState<'settings' | 'names'>('settings')
@@ -74,7 +74,7 @@ function Main() {
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
-        {settingsOpen && <SettingsPanel memory={memory} health={health} onDone={() => setSettingsOpen(false)} />}
+        {settingsOpen && <SettingsPanel memory={memory} health={health} onUpdate={update} onDone={() => setSettingsOpen(false)} />}
         {saveOpen && (
           <SaveLocationsPanel
             memory={memory}

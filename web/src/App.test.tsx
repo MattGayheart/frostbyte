@@ -1191,3 +1191,32 @@ describe('on a phone', () => {
     expect(await screen.findByText('Found a video')).toBeTruthy()
   })
 })
+
+describe('updating the downloader', () => {
+  it('says when a newer yt-dlp is out and updates it from Settings', async () => {
+    const outdated: Health = {
+      ...READY,
+      tools: { ...READY.tools, ytdlp: { ...READY.tools.ytdlp, latest: '2026.12.01', update_available: true } },
+    }
+    const fetchMock = serverAnswers(outdated)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('A newer yt-dlp is out: 2026.12.01.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Update downloader' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/tools/update', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('explains when it cannot update now', async () => {
+    const fetchMock = serverAnswers(READY)
+    const fallback = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (path: string, init?: RequestInit) =>
+      path === '/api/tools/update' ? json({ detail: 'Wait for the downloads to finish, then update yt-dlp.' }, 409) : fallback(path, init),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Update downloader' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Wait for the downloads to finish, then update yt-dlp.')
+  })
+})

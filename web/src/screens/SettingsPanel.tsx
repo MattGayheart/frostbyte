@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getSettings, saveSettings, type Health, type Preset, type Settings } from '../api.ts'
+import { getSettings, isBusy, saveSettings, type Health, type Preset, type Settings } from '../api.ts'
 import { BinIcon, PencilIcon } from '../components/icons.tsx'
 import { describeSetup, matchPreset, presetDescription, presetName } from '../presets/setup.ts'
 import { THEMES } from '../theme/theme.ts'
@@ -10,6 +10,8 @@ import { PresetStatus } from './PresetCard.tsx'
 interface SettingsPanelProps {
   memory: Memory
   health: Health | null
+  /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start. */
+  onUpdate: () => Promise<string | null>
   onDone: () => void
 }
 
@@ -17,7 +19,7 @@ interface SettingsPanelProps {
  * The Settings panel, opened from the header: Appearance, presets, phones and
  * tablets, what is remembered, the port and the helper tools.
  */
-export function SettingsPanel({ memory, health, onDone }: SettingsPanelProps) {
+export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
   return (
     <section className="card" aria-labelledby="settings-title" id="settings-panel" tabIndex={-1}>
@@ -48,21 +50,7 @@ export function SettingsPanel({ memory, health, onDone }: SettingsPanelProps) {
       <PhoneAccess />
       <Remembered />
       <PortSetting />
-      {health && (
-        <>
-          <h3 className="panel-label">Helper tools</h3>
-          <ul className="tool-list">
-            {[health.tools.ytdlp, health.tools.ffmpeg].map((tool) => (
-              <li key={tool.key}>
-                <span className="tool-name">{tool.name}</span>{' '}
-                <span className="tool-version">
-                  {tool.state === 'ready' ? tool.version : tool.state === 'broken' ? 'Not working' : 'Not installed yet'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {health && <HelperTools health={health} onUpdate={onUpdate} />}
     </section>
   )
 }
@@ -351,5 +339,73 @@ function PortSetting() {
         </p>
       )}
     </form>
+  )
+}
+
+/** The two helper tools and their versions, and "Update downloader" for yt-dlp. */
+function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Promise<string | null> }) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const [asked, setAsked] = useState(false)
+  const ytdlp = health.tools.ytdlp
+  const progress = ytdlp.download
+  const busy = isBusy(ytdlp)
+  const custom = ytdlp.source === 'custom'
+  const percent = progress.total > 0 ? Math.floor((progress.received / progress.total) * 100) : null
+
+  async function update() {
+    setProblem(null)
+    setAsked(true)
+    setProblem(await onUpdate())
+  }
+
+  let line: string | null = null
+  if (busy) line = progress.state === 'waiting' ? 'Checking for a newer yt-dlp…' : `Downloading yt-dlp…${percent !== null ? ` ${percent}%` : ''}`
+  else if (asked && progress.state === 'done' && progress.note) line = progress.note
+  else if (ytdlp.update_available && ytdlp.latest) line = `A newer yt-dlp is out: ${ytdlp.latest}.`
+
+  return (
+    <>
+      <h3 className="panel-label">Helper tools</h3>
+      <ul className="tool-list">
+        {[ytdlp, health.tools.ffmpeg].map((tool) => (
+          <li key={tool.key}>
+            <span className="tool-name">{tool.name}</span>{' '}
+            <span className="tool-version">
+              {tool.state === 'ready' ? tool.version : tool.state === 'broken' ? 'Not working' : 'Not installed yet'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="note">
+        yt-dlp does the downloading. Sites change often and yt-dlp keeps up with them, so if links stop working, update
+        it.
+      </p>
+      <div className="field-row">
+        <button
+          type="button"
+          className={ytdlp.update_available ? 'button button-primary' : 'button button-secondary'}
+          disabled={busy || custom || ytdlp.state === 'missing'}
+          onClick={() => void update()}
+        >
+          {busy ? 'Updating…' : 'Update downloader'}
+        </button>
+      </div>
+      {custom && <p className="note">FrostByte is using your own copy of yt-dlp. Update that copy yourself.</p>}
+      {line && (
+        <p className={ytdlp.update_available && !busy && !asked ? 'note tone-warn' : 'note'} role="status">
+          {line}
+        </p>
+      )}
+      {asked && progress.state === 'failed' && progress.error && (
+        <p className="field-problem" role="alert">
+          {progress.error}
+        </p>
+      )}
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
   )
 }

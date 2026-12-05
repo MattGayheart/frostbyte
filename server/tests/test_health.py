@@ -140,3 +140,60 @@ def test_version_matches_pyproject():
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     declared = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
     assert declared == __version__
+
+
+class StubFetcher(tools.Fetcher):
+    """Knows the newest version without going online, and records update requests."""
+
+    def __init__(self, latest: str | None = None, busy: bool = False) -> None:
+        super().__init__()
+        self._latest = latest
+        self.updates = 0
+        self._busy = busy
+
+    def update(self) -> bool:
+        self.updates += 1
+        return not self._busy
+
+
+def test_health_says_when_a_newer_yt_dlp_is_out(installed, no_web: Path):
+    client = client_for(create_app(web_dir=no_web, fetcher=StubFetcher("2026.12.01")))
+    ytdlp = client.get("/api/health").json()["tools"]["ytdlp"]
+    assert ytdlp["latest"] == "2026.12.01"
+    assert ytdlp["update_available"] is True
+    current = client_for(create_app(web_dir=no_web, fetcher=StubFetcher("2026.11.23"))).get("/api/health").json()
+    assert current["tools"]["ytdlp"]["update_available"] is False
+    unknown = client_for(create_app(web_dir=no_web, fetcher=StubFetcher(None))).get("/api/health").json()
+    assert unknown["tools"]["ytdlp"]["latest"] is None
+
+
+def test_update_downloader_starts_an_update(installed, no_web: Path):
+    fetcher = StubFetcher("2026.12.01")
+    response = client_for(create_app(web_dir=no_web, fetcher=fetcher)).post("/api/tools/update")
+    assert response.status_code == 202
+    assert fetcher.updates == 1
+
+
+def test_update_downloader_waits_for_downloads_to_finish(installed, no_web: Path):
+    class Busy:
+        def busy(self) -> bool:
+            return True
+
+    fetcher = StubFetcher("2026.12.01")
+    response = client_for(create_app(web_dir=no_web, fetcher=fetcher, queue=Busy())).post("/api/tools/update")  # type: ignore[arg-type]
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Wait for the downloads to finish, then update yt-dlp."
+    assert fetcher.updates == 0
+
+
+def test_update_downloader_leaves_a_custom_yt_dlp_alone(installed, no_web: Path, monkeypatch, fake_run):
+    custom = installed[tools.YTDLP].with_name("my-yt-dlp.exe")
+    custom.write_bytes(b"mine")
+    fake_run.set(custom, "2026.11.23\n")
+    monkeypatch.setenv("FROSTBYTE_YTDLP", str(custom))
+    fetcher = StubFetcher("2026.12.01")
+    client = client_for(create_app(web_dir=no_web, fetcher=fetcher))
+    assert client.get("/api/health").json()["tools"]["ytdlp"]["update_available"] is False
+    response = client.post("/api/tools/update")
+    assert response.status_code == 409
+    assert "FROSTBYTE_YTDLP" in response.json()["detail"]

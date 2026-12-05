@@ -1,4 +1,4 @@
-"""Draws FrostByte's home-screen icons as PNG files in web/public.
+"""Draws FrostByte's icons: the home-screen PNGs in web/public and the Windows app icon.
 
 The mark is the same as favicon.svg: an arrow coming down onto a line, on an
 orange rounded square. Run it again after changing the design:
@@ -15,7 +15,11 @@ import struct
 import zlib
 from pathlib import Path
 
-PUBLIC = Path(__file__).resolve().parent.parent / "web" / "public"
+REPO = Path(__file__).resolve().parent.parent
+PUBLIC = REPO / "web" / "public"
+# The icon of FrostByte.exe, used by the packaged Windows app.
+APP_ICON = REPO / "server" / "packaging" / "FrostByte.ico"
+APP_ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 ORANGE = (0xFF, 0x8A, 0x3D)
 INK = (0x1B, 0x10, 0x05)
@@ -94,10 +98,25 @@ ICONS = {
 }
 
 
+def _ico(images: list[tuple[int, bytes]]) -> bytes:
+    """A Windows .ico holding PNG images, which Windows Vista and later read."""
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset = len(header) + 16 * len(images)
+    entries, data = b"", b""
+    for size, png in images:
+        side = 0 if size >= 256 else size  # 0 means 256
+        entries += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(png), offset + len(data))
+        data += png
+    return header + entries + data
+
+
 def main() -> None:
     for name, (size, rounded) in ICONS.items():
         (PUBLIC / name).write_bytes(draw(size, rounded))
         print(f"Wrote {name} ({size} x {size})")
+    APP_ICON.parent.mkdir(parents=True, exist_ok=True)
+    APP_ICON.write_bytes(_ico([(size, draw(size, True)) for size in APP_ICON_SIZES]))
+    print(f"Wrote {APP_ICON.name} ({', '.join(map(str, APP_ICON_SIZES))})")
 
 
 if __name__ == "__main__":

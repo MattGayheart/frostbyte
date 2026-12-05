@@ -1,0 +1,27 @@
+FrostByte
+=========
+
+A friendly way to save videos and music to this computer.
+
+To start it, double-click FrostByte.exe. Your browser opens FrostByte, and
+its icon appears next to the clock. Click the icon to open FrostByte again,
+or right-click it and choose Quit FrostByte to stop it.
+
+The first time:
+
+- Windows may say "Windows protected your PC", because FrostByte is not
+  code-signed. Choose More info, then Run anyway.
+- FrostByte fetches the two helper tools it needs, yt-dlp and ffmpeg
+  (about 115 MB). Press "Get the helper tools" and wait for both to say Ready.
+
+Keep this folder together: FrostByte.exe needs the _internal folder next to
+it. You can put the folder anywhere, for example in Documents.
+
+To use FrostByte from your phone, open Settings and turn on "Allow phones on
+my network". Windows may then ask whether to let FrostByte through the
+firewall: choose Allow, on private networks.
+
+Your settings, presets and the helper tools are kept in
+%APPDATA%\FrostByte. Delete that folder to start afresh.
+
+More help: https://github.com/MattGayheart/frostbyte

@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import tarfile
+import threading
 import zipfile
 from pathlib import Path
 
@@ -458,3 +459,95 @@ def test_fetcher_does_nothing_when_everything_is_ready(installed, monkeypatch):
     fetcher = tools.Fetcher(client_factory=lambda: fake_release({}))
     assert fetcher.start() == []
     assert not fetcher.running
+
+
+# --------------------------------------------------------------------------
+# Updating yt-dlp
+# --------------------------------------------------------------------------
+
+
+def latest_release(version: str, files: dict[str, bytes] | None = None) -> httpx.Client:
+    """A release site whose "latest" page redirects to the given version."""
+    files = dict(files or {})
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        requested.append(url)
+        if url == tools.YTDLP_LATEST:
+            return httpx.Response(302, headers={"Location": f"https://github.com/yt-dlp/yt-dlp/releases/tag/{version}"})
+        if url.endswith(f"/releases/tag/{version}"):
+            return httpx.Response(200)
+        if url in files:
+            return httpx.Response(200, content=files[url])
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    client.requested = requested  # type: ignore[attr-defined]
+    return client
+
+
+@pytest.mark.parametrize(
+    ("candidate", "current", "newer"),
+    [("2026.12.01", "2026.11.23", True), ("2026.11.23", "2026.11.23", False), ("2026.11.23.12", "2026.11.23", True),
+     ("2026.2.1", "2026.11.23", False), ("2027.01.02", "2026.12.31", True)],
+)
+def test_versions_compare_as_dates(candidate: str, current: str, newer: bool):
+    assert tools.is_newer(candidate, current) is newer
+
+
+def test_the_latest_version_is_read_from_the_release_address():
+    with latest_release("2026.12.01") as client:
+        assert tools.latest_ytdlp(client) == "2026.12.01"
+    with fake_release({}) as client:  # offline, or the page has gone
+        assert tools.latest_ytdlp(client) is None
+
+
+def test_checking_on_start_remembers_the_newest_version():
+    fetcher = tools.Fetcher(client_factory=lambda: latest_release("2026.12.01"))
+    assert fetcher.latest is None
+    fetcher.check_latest()
+    for _ in range(100):
+        if fetcher.latest:
+            break
+        threading.Event().wait(0.02)
+    assert fetcher.latest == "2026.12.01"
+
+
+def test_updating_fetches_the_newest_yt_dlp(installed, fake_run: FakeRun, ytdlp_release, monkeypatch):
+    def factory() -> httpx.Client:
+        return latest_release("2026.12.01", ytdlp_release)
+
+    # The new download reports the new version.
+    fake_run.set(tools.app_path(tools.YTDLP), "2026.11.23\n")
+    fetcher = tools.Fetcher(client_factory=factory)
+    real_install = tools._INSTALLERS[tools.YTDLP]
+
+    def install(client, progress=None):
+        dest = real_install(client, progress)
+        fake_run.set(dest, "2026.12.01\n")
+        return dest
+
+    monkeypatch.setitem(tools._INSTALLERS, tools.YTDLP, install)
+    assert fetcher.update()
+    fetcher.wait(10)
+    progress = fetcher.snapshot()[tools.YTDLP]
+    assert progress["state"] == "done"
+    assert progress["note"] == "Updated yt-dlp to 2026.12.01."
+    assert tools.app_path(tools.YTDLP).read_bytes() == ytdlp_release[tools.YTDLP_RELEASE + "yt-dlp-test"]
+
+
+def test_updating_when_already_up_to_date_downloads_nothing(installed, ytdlp_release):
+    clients: list[httpx.Client] = []
+
+    def factory() -> httpx.Client:
+        clients.append(latest_release("2026.11.23", ytdlp_release))
+        return clients[-1]
+
+    fetcher = tools.Fetcher(client_factory=factory)
+    assert fetcher.update()
+    fetcher.wait(10)
+    progress = fetcher.snapshot()[tools.YTDLP]
+    assert progress["state"] == "done"
+    assert progress["note"] == "yt-dlp is up to date (2026.11.23)."
+    assert all("SHA2-256SUMS" not in url for client in clients for url in client.requested)

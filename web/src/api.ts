@@ -9,6 +9,8 @@ export interface ToolDownload {
   total: number
   error: string | null
   detail: string | null
+  /** After an update: "Updated yt-dlp to …" or "yt-dlp is up to date (…)". */
+  note?: string | null
 }
 
 export interface ToolStatus {
@@ -21,6 +23,9 @@ export interface ToolStatus {
   can_download: boolean
   help: string | null
   download: ToolDownload
+  /** The newest yt-dlp published, once FrostByte has checked. */
+  latest?: string | null
+  update_available?: boolean
 }
 
 export interface Health {
@@ -55,6 +60,11 @@ export function getHealth(): Promise<Health> {
 /** Ask the server to download whichever helper tools are missing. */
 export function fetchTools(): Promise<Health> {
   return request('/api/tools/fetch', { method: 'POST' })
+}
+
+/** Fetch the newest yt-dlp. Rejects with the server's reason when it cannot now. */
+export function updateDownloader(): Promise<Health> {
+  return send<Health>('/api/tools/update', { method: 'POST' })
 }
 
 export function isBusy(tool: ToolStatus): boolean {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchTools, getHealth, isBusy, type Health } from './api.ts'
+import { fetchTools, getHealth, isBusy, updateDownloader, type Health } from './api.ts'
 
 const UNREACHABLE =
   'This page cannot reach FrostByte. Make sure it is still running on the computer, then try again.'
@@ -14,6 +14,8 @@ export interface HealthState {
   fetching: boolean
   check: () => void
   getTools: () => void
+  /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start, or null. */
+  update: () => Promise<string | null>
 }
 
 /** Keeps the server's status up to date, checking more often while tools download. */
@@ -66,5 +68,14 @@ export function useHealth(): HealthState {
     fetching,
     check: useCallback(() => void run(getHealth), [run]),
     getTools: useCallback(() => void run(fetchTools), [run]),
+    update: useCallback(async () => {
+      try {
+        const answer = await updateDownloader()
+        if (alive.current) setHealth(answer)
+        return null
+      } catch (error) {
+        return error instanceof Error ? error.message : 'Could not update yt-dlp. Try again.'
+      }
+    }, []),
   }
 }

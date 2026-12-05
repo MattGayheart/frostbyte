@@ -58,7 +58,16 @@ def health_report(fetcher: tools.Fetcher) -> dict:
     for key in tools.TOOLS:
         entry = tools.status(key).as_dict()
         entry["download"] = progress[key]
+        entry["latest"] = None
+        entry["update_available"] = False
         report[key] = entry
+    ytdlp_entry = report[tools.YTDLP]
+    latest = fetcher.latest
+    if latest:
+        ytdlp_entry["latest"] = latest
+        ytdlp_entry["update_available"] = bool(
+            ytdlp_entry["version"] and ytdlp_entry["source"] != "custom" and tools.is_newer(latest, ytdlp_entry["version"])
+        )
     return {
         "app": {"name": paths.APP_NAME, "version": __version__},
         "ready": all(entry["state"] == "ready" for entry in report.values()),
@@ -217,6 +226,21 @@ def create_app(
     def fetch_tools() -> dict:
         """Start downloading whichever tools are missing. Progress shows in /api/health."""
         app.state.fetcher.start()
+        return health_report(app.state.fetcher)
+
+    @app.post("/api/tools/update", status_code=202)
+    def update_downloader() -> dict:
+        """Fetch the newest yt-dlp into FrostByte's tools folder. Progress shows in /api/health."""
+        current = tools.status(tools.YTDLP)
+        if current.source == "custom":
+            raise HTTPException(
+                status_code=409,
+                detail=f"FrostByte is using the yt-dlp set in {tools.TOOLS[tools.YTDLP].env}. Update that copy yourself.",
+            )
+        if app.state.queue.busy():
+            raise HTTPException(status_code=409, detail="Wait for the downloads to finish, then update yt-dlp.")
+        if not app.state.fetcher.update():
+            raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
         return health_report(app.state.fetcher)
 
     @app.post("/api/lookup")

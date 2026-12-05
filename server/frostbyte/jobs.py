@@ -313,6 +313,11 @@ class Queue:
             if self._current is not None:
                 self._current.cancel()
 
+    def busy(self) -> bool:
+        """True while a download is running or waiting to start."""
+        with self._lock:
+            return any(job.state in ("waiting", "downloading", "finishing") for job in self._jobs)
+
     def failed_count(self) -> int:
         with self._lock:
             return sum(1 for job in self._jobs if job.state == "failed")

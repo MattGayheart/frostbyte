@@ -8,7 +8,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive (Official Video)", "channel": "Wanderer", "uploadDate": "2024-05-01", "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": [], "name": "Coastline Drive", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "track": null, "tracks": null, "year": "2024" } }
+        { "chapter": null, "folders": [], "name": "Coastline Drive", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "2024" } }
       ]
     },
     {
@@ -18,7 +18,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive (Official Video)", "channel": "Wanderer", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": ["Road Trips"], "name": "03 - Coastline Drive", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": ["Road Trips"], "name": "03 - Coastline Drive", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     },
     {
@@ -28,7 +28,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/7", "index": 7, "title": "Seven", "channel": "Wanderer", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": [], "name": "007 - Seven", "tags": { "title": "Seven", "artist": "Wanderer", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": [], "name": "007 - Seven", "tags": { "title": "Seven", "artist": "Wanderer", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     },
     {
@@ -38,7 +38,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive", "channel": "Wanderer", "uploadDate": "2024-05-01", "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": ["Wanderer"], "name": "2024-05-01_Coastline Drive_1080p", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "track": null, "tracks": null, "year": "2024" } }
+        { "chapter": null, "folders": ["Wanderer"], "name": "2024-05-01_Coastline Drive_1080p", "tags": { "title": "Coastline Drive", "artist": "Wanderer", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "2024" } }
       ]
     },
     {
@@ -48,7 +48,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": true, "replacements": [] },
       "video": { "url": "https://example.com/a/1", "index": 1, "title": "HARBOR LIGHTS - low tide [Full Album]", "channel": "Uploads", "uploadDate": "2020-01-02", "releaseYear": "1999", "chapters": null },
       "files": [
-        { "chapter": null, "folders": ["Harbor Lights"], "name": "Low Tide", "tags": { "title": "Low Tide", "artist": "Harbor Lights", "album": "", "track": null, "tracks": null, "year": "1999" } }
+        { "chapter": null, "folders": ["Harbor Lights"], "name": "Low Tide", "tags": { "title": "Low Tide", "artist": "Harbor Lights", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "1999" } }
       ]
     },
     {
@@ -65,9 +65,9 @@
         ]
       },
       "files": [
-        { "chapter": 0, "folders": ["Paper Moons", "Night Songs"], "name": "01 - Opening", "tags": { "title": "Opening", "artist": "Paper Moons", "album": "Night Songs", "track": 1, "tracks": 3, "year": "2023" } },
-        { "chapter": 1, "folders": ["Paper Moons", "Night Songs"], "name": "02 - 2 Become 1", "tags": { "title": "2 Become 1", "artist": "Paper Moons", "album": "Night Songs", "track": 2, "tracks": 3, "year": "2023" } },
-        { "chapter": 2, "folders": ["Paper Moons", "Night Songs"], "name": "03 - Signal Box", "tags": { "title": "Signal Box", "artist": "Paper Moons", "album": "Night Songs", "track": 3, "tracks": 3, "year": "2023" } }
+        { "chapter": 0, "folders": ["Paper Moons", "Night Songs"], "name": "01 - Opening", "tags": { "title": "Opening", "artist": "Paper Moons", "album": "Night Songs", "album_artist": "Paper Moons", "track": 1, "tracks": 3, "disc": "", "year": "2023" } },
+        { "chapter": 1, "folders": ["Paper Moons", "Night Songs"], "name": "02 - 2 Become 1", "tags": { "title": "2 Become 1", "artist": "Paper Moons", "album": "Night Songs", "album_artist": "Paper Moons", "track": 2, "tracks": 3, "disc": "", "year": "2023" } },
+        { "chapter": 2, "folders": ["Paper Moons", "Night Songs"], "name": "03 - Signal Box", "tags": { "title": "Signal Box", "artist": "Paper Moons", "album": "Night Songs", "album_artist": "Paper Moons", "track": 3, "tracks": 3, "disc": "", "year": "2023" } }
       ]
     },
     {
@@ -77,7 +77,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/a/3", "index": 3, "title": "Paper Moons - Single", "channel": "Uploads", "uploadDate": null, "releaseYear": null, "chapters": [] },
       "files": [
-        { "chapter": null, "folders": ["Paper Moons", "Single"], "name": "Single", "tags": { "title": "Single", "artist": "Paper Moons", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": ["Paper Moons", "Single"], "name": "Single", "tags": { "title": "Single", "artist": "Paper Moons", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     },
     {
@@ -87,7 +87,7 @@
       "cleanups": { "numbers": true, "brackets": true, "capitals": false, "replacements": [{ "find": "&", "replace": "and" }] },
       "video": { "url": "https://example.com/f/1", "index": 1, "title": "Salt & Pepper [Remastered] (1925)", "channel": "Old Films", "uploadDate": "2019-03-04", "releaseYear": "1925", "chapters": null },
       "files": [
-        { "chapter": null, "folders": ["Salt and Pepper (1925)"], "name": "Salt and Pepper (1925)", "tags": { "title": "Salt and Pepper", "artist": "Old Films", "album": "", "track": null, "tracks": null, "year": "1925" } }
+        { "chapter": null, "folders": ["Salt and Pepper (1925)"], "name": "Salt and Pepper (1925)", "tags": { "title": "Salt and Pepper", "artist": "Old Films", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "1925" } }
       ]
     },
     {
@@ -97,7 +97,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/o/1", "index": 1, "title": "What? Who: \"Me\"/You.", "channel": "   ", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": [], "name": "Unknown - What Who MeYou", "tags": { "title": "What? Who: \"Me\"/You.", "artist": "Unknown", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": [], "name": "Unknown - What Who MeYou", "tags": { "title": "What? Who: \"Me\"/You.", "artist": "Unknown", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     },
     {
@@ -107,7 +107,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/o/2", "index": 2, "title": "con", "channel": "Someone", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": [], "name": "con (video)", "tags": { "title": "con", "artist": "Someone", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": [], "name": "con (video)", "tags": { "title": "con", "artist": "Someone", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     },
     {
@@ -117,7 +117,7 @@
       "cleanups": { "numbers": true, "brackets": false, "capitals": true, "replacements": [] },
       "video": { "url": "https://example.com/a/9", "index": 9, "title": "02 - track name", "channel": "the BAND", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
-        { "chapter": null, "folders": [], "name": "The Band 02 - Track Name", "tags": { "title": "02 - Track Name", "artist": "The Band", "album": "", "track": null, "tracks": null, "year": "" } }
+        { "chapter": null, "folders": [], "name": "The Band 02 - Track Name", "tags": { "title": "02 - Track Name", "artist": "The Band", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     }
   ]

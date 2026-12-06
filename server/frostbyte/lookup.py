@@ -372,7 +372,26 @@ def naming_details(info: dict) -> dict:
         "upload_date": _date(info.get("upload_date")),
         "release_year": _year(info),
         "chapters": _chapters(info),
+        "genre": _genre(info),
+        "description": _description(info),
     }
+
+
+def _genre(info: dict) -> str | None:
+    """The genre, on the few sites that give one, such as Bandcamp."""
+    genres = info.get("genres")
+    if isinstance(genres, list) and any(genres):
+        return ", ".join(str(g) for g in genres if g)
+    genre = str(info.get("genre") or "").strip()
+    return genre or None
+
+
+def _description(info: dict) -> str | None:
+    """The description yt-dlp writes into the file, shown before it is changed."""
+    text = info.get("description")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return text.replace("\r\n", "\n").strip()[:5000]
 
 
 def is_playlist(info: dict) -> bool:

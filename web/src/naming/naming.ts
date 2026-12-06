@@ -1,10 +1,11 @@
-// Steps 3 and 4: how folder and file names, and the details inside each file
-// (the metadata), are built. Pure functions, so they are easy to test.
+// Step 3: how folder and file names, and the details inside each file (the
+// metadata), are built. Pure functions, so they are easy to test.
 //
 // Names start from what the link gave (titles, the channel, chapter titles),
 // then the clean-ups and find-and-replace apply to every name, and anything
-// typed by hand always wins. The details inside a file follow the names, unless
-// something different was typed for them in step 4.
+// typed by hand always wins. The details inside a file follow the names, or
+// what the site gave, unless something different was typed for them in a
+// file's or folder's editor.
 
 import type { Chapter, Tags } from '../api.ts'
 import { safeName } from './safe.ts'
@@ -34,7 +35,7 @@ export interface Cleanups {
 /** Names typed by hand, by key (see nameKey). */
 export type Edits = Record<string, string>
 
-/** Details typed in step 4, by key (see tagKey). They change what a player shows, never a file name. */
+/** Details typed in a file's or folder's editor, by key (see tagKey). They change what a player shows, never a file name. */
 export type TagEdits = Record<string, string>
 
 export const DEFAULT_LAYOUT: Layout = { split: false, source: 'title', folders: [], file: ['title'], separator: ' - ' }
@@ -52,6 +53,10 @@ export interface NamingVideo {
   releaseYear: string | null
   /** Null until the video's details are looked up. */
   chapters: Chapter[] | null
+  /** The genre, on the few sites that give one. Unknown until the details are looked up. */
+  genre?: string | null
+  /** The description the site gives, which yt-dlp writes into the file. Unknown until the details are looked up. */
+  description?: string | null
 }
 
 export interface NamingContext {
@@ -260,6 +265,8 @@ export interface RawNames {
   year: string
   /** True when the year is the upload year, which is often not the release year. */
   yearFromUpload: boolean
+  /** Whether the artist was read from an "Artist - Title" title, or is the channel. */
+  artistFrom: 'title' | 'channel'
   songs: string[]
 }
 
@@ -272,6 +279,7 @@ export function rawNames(video: NamingVideo, layout: Layout, context: NamingCont
     title: parsed ? parsed.title : withoutUploadExtras(video.title),
     year,
     yearFromUpload: !video.releaseYear && year !== '',
+    artistFrom: parsed ? 'title' : 'channel',
     songs: (video.chapters ?? []).map((c) => c.title),
   }
 }
@@ -326,6 +334,7 @@ export interface VideoNames {
   title: Name
   year: Name
   yearFromUpload: boolean
+  artistFrom: 'title' | 'channel'
   songs: Name[]
 }
 
@@ -349,6 +358,7 @@ export function videoNames(
     title: name(nameKey(video.url, 'title', layout.source), raw.title, false),
     year: name(nameKey(video.url, 'year', layout.source), raw.year, false, true),
     yearFromUpload: raw.yearFromUpload,
+    artistFrom: raw.artistFrom,
     songs: raw.songs.map((song, j) => name(nameKey(video.url, j, layout.source), song, true)),
   }
 }
@@ -384,49 +394,194 @@ export type Part =
   | { type: 'text'; text: string }
   | { type: 'separator'; text: string }
 
-/** A detail inside the file: the name it follows, unless something else was typed for it. */
+/** What a detail is when nothing was typed for it, which its note says. */
+export type DetailFrom =
+  /** A name in the folder and file names: renaming it changes the detail too. */
+  | 'name'
+  /** The artist's name, as the album artist follows it. */
+  | 'artist'
+  | 'channel'
+  /** Read from the video's title, such as the artist in "Artist - Title". */
+  | 'title'
+  | 'upload'
+  | 'release'
+  /** The link the file came from. */
+  | 'link'
+  /** Given by the site, such as a genre or a description. */
+  | 'site'
+  /** Nothing yet: no genre, one disc. */
+  | 'none'
+  /** The site's own, which is not known until the video is read: its description, or its upload date. */
+  | 'unread'
+
+/** A detail inside the file: what it follows, unless something else was typed for it. */
 export interface Detail {
+  field: TagField
   key: string
   value: string
-  /** The name it follows. */
+  /** What it is with nothing typed: the name it follows, or what the site gave. */
   follows: string
-  /** Typed in step 4, so it no longer follows the name. */
+  from: DetailFrom
+  /** Typed in an editor, so it no longer follows. */
   typed: boolean
 }
 
 export interface FileDetails {
   title: Detail
+  /** The artist of this song. A chapter file's artist can differ from the album's ("feat."). */
   artist: Detail
   /** The album, for one file per chapter. */
   album: Detail | null
+  albumArtist: Detail | null
   track: number | null
   tracks: number | null
+  /** The disc number, for one file per chapter. */
+  disc: Detail | null
   year: Detail
+  genre: Detail
+  comment: Detail
+  description: Detail
 }
 
-export type TagField = 'title' | 'artist' | 'album' | 'year'
+export type TagField = 'title' | 'artist' | 'album' | 'albumArtist' | 'year' | 'genre' | 'disc' | 'comment' | 'description'
 
-/** Details typed in step 4 are kept per video, and a song's title per chapter. */
-export function tagKey(url: string, field: TagField | number): string {
-  return typeof field === 'number' ? `${url}|tag|song|${field}` : `${url}|tag|${field}`
+/**
+ * Where a typed detail is kept. The ones a song has for itself (title, artist,
+ * comment, description) are kept per chapter, the album's (album, album
+ * artist, year, genre, disc) per video, so all its songs share them.
+ */
+export function tagKey(url: string, field: TagField, chapter: number | null = null): string {
+  return chapter === null ? `${url}|tag|${field}` : `${url}|tag|${field}|${chapter}`
 }
 
-function detail(key: string, follows: string, typed: TagEdits): Detail {
+/** The details a file has for itself, shown first in its editor. */
+export function ownDetails(d: FileDetails): Detail[] {
+  return d.album ? [d.title, d.artist] : [d.title, d.artist, d.year, d.genre]
+}
+
+/** The details every song of an album shares: a change to one changes them all. Empty for one file per video. */
+export function sharedDetails(d: FileDetails): Detail[] {
+  return d.album ? ([d.album, d.albumArtist, d.year, d.genre, d.disc].filter(Boolean) as Detail[]) : []
+}
+
+/** The details kept behind "More details". */
+export function moreDetails(d: FileDetails): Detail[] {
+  return [d.comment, d.description]
+}
+
+/** The details a folder can set for every file in it: those an album shares, or for single videos, the artist and genre. */
+export function folderFields(d: FileDetails): TagField[] {
+  return d.album ? ['album', 'albumArtist', 'year', 'genre', 'disc'] : ['artist', 'genre']
+}
+
+/** Whether a file has anything typed by hand: in its name, or in the details inside it. */
+export function fileChanged(file: PlannedFile): boolean {
+  const d = file.details
+  return (
+    file.nameParts.some((p) => p.type === 'name' && p.name.manual) ||
+    [...ownDetails(d), ...sharedDetails(d), ...moreDetails(d)].some((detail) => detail.typed)
+  )
+}
+
+/** The note under a detail that follows something: where its value comes from. */
+export function detailSource(d: Detail): string {
+  switch (d.from) {
+    case 'name':
+      return 'Same as the name'
+    case 'artist':
+      return 'Same as the artist'
+    case 'channel':
+      return 'From the channel'
+    case 'title':
+      return 'From the title'
+    case 'upload':
+      return 'From the upload date'
+    case 'release':
+      return 'From the release date'
+    case 'link':
+      return 'The link it came from'
+    case 'site':
+      return d.field === 'description' ? 'From the video' : 'From the site'
+    case 'unread':
+      return d.field === 'year' ? 'Empty here: the upload date is written' : "The video's own, kept as it is"
+    case 'none':
+      return d.field === 'disc' ? 'Empty: one disc' : 'Empty: the site gives none'
+  }
+}
+
+/** Typing the value it follows joins a detail back to it; anything else is kept for it. */
+export function typeDetail(tags: TagEdits, d: Detail, value: string): TagEdits {
+  const next = { ...tags }
+  if (value === d.follows) delete next[d.key]
+  else next[d.key] = value
+  return next
+}
+
+function detail(field: TagField, key: string, follows: string, from: DetailFrom, typed: TagEdits): Detail {
   const own = Object.prototype.hasOwnProperty.call(typed, key)
-  return { key, value: own ? typed[key] : follows, follows, typed: own }
+  return { field, key, value: own ? typed[key] : follows, follows, from, typed: own }
 }
 
-/** The details inside one file. A chapter file's title is its song, and the video's title is the album. */
-export function fileDetails(names: VideoNames, chapter: number | null, typed: TagEdits): FileDetails {
+/**
+ * The details inside one file. A chapter file's title is its song, and the
+ * video's title is the album. A detail follows a name when that name is in the
+ * folder or file names, so renaming it there changes the detail too.
+ */
+export function fileDetails(names: VideoNames, chapter: number | null, typed: TagEdits, layout: Layout = DEFAULT_LAYOUT): FileDetails {
   const url = names.video.url
   const split = chapter !== null
+  const pieces = new Set([...layout.folders.flat(), ...fileRow(layout)])
+  const own = (field: TagField) => tagKey(url, field, chapter)
+  const shared = (field: TagField) => tagKey(url, field)
+  const artistFrom: DetailFrom = pieces.has('artist') ? 'name' : names.artistFrom
+  // A playlist's list has no dates: the year is empty until the video is read, and yt-dlp writes the upload date.
+  const read = names.video.uploadDate !== null || names.video.releaseYear !== null
+  const yearFrom: DetailFrom =
+    pieces.has('year') || pieces.has('movie')
+      ? 'name'
+      : !names.year.value
+        ? read
+          ? 'none'
+          : 'unread'
+        : names.yearFromUpload
+          ? 'upload'
+          : 'release'
+  const genre = names.video.genre?.trim() ?? ''
+  const description = names.video.description ?? null
   return {
-    title: split ? detail(tagKey(url, chapter), names.songs[chapter].value, typed) : detail(tagKey(url, 'title'), names.title.value, typed),
-    artist: detail(tagKey(url, 'artist'), names.artist.value, typed),
-    album: split ? detail(tagKey(url, 'album'), names.title.value, typed) : null,
+    title: split ? detail('title', own('title'), names.songs[chapter].value, 'name', typed) : detail('title', own('title'), names.title.value, 'name', typed),
+    artist: detail('artist', own('artist'), names.artist.value, artistFrom, typed),
+    album: split ? detail('album', shared('album'), names.title.value, pieces.has('title') || pieces.has('movie') ? 'name' : 'title', typed) : null,
+    albumArtist: split ? detail('albumArtist', shared('albumArtist'), names.artist.value, 'artist', typed) : null,
     track: split ? chapter + 1 : null,
     tracks: split ? names.songs.length : null,
-    year: detail(tagKey(url, 'year'), names.year.value, typed),
+    disc: split ? detail('disc', shared('disc'), '', 'none', typed) : null,
+    year: detail('year', shared('year'), names.year.value, yearFrom, typed),
+    genre: detail('genre', shared('genre'), genre, genre ? 'site' : 'none', typed),
+    comment: detail('comment', own('comment'), url, 'link', typed),
+    description: detail('description', own('description'), description ?? '', description === null ? 'unread' : description ? 'site' : 'none', typed),
+  }
+}
+
+/**
+ * What is sent to be written into the file. The genre, the link as a comment
+ * and the description are written by yt-dlp already, so they are sent only
+ * when something else was typed; sent empty, they are taken out of the file.
+ */
+export function fileTags(d: FileDetails): Tags {
+  const typed = (detail: Detail) => (detail.typed ? detail.value : undefined)
+  return {
+    title: d.title.value,
+    artist: d.artist.value,
+    album: d.album?.value ?? '',
+    album_artist: d.albumArtist?.value ?? '',
+    track: d.track,
+    tracks: d.tracks,
+    disc: d.disc?.value ?? '',
+    year: d.year.value,
+    genre: typed(d.genre),
+    comment: typed(d.comment),
+    description: typed(d.description),
   }
 }
 
@@ -530,15 +685,8 @@ export function videoFiles(
     let nameParts = rowParts(fileRow(layout), names, chapter, values, layout.separator)
     if (!nameParts.length) nameParts = pieceParts('title', names, chapter, values)
     if (!nameParts.length) nameParts = [{ type: 'text', text: here.name }]
-    const details = fileDetails(names, chapter, typed)
-    const tags: Tags = {
-      title: details.title.value,
-      artist: details.artist.value,
-      album: details.album?.value ?? '',
-      track: details.track,
-      tracks: details.tracks,
-      year: details.year.value,
-    }
+    const details = fileDetails(names, chapter, typed, layout)
+    const tags = fileTags(details)
     return {
       video: names.video,
       chapter,
@@ -643,28 +791,48 @@ export function artistSpellings(all: VideoNames[]): { use: string; others: Video
 // Step 3's file list
 // ---------------------------------------------------------------------------
 
-/** A line of step 3's file list: a folder, listed once where its first file is, or a file. */
-export interface FileLine {
+/** A folder in step 3's list, with the folders and files inside it. */
+export interface FileFolder {
+  /** Its path inside the save location, which tells it apart. */
+  id: string
+  /** 0 for a folder right in the save location. */
   depth: number
-  isFile: boolean
+  /** Its name in parts, from its first file, so the names in it can be renamed. */
   parts: Part[]
-  file: PlannedFile
+  folders: FileFolder[]
+  files: PlannedFile[]
 }
 
-export function fileLines(files: PlannedFile[]): FileLine[] {
-  const lines: FileLine[] = []
-  let previous: string[] = []
+/** Tells a file apart from the others: its video and chapter. */
+export function fileId(file: PlannedFile): string {
+  return `${file.video.url}#${file.chapter ?? ''}`
+}
+
+/**
+ * The files as a tree of folders, in the order they come. Names that differ only
+ * in capitals stay two folders, as a Mac or Linux computer would make them; the
+ * artist-spelling check offers to make them one.
+ */
+export function fileTree(files: PlannedFile[]): { folders: FileFolder[]; files: PlannedFile[] } {
+  const root = { folders: [] as FileFolder[], files: [] as PlannedFile[] }
   for (const file of files) {
-    let differs = false
-    file.folders.forEach((folder, d) => {
-      if (differs || previous[d] !== folder) {
-        differs = true
-        lines.push({ depth: d + 1, isFile: false, parts: file.folderParts[d] ?? [], file })
+    let here = root
+    file.folders.forEach((name, d) => {
+      const id = file.folders.slice(0, d + 1).join('/')
+      let folder = here.folders.find((f) => f.id === id)
+      if (!folder) {
+        folder = { id, depth: d, parts: file.folderParts[d] ?? [{ type: 'text', text: name }], folders: [], files: [] }
+        here.folders.push(folder)
       }
+      here = folder
     })
-    lines.push({ depth: file.folders.length + 1, isFile: true, parts: file.nameParts, file })
-    previous = file.folders
+    here.files.push(file)
   }
-  return lines
+  return root
+}
+
+/** Every file in a folder and the folders inside it. */
+export function filesIn(folder: FileFolder): PlannedFile[] {
+  return [...folder.folders.flatMap(filesIn), ...folder.files]
 }
 

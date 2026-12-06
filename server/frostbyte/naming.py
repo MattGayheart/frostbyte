@@ -247,8 +247,10 @@ def files(video: Video, layout: Layout, context: Context, cleanups: Cleanups) ->
                     "title": found.songs[chapter] if split else found.title,
                     "artist": found.artist,
                     "album": found.title if split else "",
+                    "album_artist": found.artist if split else "",
                     "track": chapter + 1 if split else None,
                     "tracks": len(found.songs) if split else None,
+                    "disc": "",
                     "year": found.year,
                 },
             }

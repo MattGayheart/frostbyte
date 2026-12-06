@@ -641,13 +641,51 @@ def test_tags_lose_control_characters_and_empty_values(tmp_path: Path):
     assert items[0].tags == {"title": "Line break"}
 
 
+def test_the_newer_tags_are_cleaned_and_a_description_keeps_its_lines(tmp_path: Path):
+    plan = make_plan()
+    plan.items[0].tags = plans.Tags(
+        title="Low Tide",
+        album_artist=" Mara ",
+        genre="Jazz",
+        comment="https://example.com/watch?v=1",
+        description="First line\r\nSecond\tline\n",
+        disc="1 / 2",
+    )
+    _, items = plans.check(plan, tmp_path)
+    assert items[0].tags == {
+        "title": "Low Tide",
+        "album_artist": "Mara",
+        "genre": "Jazz",
+        "comment": "https://example.com/watch?v=1",
+        "description": "First line\nSecond line",
+        "disc": "1/2",
+    }
+    # A disc that is not a number is left out rather than written as it is.
+    # A comment sent empty stays, to take yt-dlp's out of the file; one left out is not sent.
+    plan.items[0].tags = plans.Tags(title="Low Tide", disc="one", comment=" ")
+    _, items = plans.check(plan, tmp_path)
+    assert items[0].tags == {"title": "Low Tide", "comment": ""}
+
+
 def test_tag_arguments():
     from frostbyte import media
 
-    args = media.tag_arguments({"title": "Who Knows?", "artist": "Mara", "album": "Harbor", "track": 2, "tracks": 8, "year": "2024"})
+    args = media.tag_arguments(
+        {"title": "Who Knows?", "artist": "Mara feat. Ines", "album": "Harbor", "album_artist": "Mara", "track": 2, "tracks": 8,
+         "disc": "1/2", "year": "2024", "genre": "Jazz", "comment": "https://example.com", "description": "Two\nlines"}
+    )
     assert args == [
-        "-metadata", "title=Who Knows?", "-metadata", "artist=Mara", "-metadata", "album=Harbor",
-        "-metadata", "album_artist=Mara", "-metadata", "track=2/8", "-metadata", "date=2024",
+        "-metadata", "title=Who Knows?", "-metadata", "artist=Mara feat. Ines", "-metadata", "album=Harbor",
+        "-metadata", "album_artist=Mara", "-metadata", "track=2/8", "-metadata", "disc=1/2", "-metadata", "date=2024",
+        "-metadata", "genre=Jazz", "-metadata", "comment=https://example.com", "-metadata", "description=Two\nlines",
+        "-metadata", "synopsis=Two\nlines",
+    ]
+    # The album artist is only what was sent: it is no longer copied from the artist.
+    assert media.tag_arguments({"album": "Harbor", "artist": "Mara"}) == ["-metadata", "artist=Mara", "-metadata", "album=Harbor"]
+    # Sent empty, ffmpeg takes the comment yt-dlp wrote out of the file.
+    # yt-dlp also writes the link as purl, which goes with it.
+    assert media.tag_arguments({"title": "Low Tide", "comment": ""}) == [
+        "-metadata", "title=Low Tide", "-metadata", "comment=", "-metadata", "purl=",
     ]
     assert media.tag_arguments(None) == []
 

@@ -12,7 +12,6 @@ import { DownloadsCard } from './DownloadsCard.tsx'
 import { ExtrasCard } from './ExtrasCard.tsx'
 import { FoundCard } from './FoundCard.tsx'
 import { LinkCard } from './LinkCard.tsx'
-import { MetadataCard } from './MetadataCard.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { SummaryBar, SummaryCard, useDownload } from './SummaryCard.tsx'
@@ -267,14 +266,8 @@ export function SettingsScreen({
                 saveFolder={saveFolder}
                 details={details}
                 reading={reading}
-              />
-              <MetadataCard
-                prepared={prepared}
-                naming={naming}
-                onNaming={setNaming}
                 extras={extras}
                 onExtras={setExtras}
-                details={details}
                 cover={extras.cover && found.kind === 'video' ? found.thumbnail : null}
               />
             </div>

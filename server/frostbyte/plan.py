@@ -26,6 +26,7 @@ MAX_NAME_LENGTH = 180
 MAX_ITEMS = 5000
 MAX_CHAPTERS = 1000
 MAX_TAG_LENGTH = 1000
+MAX_DESCRIPTION_LENGTH = 5000
 
 # Characters Windows does not allow in file names, plus control characters.
 _BAD_CHARACTERS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -50,9 +51,15 @@ class Tags(BaseModel):
     title: str = ""
     artist: str = ""
     album: str = ""
+    album_artist: str = ""
     track: int | None = None
     tracks: int | None = None  # how many tracks the album has
+    disc: str = ""  # "1", or "1/2" for the first of two
     year: str = ""
+    # yt-dlp writes these itself. Left out (None), what it wrote stays; empty, it is taken out.
+    genre: str | None = None
+    comment: str | None = None
+    description: str | None = None  # the one tag that keeps its line breaks
 
 
 class ChapterFile(BaseModel):
@@ -228,19 +235,33 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
     return plan.model_copy(update={"extras": _effective_extras(plan)}), checked
 
 
+def _one_line(value: str) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", " ", value).strip()[:MAX_TAG_LENGTH]
+
+
 def _tags(tags: Tags | None) -> dict | None:
-    """Tags as written to the file: no control characters, no empty values, nothing endless."""
+    """Tags as written to the file: no control characters, nothing endless, and no
+    empty values, except a genre, comment or description sent empty to take it out."""
     if tags is None:
         return None
     out: dict = {}
-    for key in ("title", "artist", "album", "year"):
-        value = re.sub(r"[\x00-\x1f\x7f]", " ", getattr(tags, key)).strip()[:MAX_TAG_LENGTH]
+    for key in ("title", "artist", "album", "album_artist", "year"):
+        value = _one_line(getattr(tags, key))
         if value:
             out[key] = value
+    for key in ("genre", "comment"):
+        if getattr(tags, key) is not None:
+            out[key] = _one_line(getattr(tags, key))
+    if tags.description is not None:
+        description = tags.description.replace("\r\n", "\n").replace("\r", "\n")
+        out["description"] = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", description).strip()[:MAX_DESCRIPTION_LENGTH]
     if tags.track is not None and 0 < tags.track < 100000:
         out["track"] = tags.track
         if tags.tracks is not None and tags.track <= tags.tracks < 100000:
             out["tracks"] = tags.tracks
+    disc = tags.disc.replace(" ", "")
+    if re.fullmatch(r"[1-9]\d{0,3}(/[1-9]\d{0,3})?", disc):
+        out["disc"] = disc
     return out or None
 
 

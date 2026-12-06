@@ -1,6 +1,6 @@
 // Builds the download plan the server carries out, and the "Ready to go" summary.
 // The browser is the one place names are worked out, so step 3's file list, the
-// details in step 4 and the summary show exactly what is saved.
+// details in its editors and the summary show exactly what is saved.
 
 import type { DownloadPlan, Found, PlanItem, Problem, VideoDetails } from '../api.ts'
 import {
@@ -26,7 +26,7 @@ import { aboutSize, itemWords, qualityWords, scaled, sizeScale, type ItemWords }
 
 export { safeName }
 
-/** Steps 3 and 4: the layout and clean-ups, names typed by hand, and details typed for inside the files. */
+/** Step 3: the layout and clean-ups, names typed by hand, and details typed for inside the files. */
 export interface Naming {
   layout: Layout
   cleanups: Cleanups
@@ -87,6 +87,8 @@ export function namingVideos(found: Found, picked: boolean[], cache: DetailsCach
     uploadDate: d.upload_date,
     releaseYear: d.release_year,
     chapters: d.chapters,
+    genre: d.genre ?? null,
+    description: d.description ?? null,
   })
   if (found.kind !== 'playlist') {
     if (found.details) return [fromDetails({ ...found.details, url: found.url }, 1, found.channel)]

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from frostbyte import browsers, store
+from frostbyte import autostart, browsers, store
 from frostbyte.app import create_app
 
 
@@ -61,6 +61,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "notifications": True,
         "downloads_at_once": 1,
         "max_at_once": store.MAX_AT_ONCE,
+        "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
         "default_port": 8787,

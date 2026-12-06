@@ -22,6 +22,8 @@ HOST = "127.0.0.1"
 EVERYWHERE = "0.0.0.0"
 DEFAULT_PORT = store.DEFAULT_PORT
 PORT_ENV = "FROSTBYTE_PORT"
+# The icon's menu item for starting with the computer.
+START_WORDS = {"windows": "Start with Windows", "mac": "Open at login", "linux": "Start when I log in"}
 
 
 def port_is_free(port: int, host: str = HOST) -> bool:
@@ -143,7 +145,7 @@ def _phone_address(port: int):
 
 def _run_with_tray(server: uvicorn.Server, url: str, port: int, notifier=None) -> int:
     """Run the server in the background and the icon next to the clock in front, until Quit."""
-    from . import tray
+    from . import autostart, tray
 
     thread = threading.Thread(target=server.run, name="frostbyte-server")
     thread.start()
@@ -166,6 +168,9 @@ def _run_with_tray(server: uvicorn.Server, url: str, port: int, notifier=None) -
         _phone_address(port),
         first_time,
         notifier.attach if notifier is not None else None,
+        starts_with_computer=lambda: autostart.state().on,
+        start_with_computer=autostart.turn if autostart.program() is not None else None,
+        start_words=START_WORDS[autostart.system()],
     )
     server.should_exit = True
     thread.join(timeout=10)

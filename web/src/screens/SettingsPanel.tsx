@@ -1,5 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { getNotifications, getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings, type ToolStatus } from '../api.ts'
+import {
+  getNotifications,
+  getSettings,
+  isBusy,
+  saveSettings,
+  type DataKind,
+  type Health,
+  type Settings,
+  type StartWithComputer,
+  type ToolStatus,
+} from '../api.ts'
+import { PathText } from '../components/PathText.tsx'
 import { THEMES } from '../theme/theme.ts'
 import { canNotify } from '../useBrowserNotifications.ts'
 import type { Memory } from '../useMemory.ts'
@@ -64,6 +75,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <DownloadsAtOnce here={health.here} />}
+      {health && <StartSetting here={health.here} />}
       {health && <NotificationsSetting here={health.here} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
@@ -325,6 +337,90 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
           )
         }
       />
+    </section>
+  )
+}
+
+const START_TITLE = {
+  windows: 'Start FrostByte with Windows',
+  mac: 'Open FrostByte when you log in',
+  linux: 'Start FrostByte when you log in',
+} as const
+
+/**
+ * Starting with the computer: only the icon next to the clock shows, so
+ * FrostByte is ready for phones and checks watched channels without being
+ * opened first. Only the packaged app can, and only the computer can change it.
+ */
+function StartSetting({ here }: { here: boolean }) {
+  const [start, setStart] = useState<StartWithComputer | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => alive && setStart(answer.start_with_computer))
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function flip(on: boolean) {
+    setProblem(null)
+    setSaving(true)
+    try {
+      setStart((await saveSettings({ start_with_computer: on })).start_with_computer)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const title = START_TITLE[start?.system ?? 'windows']
+  return (
+    <section aria-labelledby="start-title">
+      <h3 className="panel-label">Starting up</h3>
+      <div className="extra-row setting-switch">
+        <div className="extra-text">
+          <div id="start-title" className="extra-title">
+            {title}
+          </div>
+          <div id="start-sub" className="extra-sub">
+            Only its icon shows next to the clock, so it is ready for phones and checks watched channels without being opened first.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={start?.on ?? false}
+          aria-labelledby="start-title"
+          aria-describedby="start-sub"
+          disabled={!start || !start.available || saving || !here}
+          onClick={() => start && void flip(!start.on)}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {start && !start.available && here && (
+        <p className="note">Only the FrostByte app can do this. This copy runs from the source code.</p>
+      )}
+      {start?.on && start.elsewhere && (
+        <p className="note tone-warn">
+          It starts the FrostByte at <PathText text={start.elsewhere} />, not this one. Turn this off and on again to start this one instead.
+        </p>
+      )}
+      {!here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
     </section>
   )
 }

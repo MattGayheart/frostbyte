@@ -100,6 +100,15 @@ export interface SigninBrowser {
   easy: boolean
 }
 
+export interface StartWithComputer {
+  /** Only the packaged app can; a copy run from the source code cannot. */
+  available: boolean
+  on: boolean
+  /** On, but for a FrostByte in another folder: its program. */
+  elsewhere: string | null
+  system: 'windows' | 'mac' | 'linux'
+}
+
 export interface Settings {
   /** The port saved in Settings. FrostByte uses it the next time it starts. */
   port: number
@@ -117,6 +126,8 @@ export interface Settings {
   /** How many downloads run at the same time, from 1 to max_at_once. */
   downloads_at_once: number
   max_at_once: number
+  /** Whether the FrostByte app starts with the computer. */
+  start_with_computer: StartWithComputer
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -156,6 +167,7 @@ export function saveSettings(change: {
   auto_update_tools?: boolean
   notifications?: boolean
   downloads_at_once?: number
+  start_with_computer?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string
 }): Promise<Settings> {

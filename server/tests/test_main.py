@@ -133,7 +133,8 @@ def test_with_the_tray_the_server_runs_behind_the_icon_until_quit(monkeypatch):
     shown: list[tuple] = []
     monkeypatch.setattr(entry.uvicorn, "Server", StartedServer)
     monkeypatch.setattr(entry, "_port_is_free", lambda port: True)
-    monkeypatch.setattr(tray, "run", lambda *args: shown.append(args))
+    options: list[dict] = []
+    monkeypatch.setattr(tray, "run", lambda *args, **kwargs: (shown.append(args), options.append(kwargs)))
     monkeypatch.delenv(entry.PORT_ENV, raising=False)
 
     assert entry.main(["--tray", "--no-browser"]) == 0
@@ -143,6 +144,9 @@ def test_with_the_tray_the_server_runs_behind_the_icon_until_quit(monkeypatch):
     assert first_time is True
     assert phone_address() is None  # phones are not allowed
     assert callable(on_ready)  # notifications show through the icon once it is up
+    # Run from the source code, there is no app to start with the computer: the menu leaves it out.
+    assert options[0]["start_with_computer"] is None
+    assert options[0]["starts_with_computer"]() is False
     assert FakeServer.last.ran and FakeServer.last.should_exit
     # The welcome note is shown only the first time.
     entry.main(["--tray", "--no-browser"])

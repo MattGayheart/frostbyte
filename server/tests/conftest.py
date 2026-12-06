@@ -12,7 +12,22 @@ from pathlib import Path
 
 import pytest
 
-from frostbyte import paths, tools
+from frostbyte import autostart, paths, tools
+
+
+class FakeRegistry(autostart.Registry):
+    """The current user's registry, as a dict: tests never change what really starts with Windows."""
+
+    values: dict[tuple[str, str], object] = {}
+
+    def get(self, key: str, name: str):
+        return FakeRegistry.values.get((key, name))
+
+    def set(self, key: str, name: str, value: str) -> None:
+        FakeRegistry.values[(key, name)] = value
+
+    def delete(self, key: str, name: str) -> None:
+        FakeRegistry.values.pop((key, name), None)
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +41,11 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for tool in tools.TOOLS.values():
         monkeypatch.delenv(tool.env, raising=False)
     tools._version_cache.clear()
+    # What starts with the computer: a fake registry and a home folder of the test's own.
+    FakeRegistry.values = {}
+    monkeypatch.setattr(autostart, "Registry", FakeRegistry)
+    monkeypatch.setattr(autostart, "_home", lambda: tmp_path / "home")
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     return data
 
 

@@ -68,6 +68,7 @@ const SETTINGS: Settings = {
   notifications: true,
   downloads_at_once: 1,
   max_at_once: 5,
+  start_with_computer: { available: true, on: false, elsewhere: null, system: 'windows' },
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
     { key: 'chrome', name: 'Chrome', found: true, easy: false },
@@ -192,6 +193,11 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
           theme?: 'color' | 'mono'
           signin_browser?: string | null
           downloads_at_once?: number
+          start_with_computer?: boolean
+        }
+        if (change.start_with_computer !== undefined) {
+          settings = { ...settings, start_with_computer: { ...settings.start_with_computer, on: change.start_with_computer, elsewhere: null } }
+          return json(settings)
         }
         if (change.downloads_at_once !== undefined) {
           settings = { ...settings, downloads_at_once: change.downloads_at_once }
@@ -2310,6 +2316,38 @@ describe('notifications', () => {
     vi.stubGlobal('Notification', Fake)
     return { Fake, shown }
   }
+
+  it('starts FrostByte with Windows from Settings', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Start FrostByte with Windows' })
+    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await user.click(toggle)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"start_with_computer":true}' }))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+  })
+
+  it('says when starting with the computer cannot be changed, or starts another copy', async () => {
+    const start = { available: false, on: false, elsewhere: null, system: 'mac' as const }
+    serverAnswers(READY, { settings: { ...SETTINGS, start_with_computer: start } })
+    const user = userEvent.setup()
+    const first = render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Open FrostByte when you log in' })
+    expect(await screen.findByText('Only the FrostByte app can do this. This copy runs from the source code.')).toBeTruthy()
+    expect((toggle as HTMLButtonElement).disabled).toBe(true)
+    first.unmount()
+
+    const elsewhere = { available: true, on: true, elsewhere: 'D:\\Old\\FrostByte.exe', system: 'windows' as const }
+    serverAnswers(READY, { settings: { ...SETTINGS, start_with_computer: elsewhere } })
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('D:\\Old\\FrostByte.exe', { exact: false })).toBeTruthy()
+    expect(await screen.findByText(/not this one\. Turn this off and on again to start this one instead\./)).toBeTruthy()
+  })
 
   it('downloads at once can be changed on the computer', async () => {
     const fetchMock = serverAnswers(READY)

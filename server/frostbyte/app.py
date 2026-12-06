@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from . import (
     __version__,
+    autostart,
     browsers,
     errors,
     firewall,
@@ -148,6 +149,8 @@ class SettingsChange(BaseModel):
     notifications: bool | None = None
     # How many downloads run at the same time.
     downloads_at_once: int | None = None
+    # Start the packaged app with the computer (see autostart.py).
+    start_with_computer: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
     dismiss_update: str | None = None
 
@@ -221,6 +224,7 @@ def settings_report(running_port: int) -> dict:
         "notifications": settings["notifications"],
         "downloads_at_once": settings["downloads_at_once"],
         "max_at_once": store.MAX_AT_ONCE,
+        "start_with_computer": autostart.state().as_dict(),
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
@@ -607,6 +611,19 @@ def create_app(
             if change.signin_browser is not None and change.signin_browser not in browsers.KEYS:
                 raise HTTPException(status_code=422, detail="FrostByte cannot sign in through that browser.")
             store.save_settings({"signin_browser": change.signin_browser})
+        if change.start_with_computer is not None:
+            _only_here(request)
+            try:
+                autostart.turn(change.start_with_computer)
+            except autostart.NotAvailable:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Only the FrostByte app can start with the computer. This copy runs from the source code.",
+                ) from None
+            except OSError as error:
+                raise HTTPException(
+                    status_code=500, detail=f"FrostByte could not change what starts with the computer: {error}"
+                ) from None
         if change.notifications is not None:
             # They show on the computer, so only it decides.
             _only_here(request)

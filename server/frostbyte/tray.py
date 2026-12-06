@@ -2,7 +2,8 @@
 
 The packaged app has no window of its own: the screens are in the browser.
 This icon shows that FrostByte is running, opens it, shows the address for
-phones when they are allowed, and quits it. Notifications (see notify.py)
+phones when they are allowed, turns starting with the computer on and off
+(see autostart.py), and quits it. Notifications (see notify.py)
 show through it.
 
 pystray and Pillow are only installed for the packaged app (the "package"
@@ -22,6 +23,9 @@ def run(
     phone_address: Callable[[], str | None],
     first_time: bool,
     on_ready: Callable[[Callable[[str, str], None]], None] | None = None,
+    starts_with_computer: Callable[[], bool] | None = None,
+    start_with_computer: Callable[[bool], None] | None = None,
+    start_words: str = "Start with the computer",
 ) -> None:
     """Show the icon until "Quit FrostByte" is chosen. Blocks until then.
 
@@ -45,12 +49,29 @@ def run(
     def phones_text(item) -> str:
         return f"Phones: {phone_address() or 'not allowed'}"
 
-    menu = pystray.Menu(
+    def starts(item) -> bool:
+        try:
+            return starts_with_computer is not None and starts_with_computer()
+        except OSError:
+            return False
+
+    def flip_start(icon, item) -> None:
+        if start_with_computer is None:
+            return
+        try:
+            start_with_computer(not starts(item))
+        except OSError:
+            icon.notify("FrostByte could not change what starts with the computer.", "FrostByte")
+
+    items = [
         pystray.MenuItem("Open FrostByte", open_page, default=True),
         pystray.MenuItem(phones_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit FrostByte", quit_app),
-    )
+    ]
+    if start_with_computer is not None:
+        items.append(pystray.MenuItem(start_words, flip_start, checked=starts))
+    items.append(pystray.MenuItem("Quit FrostByte", quit_app))
+    menu = pystray.Menu(*items)
     icon = pystray.Icon("FrostByte", image, f"FrostByte is running at {url}", menu)
 
     def setup(icon) -> None:

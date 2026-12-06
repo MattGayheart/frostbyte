@@ -21,6 +21,7 @@ one that was due while it was closed is checked soon after it starts.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -131,6 +132,20 @@ def every_problem(every: Every) -> str | None:
 
 
 _SAME_LISTS = ("/videos", "/featured")  # a channel's own page lists the same videos
+_CHANNEL_HOME = re.compile(
+    r"^(https?://(?:(?:www|m)\.)?youtube\.com/(?:@[^/?#]+|channel/[^/?#]+|c/[^/?#]+|user/[^/?#]+))/?$", re.IGNORECASE
+)
+
+
+def videos_tab(url: str) -> str:
+    """The link to watch for a channel.
+
+    A YouTube channel's own address lists its tabs (Videos, Live, Shorts) rather
+    than its videos, and those never change, so nothing new would ever turn up.
+    Its Videos tab is watched instead. Other links stay as they are.
+    """
+    home = _CHANNEL_HOME.match(url.strip())
+    return f"{home.group(1)}/videos" if home else url
 
 
 def same_link(url: str) -> str:
@@ -174,8 +189,17 @@ def _load() -> list[dict]:
             Setup(**entry["setup"])
         except (TypeError, KeyError, ValueError):
             continue  # damaged by hand, or written by a different FrostByte
+        _to_videos_tab(entry)
         out.append(entry)
     return out
+
+
+def _to_videos_tab(watch: dict) -> None:
+    """Watch a channel's Videos tab. What it has seen are tabs, so its next check starts afresh."""
+    tab = videos_tab(watch["url"])
+    if tab != watch["url"]:
+        watch["url"] = tab
+        watch["rebase"] = True
 
 
 LookUp = Callable[[str], dict]
@@ -294,6 +318,7 @@ class Watcher:
                 "waiting": [],
                 "last_new": None,
             }
+            _to_videos_tab(watch)
             self._watches.append(watch)
             self._save()
             return self._public(watch)
@@ -489,6 +514,10 @@ class Watcher:
             if watch is None:
                 self._checking.discard(watch_id)
                 return
+            if watch.pop("rebase", False):
+                # It was set up from what the channel's own address lists, its tabs. Everything
+                # its Videos tab lists now counts as seen, as if the watch had started with it.
+                watch["known"] = list(dict.fromkeys(e["url"] for e in entries))[-MAX_KNOWN:]
             known = set(watch["known"])
             new = [e for e in entries if e["url"] not in known]
             new = list({e["url"]: e for e in new}.values())

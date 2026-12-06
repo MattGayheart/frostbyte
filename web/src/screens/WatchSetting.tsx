@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ServerSaid, startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
+import { lookUp, ServerSaid, startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
 import type { Prepared } from '../lookup/plan.ts'
-import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch } from '../lookup/watching.ts'
+import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch, watchLink } from '../lookup/watching.ts'
 import type { Cleanups } from '../naming/naming.ts'
 
 interface EveryPickerProps {
@@ -112,6 +112,9 @@ export function WatchSetting({ found, choice, prepared, cleanups, adding = null,
   const [watching, setWatching] = useState<Every | null>(null)
   // The server said this is already watched: ask before watching it a second time.
   const [already, setAlready] = useState(false)
+  // A YouTube channel's own address lists its tabs, which never change: its Videos tab is watched.
+  const tab = watchLink(found.url)
+  const viaTab = tab !== found.url
 
   // A new link starts afresh.
   useEffect(() => {
@@ -137,7 +140,9 @@ export function WatchSetting({ found, choice, prepared, cleanups, adding = null,
     setProblem(null)
     setAlready(false)
     try {
-      await startWatching({ ...newWatch(found, choice, prepared, cleanups, every, mode), again })
+      // What the Videos tab lists now is what counts as seen.
+      const source = viaTab ? await lookUp(tab) : found
+      await startWatching({ ...newWatch(source, choice, prepared, cleanups, every, mode), again })
       setWatching(every)
       onWatching?.()
     } catch (error) {
@@ -180,6 +185,9 @@ export function WatchSetting({ found, choice, prepared, cleanups, adding = null,
           <div className="panel-label">When there are new videos</div>
           <ModePicker mode={mode} onMode={setMode} />
           <p className="note">{modeNote(mode)}</p>
+          {viaTab && (
+            <p className="note">This is the channel’s own address, which lists its tabs. FrostByte watches its Videos tab for new videos.</p>
+          )}
           {mode === 'download' && (
             <p className="note">
               Names follow the layout and clean-ups above. Names you typed yourself belong to these videos, so new ones do not use them.

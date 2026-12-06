@@ -2855,6 +2855,33 @@ describe('watching a channel or playlist', () => {
     expect(watching.made[0].setup.kind).toBe('audio')
   })
 
+  it('watches a channel through its Videos tab when started from Ready to go', async () => {
+    const watching = fresh()
+    const asked: string[] = []
+    const tabs = {
+      ...FOUND_PLAYLIST,
+      url: 'https://www.youtube.com/@harbor',
+      title: 'Harbor',
+      entries: FOUND_PLAYLIST.entries.slice(0, 2).map((e, i) => ({ ...e, url: `https://www.youtube.com/@harbor/${['videos', 'shorts'][i]}` })),
+    }
+    const videos = { ...FOUND_PLAYLIST, url: 'https://www.youtube.com/@harbor/videos', title: 'Harbor - Videos' }
+    serverAnswers(READY, {
+      onLookup: ({ url }) => {
+        asked.push(url)
+        return json(url.endsWith('/videos') ? videos : tabs)
+      },
+      watching,
+    })
+    const user = await lookUpLink('https://www.youtube.com/@harbor')
+    await user.click(await screen.findByRole('switch', { name: 'Keep watching for new videos' }))
+    expect(screen.getByText(/FrostByte watches its Videos tab for new videos/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Start watching' }))
+    expect(await screen.findByText('Watching. FrostByte checks every day.')).toBeTruthy()
+    expect(asked).toEqual(['https://www.youtube.com/@harbor', 'https://www.youtube.com/@harbor/videos'])
+    expect(watching.made[0].url).toBe('https://www.youtube.com/@harbor/videos')
+    expect(watching.made[0].known).toEqual(['a', 'b', 'c'])
+  })
+
   it('asks in Ready to go before watching the same link a second time', async () => {
     const watching = fresh([WATCH])
     serverAnswers(READY, { onLookup: () => json(FOUND_PLAYLIST), watching })

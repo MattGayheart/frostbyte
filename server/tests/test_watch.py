@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -273,6 +274,56 @@ def test_the_same_link_is_watched_once_unless_asked_again(place: str, sent: list
 )
 def test_links_to_the_same_channel_or_playlist(one: str, other: str, same: bool):
     assert (watch.same_link(one) == watch.same_link(other)) is same
+
+
+@pytest.mark.parametrize(
+    "url, tab",
+    [
+        ("https://www.youtube.com/@Wanderer", "https://www.youtube.com/@Wanderer/videos"),
+        ("https://m.youtube.com/channel/UC123/", "https://m.youtube.com/channel/UC123/videos"),
+        ("https://www.youtube.com/@wanderer/streams", "https://www.youtube.com/@wanderer/streams"),
+        ("https://www.youtube.com/playlist?list=PLabc", "https://www.youtube.com/playlist?list=PLabc"),
+        ("https://example.com/@wanderer", "https://example.com/@wanderer"),
+    ],
+)
+def test_a_youtube_channel_is_watched_through_its_videos_tab(url: str, tab: str):
+    assert watch.videos_tab(url) == tab
+
+
+def test_a_watch_of_a_channels_own_address_starts_afresh_on_its_videos_tab(place: str, sent: list):
+    site, clock = Site(["One", "Two"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    tabs = ["https://www.youtube.com/@wanderer/videos", "https://www.youtube.com/@wanderer/shorts"]
+    added = watcher.add(new_watch(place, site, url="https://www.youtube.com/@wanderer", known=tabs))
+    assert added["url"] == "https://www.youtube.com/@wanderer/videos"
+
+    # What the Videos tab lists now is seen, not new.
+    watcher.check(added["id"])
+    assert site.looked_up == ["https://www.youtube.com/@wanderer/videos"]
+    assert queue.snapshot() == []
+    assert sent == []
+
+    site.titles.append("Three")
+    watcher.check(added["id"])
+    assert [j["title"] for j in queue.snapshot()] == ["Three"]
+
+
+def test_watches_kept_on_a_channels_own_address_move_to_its_videos_tab(place: str, sent: list):
+    site, clock = Site(["One"]), Clock()
+    watcher, _ = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site))
+    saved = watch._load()
+    saved[0]["url"] = "https://www.youtube.com/@wanderer"
+    saved[0]["known"] = ["https://www.youtube.com/@wanderer/videos"]
+    watch.watches_path().write_text(json.dumps(saved), encoding="utf-8")
+
+    again, queue = make_watcher(site, clock, sent)
+    assert again.get(added["id"])["url"] == "https://www.youtube.com/@wanderer/videos"
+    again.check(added["id"])
+    assert queue.snapshot() == []
+    site.titles.append("Two")
+    again.check(added["id"])
+    assert [j["title"] for j in queue.snapshot()] == ["Two"]
 
 
 def test_edit_changes_the_name_choices_and_save_location(tmp_path: Path, place: str, sent: list):

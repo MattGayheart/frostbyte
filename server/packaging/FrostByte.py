@@ -1,4 +1,4 @@
-"""Where the packaged Windows app starts.
+"""Where the packaged app starts, on Windows, macOS and Linux.
 
 PyInstaller needs a plain script to start from; the package's own __main__
 uses relative imports, so it cannot be that script. This one just hands over.

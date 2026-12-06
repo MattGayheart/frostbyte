@@ -205,13 +205,13 @@ Each stage ends with something that runs and can be tried.
 | 5. Remembering | Save locations, the Settings panel, and reopening where you left off. Presets were built here and later removed. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. **Done.** |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. **Built and tried**; published when the first version tag is pushed. |
-| 8. Later | Docker image for home servers, macOS and Linux packages, a Windows installer. | As wanted. |
+| 8. Later | macOS and Linux packages (**built**: a FrostByte.app for Apple silicon and Intel Macs, and a Linux folder for 64-bit PCs and ARM), a Docker image for home servers, a Windows installer. | As wanted. |
 
 ## How releases will be made
 
 1. Bump the version (in `server/pyproject.toml` and `server/frostbyte/__init__.py`) and push a matching tag such as `v0.1.0`. The workflow refuses a tag that does not match.
-2. GitHub Actions runs the tests, then `scripts/build-release.ps1`: it builds the web screens and packages the Windows app with PyInstaller. Run by hand from the Actions tab, the workflow builds the zip without publishing it.
-3. The workflow attaches `FrostByte-windows.zip` and its SHA-256 checksum to a GitHub Release for that tag.
+2. GitHub Actions runs the tests, then builds on five computers at once: `scripts/build-release.ps1` on Windows, and `scripts/build-release.sh` on an Apple silicon Mac, an Intel Mac, and 64-bit PC and ARM Linux (Ubuntu 22.04, the oldest it offers, so the build runs on older systems too). Each builds the web screens and packages the app with PyInstaller. Run by hand from the Actions tab, the workflow builds them all without publishing.
+3. The workflow attaches `FrostByte-windows.zip`, `FrostByte-mac-arm64.zip`, `FrostByte-mac-intel.zip`, `FrostByte-linux-x64.tar.gz` and `FrostByte-linux-arm64.tar.gz`, each with its SHA-256 checksum, to a GitHub Release for that tag.
 4. The README's download steps always point at the latest release.
 
 The packaged app contains the server and the web screens. It downloads yt-dlp, ffmpeg and deno itself on first run, which keeps the download small and those tools current.
@@ -222,6 +222,8 @@ The packaged app contains the server and the web screens. It downloads yt-dlp, f
 - **The icon next to the clock** shows it is running: click it to open FrostByte, right-click for the phone address and **Quit FrostByte**. The first start shows a short notification saying where the icon is. Starting `FrostByte.exe` while it already runs just opens the browser.
 - **Messages go to a log file**, `frostbyte.log` in the data folder, since there is no window. Problems that stop it starting, such as a port in use, are shown in a message box.
 - `--tray` gives the same behavior when running from source.
+- **On a Mac** it is `FrostByte.app`, zipped with `ditto` so its links survive, with its icon in the menu bar and none in the Dock. It is ad-hoc signed but not notarized, so the first start needs **Open Anyway** in System Settings › Privacy & Security.
+- **On Linux** it is the same one folder, packed as a `.tar.gz` so the program stays runnable. Its icon goes in the desktop's tray. That icon has no menu: clicking it opens FrostByte, Quit is in Settings, and notifications go through `notify-send`. Where there is no tray (GNOME without an extension, or no screen at all), it runs without an icon. Problems that stop it starting are shown with `zenity` when it is there.
 
 ## Decisions
 
@@ -230,8 +232,8 @@ These were open questions. They are now settled.
 | Question | Decision |
 | --- | --- |
 | Which license? | **MIT.** See [LICENSE](../LICENSE). |
-| Code signing for the Windows app? | **No.** Releases are unsigned, and the README explains the SmartScreen warning. See "Unsigned releases" below. |
-| Where does ffmpeg come from? | **The builds published by the yt-dlp project** at [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds). They are rebuilt every day, come with a checksum list that FrostByte verifies, and are the builds yt-dlp's own README points to. They are patched for the way yt-dlp uses ffmpeg, which plain builds from elsewhere are not. They cover Windows and Linux only, so on a Mac the user installs ffmpeg themselves (`brew install ffmpeg`) until the macOS package in stage 8. |
+| Code signing for the Windows app? | **No.** Releases are unsigned (and Mac releases not notarized), and the README explains the warning on each system. See "Unsigned releases" below. |
+| Where does ffmpeg come from? | **The builds published by the yt-dlp project** at [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds). They are rebuilt every day, come with a checksum list that FrostByte verifies, and are the builds yt-dlp's own README points to. They are patched for the way yt-dlp uses ffmpeg, which plain builds from elsewhere are not. They cover Windows and Linux only. On a Mac, FrostByte fetches the release builds from [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de), for Apple silicon or Intel, and checks each against the SHA-256 published with it. |
 | Port number | **8787 by default, changeable in Settings.** The port is saved in `settings.json` in the data folder and used the next time FrostByte starts. `--port` and `FROSTBYTE_PORT` still win over it, for people running from source. Ports below 1024 are not offered, and a port another program is using is refused. |
 
 ### Unsigned releases
@@ -241,7 +243,8 @@ FrostByte's Windows app will not be code-signed. Signing costs money every year,
 What that means, and how the release makes up for it:
 
 - The first time someone runs `FrostByte.exe`, Windows shows "Windows protected your PC" with "Unknown publisher". The README explains this plainly, with a screenshot, and says to choose **More info**, then **Run anyway**.
-- Every release lists the SHA-256 checksum of `FrostByte-windows.zip`, and the README shows how to check it (`Get-FileHash FrostByte-windows.zip`). That is how people can tell the zip is the one GitHub Actions built.
+- Every release lists the SHA-256 checksum of each download, and the README shows how to check it (`Get-FileHash` on Windows, `shasum -a 256` on a Mac, `sha256sum` on Linux). That is how people can tell a download is the one GitHub Actions built.
+- The Mac app is not notarized either, which needs a paid Apple developer account. macOS asks once, and the README says to choose **Open Anyway** in System Settings › Privacy & Security.
 - The zip is built only by GitHub Actions from the tagged source, never on a personal PC, so anyone can see exactly how it was made.
 - Unsigned apps built with PyInstaller are sometimes wrongly flagged by antivirus. If Microsoft Defender flags a release, report it to Microsoft as a false positive (Microsoft's "Submit a file for malware analysis" page) and say so in the release notes.
 

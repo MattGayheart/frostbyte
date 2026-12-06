@@ -273,6 +273,8 @@ def create_app(
     # Watched channels and playlists. Checked in the background once started (see __main__).
     app.state.watcher = watcher or watch.Watcher(app.state.queue, app.state.notifier)
     app.state.watcher.held = lambda: app.state.fetcher.running
+    # How to stop FrostByte, set when it starts (see __main__); None while testing.
+    app.state.quit = None
 
     def _health(request: Request) -> dict:
         settings = store.load_settings()
@@ -889,6 +891,15 @@ def create_app(
         if not app.state.firewall.open_page(choice.page, wireless):
             raise HTTPException(status_code=502, detail="Windows did not open that page. Open it from the Start menu instead.")
         return {"opened": True}
+
+    @app.post("/api/quit")
+    def quit_frostbyte(request: Request) -> dict:
+        """Stop FrostByte, from its page on the computer. Running downloads stop with it."""
+        _only_here(request)
+        if app.state.quit is None:
+            raise HTTPException(status_code=409, detail="FrostByte cannot stop itself here. Stop it where it was started.")
+        app.state.quit()
+        return {"quitting": True}
 
     @app.get("/api/network/qr")
     def network_qr(ip: str) -> Response:

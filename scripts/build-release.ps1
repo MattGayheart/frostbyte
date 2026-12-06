@@ -5,6 +5,7 @@
 # Releases are built by GitHub Actions (.github\workflows\release.yml), never
 # on a personal computer. This script is what that workflow runs, so it can
 # also be tried locally. You need uv and Node.js, as for scripts\start.ps1.
+# For macOS and Linux, see scripts/build-release.sh.
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -50,7 +51,7 @@ $app = Join-Path $release 'app\FrostByte'
 Copy-Item (Join-Path $repo 'server\packaging\Read me.txt') $app
 Copy-Item (Join-Path $repo 'LICENSE') (Join-Path $app 'LICENSE.txt')
 
-Invoke-Step 'Zipping it up' { uv run --project (Join-Path $repo 'server') python (Join-Path $PSScriptRoot 'zip_release.py') $app $release }
+Invoke-Step 'Zipping it up' { uv run --project (Join-Path $repo 'server') python (Join-Path $PSScriptRoot 'zip_release.py') $app $release 'FrostByte-windows.zip' }
 
 Write-Host ''
 Write-Host "Done. The zip and its checksum are in $release" -ForegroundColor Green

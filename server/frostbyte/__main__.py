@@ -93,8 +93,25 @@ def _open_when_ready(server: uvicorn.Server, url: str) -> None:
 
 
 def _packaged() -> bool:
-    """True in the packaged Windows app, built with PyInstaller."""
+    """True in the packaged app, built with PyInstaller."""
     return bool(getattr(sys, "frozen", False))
+
+
+def _clean_library_path() -> None:
+    """Let the programs FrostByte starts find the computer's own libraries, not the app's.
+
+    The packaged Linux app points LD_LIBRARY_PATH at the libraries packed with
+    it. FrostByte itself already has them loaded, but a browser, xdg-open or
+    ffmpeg started from here would load them too, and can break. PyInstaller
+    keeps the value from before in LD_LIBRARY_PATH_ORIG.
+    """
+    if not (_packaged() and sys.platform.startswith("linux")):
+        return
+    before = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if before:
+        os.environ["LD_LIBRARY_PATH"] = before
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
 
 
 def _log_to_file() -> None:
@@ -114,10 +131,28 @@ def _log_to_file() -> None:
 def _tell(message: str) -> None:
     """Report a problem: in a message box in the packaged app, otherwise in the terminal."""
     print(message, file=sys.stderr, flush=True)
-    if _packaged() and sys.platform == "win32":
+    if not _packaged():
+        return
+    if sys.platform == "win32":
         import ctypes
 
         ctypes.windll.user32.MessageBoxW(None, message, "FrostByte", 0x10)  # MB_ICONERROR
+        return
+    import shutil
+    import subprocess
+
+    if sys.platform == "darwin":
+        # AppleScript strings are quoted with ", so the message's own are escaped.
+        quoted = message.replace("\\", "\\\\").replace('"', '\\"')
+        command = ["osascript", "-e", f'display alert "FrostByte" message "{quoted}" as critical']
+    elif shutil.which("zenity"):
+        command = ["zenity", "--error", "--title=FrostByte", f"--text={message}"]
+    else:
+        return  # the message is in frostbyte.log
+    try:
+        subprocess.run(command, check=False, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _frostbyte_answers(port: int) -> bool:
@@ -162,6 +197,24 @@ def _run_with_tray(server: uvicorn.Server, url: str, port: int, notifier=None) -
     first_time = not store.settings_path().exists()
     if first_time:
         store.save_settings({})  # so the welcome note shows only once
+    try:
+        _show_icon(tray, autostart, url, port, first_time, notifier, keep_running=thread.is_alive)
+    except Exception as failed:  # noqa: BLE001 - no icon is no reason to stop
+        # Some Linux desktops have no place for icons (GNOME without an extension, a
+        # server with no screen). FrostByte then runs without one, as from a terminal.
+        print(f"FrostByte could not show its icon ({failed}), so it runs without one.", flush=True)
+        try:
+            while thread.is_alive():
+                thread.join(timeout=1)
+        except KeyboardInterrupt:
+            pass
+    server.should_exit = True
+    thread.join(timeout=10)
+    return 0
+
+
+def _show_icon(tray, autostart, url: str, port: int, first_time: bool, notifier, keep_running) -> None:
+    """The icon next to the clock, until Quit. Raises when this computer has no place for it."""
     tray.run(
         url,
         paths.web_dir() / "icon-192.png",
@@ -171,10 +224,8 @@ def _run_with_tray(server: uvicorn.Server, url: str, port: int, notifier=None) -
         starts_with_computer=lambda: autostart.state().on,
         start_with_computer=autostart.turn if autostart.program() is not None else None,
         start_words=START_WORDS[autostart.system()],
+        keep_running=keep_running,
     )
-    server.should_exit = True
-    thread.join(timeout=10)
-    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -198,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     with_tray = args.tray or _packaged()
     if _packaged():
         _log_to_file()
+    _clean_library_path()
 
     port = _choose_port(args.port)
     url = f"http://localhost:{port}"
@@ -239,6 +291,8 @@ def main(argv: list[str] | None = None) -> int:
     # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.
     atexit.register(app.state.queue.shutdown)
     server = uvicorn.Server(_config(app, host, port))
+    # Quit FrostByte in Settings (the only way to quit on Linux, whose icon has no menu).
+    app.state.quit = lambda: setattr(server, "should_exit", True)
     if not args.no_browser:
         threading.Thread(target=_open_when_ready, args=(server, url), daemon=True).start()
 

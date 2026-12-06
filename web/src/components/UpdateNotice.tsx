@@ -35,7 +35,7 @@ export function UpdateNotice({ health, onChanged }: UpdateNoticeProps) {
         </div>
         <div className="alert-todo">
           {health.app.packaged
-            ? `You have ${health.app.version}. Download the new one, quit FrostByte from its icon, then put the new folder in place of this one. Your settings, save locations and helper tools stay as they are.`
+            ? `You have ${health.app.version}. Download the new one, quit FrostByte from its icon, then put the new folder (on a Mac, the new FrostByte.app) in place of this one. Your settings, save locations and helper tools stay as they are.`
             : `You have ${health.app.version}. Get the newest code, then start FrostByte again.`}
         </div>
       </div>

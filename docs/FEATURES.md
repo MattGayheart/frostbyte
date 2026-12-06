@@ -152,14 +152,14 @@ Opened from the header.
 - **Starting up:** "Start FrostByte with Windows" ("when you log in" on a Mac or Linux), off at first. FrostByte then starts with only its icon next to the clock, so it is ready for phones and checks watched channels without being opened. The same switch is in the icon's menu. Turning it off in Task Manager's Startup apps shows here as off too. Only the FrostByte app can do this, not a copy run from the source code, and only the computer can change it. If it starts a FrostByte in another folder, it says so.
 - **Downloads at once:** 1 to 5, 1 at first. More finish a long list sooner on a fast connection, but sites may ask FrostByte to slow down. Only the computer can change it.
 - **Notifications:** "Tell me when downloads finish", on at first. Once the Downloads list has nothing left waiting or running, one notification on the computer sums up what just finished, instead of one per file: "Download finished", "5 downloads finished", "A download failed" with what went wrong, or "3 saved, 1 failed". Watched channels and playlists say when they find something new the same way.
-  - The packaged app shows them through its icon next to the clock, as Windows notifications, with no browser open.
+  - The packaged app shows them through its icon next to the clock, as Windows notifications (macOS ones on a Mac, and on Linux through `notify-send` when the desktop has it), with no browser open.
   - Running from the source code there is no icon, so the page on the computer shows them as browser notifications while it is open. With the switch on, the section offers "Allow notifications in this browser", or says when the browser is blocking them.
   - Phones get none: browsers only allow notifications on https pages, and phones reach FrostByte over plain http.
 - **New versions:** "Tell me when a new FrostByte is out", on at first. FrostByte looks once a day, and when a newer one is out, a notice at the top of the page on the computer says so: "FrostByte 0.6.0 is out", how to put it in place (or, running from the source code, to get the newest code), "See what's new and download" (the release page) and "Not now", which hides that version until a newer one comes out. Phones see the setting but not the notice, since only the computer can update.
 - The **helper tools**: yt-dlp, ffmpeg and deno, each with its version.
   - **Keep helper tools up to date**, on at first: FrostByte looks once a day and fetches newer ones by itself while nothing is downloading (no download starts until it is done). yt-dlp and deno go by their latest release; ffmpeg, built every day with no version to compare, is fetched again once FrostByte's copy is 30 days old and a different build is out.
   - **Update helper tools** looks again at once and fetches whichever are behind. A line for each tool says when a newer one is out, how the fetch is going, and "Updated deno to 2.9.8." when done. Copies the person set up themselves are left alone, and say so. While a download is running it asks to wait.
-- **Clear what FrostByte keeps**, last. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
+- **Clear what FrostByte keeps**. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
   - **Download history:** the finished and failed downloads on the list. Waiting and running ones stay.
   - **Record of saved files:** behind "Saved before". FrostByte then cannot warn about a link already saved.
   - **Your last settings:** steps 1 to 4, the names, the clean-ups, the theme and browser sign-in, back to how FrostByte starts.
@@ -167,6 +167,7 @@ Opened from the header.
   - **Phones and tablets:** phone access off, the PIN removed and every phone signed out. Only on the computer itself.
   - **Log:** what FrostByte noted while running, for finding problems.
   - Not cleared: the port (a change needs a restart and would move the address phones use) and the helper tools (they hold nothing about the person).
+- **Quit FrostByte**, last, on the computer only: stops FrostByte and any download still running, then says it has stopped. The icon's menu has Quit too, except on Linux, whose icon has no menu.
 
 ## Save locations
 

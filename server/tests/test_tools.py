@@ -230,8 +230,8 @@ def test_tool_that_will_not_run_is_broken_not_ready(fake_run: FakeRun):
         ("Linux", "x86_64", "yt-dlp_linux", "ffmpeg-master-latest-linux64-gpl.tar.xz"),
         ("Linux", "aarch64", "yt-dlp_linux_aarch64", "ffmpeg-master-latest-linuxarm64-gpl.tar.xz"),
         ("Linux", "riscv64", None, None),
-        ("Darwin", "arm64", "yt-dlp_macos", None),
-        ("Darwin", "x86_64", "yt-dlp_macos", None),
+        ("Darwin", "arm64", "yt-dlp_macos", "macos/arm64"),
+        ("Darwin", "x86_64", "yt-dlp_macos", "macos/amd64"),
         ("FreeBSD", "amd64", None, None),
     ],
 )
@@ -473,6 +473,81 @@ def test_install_ffmpeg_where_there_is_no_download_says_what_to_do(monkeypatch):
         tools.install_ffmpeg(client)
     assert "Check again" in failure.value.message
     assert client.requested == []
+
+
+MAC_FOLDER = "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/"
+
+
+def mac_ffmpeg_site(zips: dict[str, bytes], sums: dict[str, bytes] | None = None) -> httpx.Client:
+    """ffmpeg.martin-riedl.de: "latest" redirects into the newest release's folder."""
+    latest = tools.MAC_FFMPEG_LATEST.format(asset="macos/arm64")
+    files = {MAC_FOLDER + name: content for name, content in zips.items()}
+    files.update({MAC_FOLDER + name + ".sha256": sha256_line(name, content) for name, content in zips.items()})
+    files.update({MAC_FOLDER + name: content for name, content in (sums or {}).items()})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith(latest):
+            return httpx.Response(302, headers={"Location": MAC_FOLDER + url[len(latest):]})
+        if url in files:
+            return httpx.Response(200, content=files[url])
+        return httpx.Response(404)
+
+    return httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+
+
+def one_program_zip(name: str, content: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_on_a_mac_ffmpeg_and_ffprobe_come_from_their_own_checked_zips(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "macos/arm64")
+    monkeypatch.setattr(tools, "exe_name", lambda program: program)  # a Mac's programs have no .exe
+    zips = {"ffmpeg.zip": one_program_zip("ffmpeg", b"mac ffmpeg"), "ffprobe.zip": one_program_zip("ffprobe", b"mac ffprobe")}
+    with mac_ffmpeg_site(zips) as client:
+        dest = tools.install_ffmpeg(client)
+        assert tools.ffmpeg_published(client) == hashlib.sha256(zips["ffmpeg.zip"]).hexdigest()
+    folder = isolated / "tools" / "ffmpeg"
+    assert dest == folder / tools.exe_name("ffmpeg")
+    assert (folder / "ffmpeg").read_bytes() == b"mac ffmpeg"
+    assert (folder / "ffprobe").read_bytes() == b"mac ffprobe"
+    assert {path.name for path in folder.iterdir()} == {"ffmpeg", "ffprobe"}
+    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg", "installed.json"}
+    assert tools.installed_record(tools.FFMPEG)["sha256"] == hashlib.sha256(zips["ffmpeg.zip"]).hexdigest()
+
+
+def test_a_mac_ffmpeg_that_does_not_match_its_checksum_is_not_installed(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "macos/arm64")
+    old = make_program(tools.app_path(tools.FFMPEG))
+    zips = {"ffmpeg.zip": one_program_zip("ffmpeg", b"mac ffmpeg"), "ffprobe.zip": one_program_zip("ffprobe", b"x")}
+    wrong = {"ffprobe.zip.sha256": sha256_line("ffprobe.zip", b"something else")}
+    with mac_ffmpeg_site(zips, wrong) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ffmpeg(client)
+    assert "did not arrive intact" in failure.value.message
+    assert old.read_bytes() == b"not a real program"
+    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg"}
+
+
+def test_a_mac_ffmpeg_zip_without_its_program_is_not_installed(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "macos/arm64")
+    zips = {"ffmpeg.zip": one_program_zip("../ffmpeg-elsewhere", b"x"), "ffprobe.zip": one_program_zip("ffprobe", b"x")}
+    with mac_ffmpeg_site(zips) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ffmpeg(client)
+    assert "did not contain" in failure.value.message
+    assert not (isolated / "tools" / "ffmpeg.new").exists()
+    assert not (isolated / "ffmpeg-elsewhere").exists()
+
+
+def test_the_mac_ffmpeg_site_being_down_says_to_try_again(monkeypatch):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "macos/arm64")
+    with fake_release({}) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_ffmpeg(client)
+    assert "online" in failure.value.message
+    with fake_release({}) as client:
+        assert tools.ffmpeg_published(client) is None
 
 
 def deno_zip(name: str | None = None) -> bytes:

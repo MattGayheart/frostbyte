@@ -154,6 +154,11 @@ export function getNotifications(after = 0): Promise<Notifications> {
   return send<Notifications>(`/api/notifications?after=${after}`)
 }
 
+/** Stop FrostByte. Only on the computer it runs on. */
+export function quitFrostByte(): Promise<{ quitting: boolean }> {
+  return send<{ quitting: boolean }>('/api/quit', { method: 'POST' })
+}
+
 export function getSettings(): Promise<Settings> {
   return send<Settings>('/api/settings')
 }

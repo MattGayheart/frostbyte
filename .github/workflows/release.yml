@@ -1,4 +1,5 @@
-# Builds the packaged Windows app and publishes it as a GitHub Release.
+# Builds the packaged app for Windows, macOS and Linux and publishes them as
+# a GitHub Release.
 #
 # To make a release: set the version in server/pyproject.toml and
 # server/frostbyte/__init__.py, commit, then push a matching tag:
@@ -6,8 +7,8 @@
 #   git tag v0.1.0
 #   git push origin v0.1.0
 #
-# Started by hand (Actions > Release > Run workflow), it builds and tests the
-# zip and keeps it as a download on the run's page, without publishing.
+# Started by hand (Actions > Release > Run workflow), it builds and tests every
+# download and keeps them on the run's page, without publishing.
 
 name: Release
 
@@ -17,14 +18,30 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # to publish the release
+  contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.file }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            file: FrostByte-windows.zip
+          - runner: macos-15 # Apple silicon
+            file: FrostByte-mac-arm64.zip
+          - runner: macos-15-intel
+            file: FrostByte-mac-intel.zip
+          # The oldest Linux GitHub offers, so the app runs on older systems too.
+          - runner: ubuntu-22.04
+            file: FrostByte-linux-x64.tar.gz
+          - runner: ubuntu-22.04-arm
+            file: FrostByte-linux-arm64.tar.gz
     defaults:
       run:
-        shell: pwsh
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
@@ -41,59 +58,97 @@ jobs:
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          $version = (Select-String -Path server/frostbyte/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
-          if ("v$version" -ne "${{ github.ref_name }}") {
-            throw "The tag ${{ github.ref_name }} does not match the version in the code ($version)."
-          }
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' server/frostbyte/__init__.py)
+          if [ "v$version" != "${{ github.ref_name }}" ]; then
+            echo "The tag ${{ github.ref_name }} does not match the version in the code ($version)." >&2
+            exit 1
+          fi
 
       - name: Test the server
         working-directory: server
         run: uv run pytest -q
 
       - name: Test the web screens
+        if: runner.os == 'Linux'
         working-directory: web
         run: |
           npm ci
           npm test
 
-      - name: Build FrostByte-windows.zip
+      - name: Build ${{ matrix.file }}
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: ./scripts/build-release.ps1
+
+      - name: Build ${{ matrix.file }}
+        if: runner.os != 'Windows'
+        run: sh scripts/build-release.sh
+
+      - name: Check the build made ${{ matrix.file }}
+        run: test -f "release/${{ matrix.file }}" && test -f "release/${{ matrix.file }}.sha256"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: FrostByte-windows
+          name: ${{ matrix.file }}
           path: |
-            release/FrostByte-windows.zip
-            release/FrostByte-windows.zip.sha256
+            release/${{ matrix.file }}
+            release/${{ matrix.file }}.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to publish the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $sum = (Get-Content release/FrostByte-windows.zip.sha256).Split(' ')[0]
-          @"
+          cd release
+          sums=$(cat FrostByte-windows.zip.sha256 FrostByte-mac-arm64.zip.sha256 FrostByte-mac-intel.zip.sha256 \
+            FrostByte-linux-x64.tar.gz.sha256 FrostByte-linux-arm64.tar.gz.sha256)
+          cat > notes.md <<EOF
           ## Download
 
-          Download **FrostByte-windows.zip** below, unzip it anywhere and double-click ``FrostByte.exe``. The full steps are in the [README](https://github.com/${{ github.repository }}#1-download-it-no-programming-needed).
+          Pick the one for your computer below. The full steps are in the [README](https://github.com/${{ github.repository }}#1-download-it-no-programming-needed).
 
-          FrostByte is not code-signed, so Windows shows "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**.
+          | Computer | Download |
+          | --- | --- |
+          | Windows 10 or 11, 64-bit | **FrostByte-windows.zip** |
+          | Mac with Apple silicon (M1 or newer) | **FrostByte-mac-arm64.zip** |
+          | Mac with an Intel processor | **FrostByte-mac-intel.zip** |
+          | Linux, 64-bit PC | **FrostByte-linux-x64.tar.gz** |
+          | Linux, 64-bit ARM (such as a Raspberry Pi 4 or 5) | **FrostByte-linux-arm64.tar.gz** |
 
-          ## Checksum
+          FrostByte is not code-signed, so your computer asks before it runs the first time:
 
-          SHA-256 of FrostByte-windows.zip:
+          - **Windows** shows "Windows protected your PC". Choose **More info**, then **Run anyway**.
+          - **macOS** says it cannot check FrostByte for malware. Choose **Done**, then open **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**.
+          - **Linux** does not ask. Unpack it and run \`FrostByte/FrostByte\`.
 
-          ``````
-          $sum
-          ``````
+          ## Checksums
 
-          To check your download, run this in PowerShell in the folder you saved it to. The two should match.
+          SHA-256 of each download:
 
-          ``````
-          (Get-FileHash FrostByte-windows.zip).Hash.ToLower()
-          ``````
+          \`\`\`
+          $sums
+          \`\`\`
 
-          This zip was built by GitHub Actions from the tagged source code: see the workflow run for ${{ github.sha }}.
-          "@ | Set-Content release/notes.md -Encoding utf8
-          gh release create "${{ github.ref_name }}" release/FrostByte-windows.zip release/FrostByte-windows.zip.sha256 `
-            --title "FrostByte ${{ github.ref_name }}" --notes-file release/notes.md
+          To check your download, run this in the folder you saved it to and compare it with the line above.
+
+          - Windows, in PowerShell: \`(Get-FileHash FrostByte-windows.zip).Hash.ToLower()\`
+          - macOS: \`shasum -a 256 FrostByte-mac-arm64.zip\` (or \`FrostByte-mac-intel.zip\`)
+          - Linux: \`sha256sum FrostByte-linux-x64.tar.gz\` (or \`FrostByte-linux-arm64.tar.gz\`)
+
+          These were built by GitHub Actions from the tagged source code: see the workflow run for ${{ github.sha }}.
+          EOF
+          gh release create "${{ github.ref_name }}" FrostByte-* \
+            --title "FrostByte ${{ github.ref_name }}" --notes-file notes.md

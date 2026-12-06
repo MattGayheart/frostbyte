@@ -2,7 +2,7 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: first release.** Every feature in [docs/FEATURES.md](docs/FEATURES.md) is built, and FrostByte comes as a ready-to-run Windows download. It was built in the stages listed in [docs/PLAN.md](docs/PLAN.md). Packages for macOS and Linux, and a Docker image for home servers, may come later.
+> **Status: first release.** Every feature in [docs/FEATURES.md](docs/FEATURES.md) is built, and FrostByte comes as a ready-to-run download for Windows, macOS and Linux. It was built in the stages listed in [docs/PLAN.md](docs/PLAN.md). A Docker image for home servers may come later.
 
 ![FrostByte on a PC: a looked-up video, the choices, and "Ready to go"](docs/images/desktop.png)
 
@@ -34,13 +34,25 @@ FrostByte is a small program that runs on the computer where you want your files
 
 ## Getting FrostByte
 
-There are two ways to get it: download the Windows app, or run it from the source code.
+There are two ways to get it: download the app, or run it from the source code.
 
 ### 1. Download it (no programming needed)
 
-This is the route for most people. It needs Windows 10 or 11, 64-bit.
+This is the route for most people. Go to the [latest release](https://github.com/MattGayheart/frostbyte/releases/latest) and download the one for your computer:
 
-1. Go to the [latest release](https://github.com/MattGayheart/frostbyte/releases/latest) and download **FrostByte-windows.zip** (about 25 MB).
+| Computer | Download |
+| --- | --- |
+| Windows 10 or 11, 64-bit | **FrostByte-windows.zip** |
+| Mac with Apple silicon (M1 or newer), macOS 11 or newer | **FrostByte-mac-arm64.zip** |
+| Mac with an Intel processor, macOS 11 or newer | **FrostByte-mac-intel.zip** |
+| Linux, 64-bit PC | **FrostByte-linux-x64.tar.gz** |
+| Linux, 64-bit ARM (such as a Raspberry Pi 4 or 5) | **FrostByte-linux-arm64.tar.gz** |
+
+Not sure which Mac you have? Open the Apple menu and choose **About This Mac**: "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel.
+
+#### On Windows
+
+1. Download **FrostByte-windows.zip** (about 25 MB).
 2. Right-click the zip and choose **Extract All**. Put the folder anywhere you like, such as Documents. Keep everything in the `FrostByte` folder together.
 3. Open the folder and double-click **FrostByte.exe**.
 4. Windows shows **"Windows protected your PC"** the first time, because FrostByte is not code-signed (see [why](docs/PLAN.md#unsigned-releases)). Choose **More info**, then **Run anyway**. It does not ask again.
@@ -50,23 +62,47 @@ This is the route for most people. It needs Windows 10 or 11, 64-bit.
 
 FrostByte has no window of its own. While it runs, its orange icon sits next to the clock (it may be under the ^ arrow). **Click the icon** to open FrostByte in your browser again. **Right-click it** and choose **Quit FrostByte** to stop it. Starting FrostByte.exe while it is already running just opens it.
 
-**Check that your download is the real one (optional).** Each release lists the SHA-256 checksum of the zip. In the folder you saved it to, run this in PowerShell and compare the result with the one on the release page:
+#### On a Mac
+
+1. Download **FrostByte-mac-arm64.zip** or **FrostByte-mac-intel.zip**. Your Mac unzips it into a `FrostByte` folder.
+2. Drag **FrostByte.app** from that folder into **Applications**, then open it from there.
+3. macOS says it cannot check FrostByte for malware the first time, because FrostByte is not notarized by Apple. Choose **Done**, open **System Settings › Privacy & Security**, scroll down to "FrostByte was blocked" and choose **Open Anyway**. It does not ask again.
+4. Your browser opens FrostByte. Press **Get the helper tools** and wait for all three to say **Ready**.
+
+FrostByte's icon sits in the menu bar at the top of the screen, not in the Dock. Click it to open FrostByte again or to choose **Quit FrostByte**.
+
+#### On Linux
+
+1. Download **FrostByte-linux-x64.tar.gz** (or the ARM one) and unpack it, for example with `tar -xzf FrostByte-linux-x64.tar.gz`. Keep everything in the `FrostByte` folder together.
+2. Run **FrostByte** inside that folder: double-click it, or run `./FrostByte` from a terminal in the folder.
+3. Your browser opens FrostByte. Press **Get the helper tools** and wait for all three to say **Ready**.
+
+Its icon sits in your desktop's tray: click it to open FrostByte again. To stop FrostByte, open **Settings** and press **Quit FrostByte**. GNOME shows a tray only with the "AppIndicator and KStatusNotifierItem Support" extension; without a tray FrostByte still runs, and running it again opens its page. The Linux build needs a system at least as new as Ubuntu 22.04 (glibc 2.35).
+
+#### Check that your download is the real one (optional)
+
+Each release lists the SHA-256 checksum of every download. In the folder you saved it to, run one of these and compare the result with the one on the release page:
 
 ```powershell
 (Get-FileHash FrostByte-windows.zip).Hash.ToLower()
 ```
 
-The zip is built by GitHub Actions from the tagged source code ([the workflow](.github/workflows/release.yml)), never on someone's own computer.
+```sh
+shasum -a 256 FrostByte-mac-arm64.zip       # on a Mac
+sha256sum FrostByte-linux-x64.tar.gz        # on Linux
+```
 
-**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new zip and replace the old folder: your settings are kept.
+Every download is built by GitHub Actions from the tagged source code ([the workflow](.github/workflows/release.yml)), never on someone's own computer.
+
+**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new one and replace the old folder (or FrostByte.app on a Mac): your settings are kept.
 
 **If something goes wrong:**
 
-- *Microsoft Defender or another antivirus flags it.* Unsigned apps packaged like this one are sometimes flagged by mistake. You can check the zip's checksum as above. Please [open an issue](https://github.com/MattGayheart/frostbyte/issues) so it can be reported as a false positive.
+- *Microsoft Defender or another antivirus flags it.* Unsigned apps packaged like this one are sometimes flagged by mistake. You can check the download's checksum as above. Please [open an issue](https://github.com/MattGayheart/frostbyte/issues) so it can be reported as a false positive.
 - *A message says the port is in use.* Another program is using port 8787. Close it, or change FrostByte's port in Settings.
-- *FrostByte does not open, or stops.* Its log is `%APPDATA%\FrostByte\frostbyte.log`. Include it if you open an issue.
+- *FrostByte does not open, or stops.* Its log is `frostbyte.log` in its data folder: `%APPDATA%\FrostByte` on Windows, `~/Library/Application Support/FrostByte` on a Mac, `~/.local/share/frostbyte` on Linux. Include it if you open an issue.
 
-**To remove FrostByte,** quit it, then delete its folder and `%APPDATA%\FrostByte` (your settings and helper tools). Files you downloaded stay where they were saved.
+**To remove FrostByte,** quit it, then delete its folder (FrostByte.app on a Mac) and its data folder, which holds your settings and helper tools. Files you downloaded stay where they were saved.
 
 ### 2. Run it from the source code
 
@@ -93,7 +129,6 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 **The first time,** FrostByte shows a card saying it needs three helper tools. Press **Get the helper tools** and it downloads yt-dlp, ffmpeg and deno (about 160 MB on Windows, 45 MB of it deno) into its own data folder. It checks each download against the checksum published with it. When all three say **Ready**, with their version numbers, setup is finished. deno runs JavaScript: YouTube hides its formats behind JavaScript checks, and yt-dlp answers them with deno. A copy of FrostByte set up before deno was added shows the card once more, asking for just deno.
 
 - The data folder is `%APPDATA%\FrostByte` on Windows, `~/Library/Application Support/FrostByte` on a Mac and `~/.local/share/frostbyte` on Linux.
-- On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp, ffmpeg or deno is already installed on the computer, FrostByte uses that copy and does not download another.
 
 **A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button, the files already there (Replace, Keep both or Skip, and links saved before) and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors, Try again, Show in folder, filters once it is long, Clear finished, and a pause that tries again by itself when a site says to slow down. Files go into your Downloads folder, or any folder you add under Save locations in **Settings** (type the path or press **Browse…**). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also Saved files, from the header: every file FrostByte saved, with a search and filters, Show in folder and Download again. And the Settings panel with the save locations, the Color and Monochrome themes, phones and tablets, the port, the helper tool versions, and "Clear what FrostByte keeps". Your last settings, save locations and theme are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
@@ -143,7 +178,7 @@ npm test
 | `server/` | The program that runs on the computer and does the downloading |
 | `web/` | The screens you see in the browser |
 | `scripts/` | The start scripts, the release build and the icon drawing script |
-| `.github/workflows/` | The release workflow that builds the Windows zip |
+| `.github/workflows/` | The release workflow that builds the Windows, macOS and Linux downloads |
 
 ## Roadmap
 

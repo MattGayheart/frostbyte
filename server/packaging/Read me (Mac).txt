@@ -1,0 +1,53 @@
+FrostByte
+=========
+
+A friendly way to save videos and music to this computer.
+
+To install it, drag FrostByte.app into your Applications folder. To start it,
+open FrostByte from Applications or Launchpad. Your browser opens FrostByte,
+and its icon appears in the menu bar at the top of the screen. Click the icon
+to open FrostByte again or to choose Quit FrostByte.
+
+The first time:
+
+- macOS says it cannot check FrostByte for malware, because FrostByte is not
+  notarized by Apple. Choose Done, then open System Settings > Privacy &
+  Security, scroll down to "FrostByte was blocked", and choose Open Anyway.
+  It does not ask again.
+- FrostByte fetches the three helper tools it needs, yt-dlp, ffmpeg and
+  deno. Press "Get the helper tools" and wait for all three to say Ready.
+  After that it keeps them up to date by itself, while nothing is
+  downloading. You can turn that off in Settings.
+
+To open FrostByte whenever you log in, click its icon and choose Open at
+login.
+
+When the downloads finish, FrostByte says so on its page and, when macOS
+lets it, in a notification. You can turn that off in Settings.
+
+To get a channel's or playlist's new videos as they come out, look it up and
+turn on "Keep watching for new videos" in Ready to go. FrostByte checks while
+it is running. See and change what it watches with the Watching button.
+
+When a new FrostByte is out, it says so at the top of its page. To update,
+download the new zip, quit FrostByte from its icon, then put the new
+FrostByte.app in place of this one. Your settings and files are kept.
+
+To use FrostByte from your phone, open Settings on this computer and turn on
+"Allow phones on my network". If the macOS firewall is on, it asks whether
+FrostByte may accept incoming connections: choose Allow.
+
+Your settings, the helper tools and the record of every file FrostByte has
+saved are kept in ~/Library/Application Support/FrostByte. To forget them,
+open Settings and use "Clear what FrostByte keeps", or delete that folder to
+start afresh.
+
+FrostByte never replaces a file that is already there unless you choose
+Replace. When a site asks it to slow down, it pauses and tries again by
+itself.
+
+If YouTube keeps asking FrostByte to prove it is not a robot, open Settings
+and choose a browser under "Sign in through your browser". FrostByte then
+asks as you, with that browser's sign-in. Firefox works best.
+
+More help: https://github.com/MattGayheart/frostbyte

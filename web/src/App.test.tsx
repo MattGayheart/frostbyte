@@ -2379,6 +2379,23 @@ describe('notifications', () => {
     expect(await screen.findByText(/not this one\. Turn this off and on again to start this one instead\./)).toBeTruthy()
   })
 
+  it('quits FrostByte from Settings on the computer, and not from a phone', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    const first = render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Quit FrostByte' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/quit', { method: 'POST' })
+    expect(await screen.findByText('FrostByte has stopped. Start it again to use it.')).toBeTruthy()
+    first.unmount()
+
+    serverAnswers({ ...READY, here: false })
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await screen.findByRole('heading', { name: 'Settings' })
+    expect(screen.queryByRole('button', { name: 'Quit FrostByte' })).toBeNull()
+  })
+
   it('downloads at once can be changed on the computer', async () => {
     const fetchMock = serverAnswers(READY)
     const user = userEvent.setup()

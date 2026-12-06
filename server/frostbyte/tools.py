@@ -62,6 +62,12 @@ YTDLP_CHECKSUMS = "SHA2-256SUMS"
 YTDLP_LATEST = "https://github.com/yt-dlp/yt-dlp/releases/latest"
 FFMPEG_RELEASE = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/"
 FFMPEG_CHECKSUMS = "checksums.sha256"
+# That project publishes no ffmpeg for Macs, so on a Mac it comes from
+# ffmpeg.martin-riedl.de: signed builds for Apple and Intel chips, ffmpeg and
+# ffprobe each in its own zip with a .sha256 file beside it. "latest" redirects
+# to the folder of the newest release, where those checksum files are.
+MAC_FFMPEG_LATEST = "https://ffmpeg.martin-riedl.de/redirect/latest/{asset}/release/"
+MAC_FFMPEG_ZIPS = ("ffmpeg.zip", "ffprobe.zip")
 # Each deno download has its own checksum file beside it: <file name>.sha256sum
 DENO_RELEASE = "https://github.com/denoland/deno/releases/latest/download/"
 DENO_CHECKSUM_SUFFIX = ".sha256sum"
@@ -280,11 +286,6 @@ def status(key: str, override: str | None = None) -> ToolStatus:
 
 def _manual_install_help(key: str) -> str:
     program = TOOLS[key].program
-    if key == FFMPEG and platform.system() == "Darwin":
-        return (
-            "FrostByte cannot fetch ffmpeg on a Mac yet. Install it with Homebrew "
-            "(brew install ffmpeg), then press Check again."
-        )
     return (
         f"FrostByte cannot fetch {program} for this kind of computer. Install it "
         f"yourself so that typing {program} in a terminal works, then press Check again."
@@ -334,7 +335,11 @@ def ffmpeg_asset(system: str | None = None, machine: str | None = None) -> str |
     if system == "Linux":
         name = {"x64": "linux64", "arm64": "linuxarm64"}.get(arch)
         return f"ffmpeg-master-latest-{name}-gpl.tar.xz" if name else None
-    return None  # no macOS builds are published there
+    if system == "Darwin":
+        # Not a file but where the Mac builds are (see MAC_FFMPEG_LATEST).
+        name = {"x64": "amd64", "arm64": "arm64"}.get(arch)
+        return f"macos/{name}" if name else None
+    return None
 
 
 def deno_asset(system: str | None = None, machine: str | None = None) -> str | None:
@@ -540,8 +545,50 @@ def _unpack_ffmpeg(archive: Path, asset: str, dest: Path) -> None:
                     (dest / name).chmod(0o755)
 
 
+def _mac_ffmpeg_folder(client: httpx.Client, asset: str) -> str:
+    """The folder of the newest Mac ffmpeg release, which "latest" redirects into."""
+    try:
+        response = client.head(MAC_FFMPEG_LATEST.format(asset=asset) + MAC_FFMPEG_ZIPS[0])
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise ToolError(
+            "FrostByte could not download ffmpeg. Check that this computer is online, then try again.",
+            f"{type(error).__name__}: {error}",
+        ) from error
+    return str(response.url).rsplit("/", 1)[0] + "/"
+
+
+def _download_mac_ffmpeg(
+    client: httpx.Client, asset: str, archive: Path, staging: Path, progress: Progress | None
+) -> str:
+    """Download and check ffmpeg.zip and ffprobe.zip, and unpack each one program into staging.
+
+    Returns the SHA-256 of ffmpeg.zip, which tells one build from the next.
+    """
+    folder = _mac_ffmpeg_folder(client, asset)
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    first = ""
+    for name in MAC_FFMPEG_ZIPS:
+        sha = _download_checked(client, "ffmpeg", folder, name, name + ".sha256", archive, progress, single=True)
+        first = first or sha
+        program = name.removesuffix(".zip")
+        with zipfile.ZipFile(archive) as bundle:
+            # Each zip holds just its program. Only that name is taken, so nothing lands elsewhere.
+            member = next((i for i in bundle.infolist() if PurePosixPath(i.filename).name == program and not i.is_dir()), None)
+            if member is None:
+                raise ToolError(
+                    "The ffmpeg download did not contain what FrostByte expected. Try again later.",
+                    f"{program} was not found inside {name}",
+                )
+            with bundle.open(member) as source, open(staging / program, "wb") as out:
+                shutil.copyfileobj(source, out)
+        (staging / program).chmod(0o755)
+    return first
+
+
 def install_ffmpeg(client: httpx.Client, progress: Progress | None = None) -> Path:
-    """Download and unpack the yt-dlp project's ffmpeg build into the tools folder."""
+    """Download and unpack an ffmpeg build into the tools folder: the yt-dlp project's, or on a Mac, martin-riedl.de's."""
     asset = ffmpeg_asset()
     if not asset:
         raise ToolError(_manual_install_help(FFMPEG))
@@ -549,12 +596,28 @@ def install_ffmpeg(client: httpx.Client, progress: Progress | None = None) -> Pa
     folder = dest.parent
     archive = folder.with_name("ffmpeg-download.part")
     staging = folder.with_name("ffmpeg.new")
-    sha = _download_checked(client, "ffmpeg", FFMPEG_RELEASE, asset, FFMPEG_CHECKSUMS, archive, progress)
+    mac = asset.startswith("macos/")
+    if mac:
+        try:
+            sha = _download_mac_ffmpeg(client, asset, archive, staging, progress)
+        except (OSError, zipfile.BadZipFile) as error:
+            archive.unlink(missing_ok=True)
+            shutil.rmtree(staging, ignore_errors=True)
+            raise ToolError(
+                "FrostByte could not unpack ffmpeg. Try again.", f"{type(error).__name__}: {error}"
+            ) from error
+        except ToolError:
+            archive.unlink(missing_ok=True)
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+    else:
+        sha = _download_checked(client, "ffmpeg", FFMPEG_RELEASE, asset, FFMPEG_CHECKSUMS, archive, progress)
     try:
         if progress:
             progress("unpacking", 0, 0)
-        shutil.rmtree(staging, ignore_errors=True)
-        _unpack_ffmpeg(archive, asset, staging)
+        if not mac:
+            shutil.rmtree(staging, ignore_errors=True)
+            _unpack_ffmpeg(archive, asset, staging)
         if not (staging / dest.name).is_file():
             raise ToolError(
                 "The ffmpeg download did not contain what FrostByte expected. Try again later.",
@@ -667,6 +730,14 @@ def ffmpeg_published(client: httpx.Client) -> str | None:
     asset = ffmpeg_asset()
     if not asset:
         return None
+    if asset.startswith("macos/"):
+        try:
+            folder = _mac_ffmpeg_folder(client, asset)
+            response = client.get(folder + MAC_FFMPEG_ZIPS[0] + ".sha256")
+            response.raise_for_status()
+        except (ToolError, httpx.HTTPError):
+            return None
+        return parse_single_checksum(response.text)
     try:
         response = client.get(FFMPEG_RELEASE + FFMPEG_CHECKSUMS)
         response.raise_for_status()

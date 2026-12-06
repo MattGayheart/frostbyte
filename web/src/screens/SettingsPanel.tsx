@@ -3,6 +3,7 @@ import {
   getNotifications,
   getSettings,
   isBusy,
+  quitFrostByte,
   saveSettings,
   type DataKind,
   type Health,
@@ -80,6 +81,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
       <ClearData onCleared={cleared} />
+      {health?.here && <QuitSetting />}
     </section>
   )
 }
@@ -416,6 +418,53 @@ function StartSetting({ here }: { here: boolean }) {
         </p>
       )}
       {!here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * "Quit FrostByte", on the computer only. The icon's menu has it too, except
+ * on Linux, whose icon has no menu.
+ */
+function QuitSetting() {
+  const [asked, setAsked] = useState(false)
+  const [stopped, setStopped] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  async function quit() {
+    setProblem(null)
+    setAsked(true)
+    try {
+      await quitFrostByte()
+      setStopped(true)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'FrostByte did not stop. Try again.')
+      setAsked(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="quit-title">
+      <h3 id="quit-title" className="panel-label">
+        Quit FrostByte
+      </h3>
+      {stopped ? (
+        <p className="note" role="status">
+          FrostByte has stopped. Start it again to use it.
+        </p>
+      ) : (
+        <>
+          <p className="note">Stops FrostByte on this computer, and any download still running. Phones cannot reach it until it starts again.</p>
+          <button type="button" className="button button-quiet" disabled={asked} onClick={() => void quit()}>
+            Quit FrostByte
+          </button>
+        </>
+      )}
       {problem && (
         <p className="field-problem" role="alert">
           {problem}

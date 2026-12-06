@@ -1,10 +1,12 @@
-"""The FrostByte icon next to the clock, for the packaged Windows app.
+"""The FrostByte icon next to the clock (in the menu bar on a Mac), for the packaged app.
 
 The packaged app has no window of its own: the screens are in the browser.
 This icon shows that FrostByte is running, opens it, shows the address for
 phones when they are allowed, turns starting with the computer on and off
 (see autostart.py), and quits it. Notifications (see notify.py)
-show through it.
+show through it. The icon Linux gets has no menu and cannot show
+notifications: there, clicking it opens FrostByte, Settings has Quit, and
+notifications go through notify-send when the desktop has it.
 
 pystray and Pillow are only installed for the packaged app (the "package"
 dependency group), so they are imported here and nowhere else.
@@ -12,9 +14,36 @@ dependency group), so they are imported here and nowhere else.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
+import threading
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
+
+Post = Callable[[str, str], None]
+
+
+def first_words(platform: str, has_menu: bool) -> str:
+    """The note shown the first time, saying where the icon is."""
+    if platform == "darwin":
+        return "FrostByte is running. Its icon is here, in the menu bar: click it to open FrostByte or to quit."
+    if not has_menu:
+        return "FrostByte is running. Its icon is in the tray: click it to open FrostByte. To quit, use Quit FrostByte in Settings."
+    return "FrostByte is running. Its icon is here, next to the clock: click it to open FrostByte, or right-click it to quit."
+
+
+def poster(icon, which: Callable[[str], str | None] = shutil.which) -> Post | None:
+    """A way to show a notification, (message, title), or None when there is none."""
+    if icon.HAS_NOTIFICATION:
+        return lambda message, title: icon.notify(message, title)
+    sender = which("notify-send")
+    if sender is None:
+        return None
+    return lambda message, title: subprocess.run(
+        [sender, "--app-name=FrostByte", title, message], check=False, timeout=10, capture_output=True
+    )
 
 
 def run(
@@ -26,11 +55,12 @@ def run(
     starts_with_computer: Callable[[], bool] | None = None,
     start_with_computer: Callable[[bool], None] | None = None,
     start_words: str = "Start with the computer",
+    keep_running: Callable[[], bool] = lambda: True,
 ) -> None:
-    """Show the icon until "Quit FrostByte" is chosen. Blocks until then.
+    """Show the icon until "Quit FrostByte" is chosen, or `keep_running` says no.
 
-    Once the icon shows, `on_ready` gets a way to post notifications through it:
-    (message, title).
+    Blocks until then. Once the icon shows, `on_ready` gets a way to post
+    notifications through it: (message, title), unless it has none.
     """
     import pystray
     from PIL import Image
@@ -43,7 +73,10 @@ def run(
     def open_page(icon, item) -> None:
         webbrowser.open(url)
 
+    done = threading.Event()
+
     def quit_app(icon, item) -> None:
+        done.set()
         icon.stop()
 
     def phones_text(item) -> str:
@@ -76,13 +109,18 @@ def run(
 
     def setup(icon) -> None:
         icon.visible = True
-        if on_ready is not None:
-            on_ready(lambda message, title: icon.notify(message, title))
-        if first_time:
-            icon.notify(
-                "FrostByte is running. Its icon is here, next to the clock: click it to open FrostByte, "
-                "or right-click it to quit.",
-                "FrostByte",
-            )
+        post = poster(icon)
+        if on_ready is not None and post is not None:
+            on_ready(post)
+        if first_time and post is not None:
+            post(first_words(sys.platform, icon.HAS_MENU), "FrostByte")
+        # Quit FrostByte in Settings stops the server: take the icon away with it.
+        while not done.wait(0.5):
+            if not keep_running():
+                done.set()
+                icon.stop()
 
-    icon.run(setup=setup)
+    try:
+        icon.run(setup=setup)
+    finally:
+        done.set()

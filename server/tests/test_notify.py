@@ -90,11 +90,11 @@ def test_the_queue_says_once_when_everything_has_finished(tmp_path: Path, downlo
     queue.add(plan, items)
     queue.run_one(queue._jobs[0])
     assert settled == []  # "Two" is still waiting
-    FakeDownload.outcome = {"errors": ["ERROR: No space left on device"]}
+    FakeDownload.outcome = {"errors": ["ERROR: [Errno 13] Permission denied"]}
     queue.run_one(queue._jobs[1])
     assert settled == [[
         {"title": "One", "state": "done", "problem": None},
-        {"title": "Two", "state": "failed", "problem": "The disk is full"},
+        {"title": "Two", "state": "failed", "problem": "FrostByte could not write to the save folder"},
     ]]
 
 

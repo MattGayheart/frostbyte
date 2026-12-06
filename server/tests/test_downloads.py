@@ -277,7 +277,7 @@ def test_progress_reader_keeps_errors_and_recent_lines():
 @pytest.mark.parametrize(
     ("line", "what", "retry"),
     [
-        ("ERROR: [Errno 28] No space left on device", "The disk is full", True),
+        ("ERROR: [Errno 28] No space left on device", "The drive is full", True),
         ("ERROR: unable to open for writing: [Errno 13] Permission denied", "FrostByte could not write to the save folder", True),
         ("ERROR: [youtube] abc: Requested format is not available", "That format is no longer offered", False),
         ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "The site refused the download", True),

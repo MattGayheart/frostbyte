@@ -1532,6 +1532,30 @@ describe('the Downloads list', () => {
     expect(screen.queryByText(/Paused:/)).toBeNull()
   })
 
+  it('shows a download waiting for room on a full drive', async () => {
+    const downloads = [
+      job({
+        id: 'r',
+        title: 'Big one',
+        state: 'waiting',
+        retry_at: Date.now() / 1000 + 60,
+        problem: {
+          what: 'Waiting for room on C:',
+          todo: 'C: is almost full, so FrostByte paused before this download. Empty the Recycle Bin, or move or delete files you no longer need, and it carries on by itself.',
+          details: '',
+          retry: true,
+          wait: 'space',
+        },
+      }),
+    ]
+    serverAnswers(READY, { downloads })
+    render(<App />)
+    const box = await screen.findByRole('status')
+    expect(box.textContent).toContain('Waiting for room on C:')
+    expect(box.textContent).toContain('it carries on by itself. The downloads after it wait too.')
+    expect(box.textContent).not.toContain('try 0 of 3')
+  })
+
   it('clears finished downloads and keeps the rest', async () => {
     const downloads = [
       job({ id: 'a', title: 'Done one', state: 'done', percent: 100, file: 'C:\\Music\\Done one.mp3' }),
@@ -2285,5 +2309,44 @@ describe('watching a channel or playlist', () => {
     await user.click(within(item).getByRole('button', { name: 'Download them' }))
     expect(watching.asked).toContainEqual({ path: '/api/watches/w1/download', method: 'POST', body: {} })
     expect(await within(item).findByText(/Added to the Downloads list/)).toBeTruthy()
+  })
+})
+
+describe('room on the drive', () => {
+  const room = (free: number) => ({
+    drive: 'C:',
+    free,
+    low: free < 500 * 1024 * 1024,
+    low_bytes: 500 * 1024 * 1024,
+    make_room: 'Empty the Recycle Bin, or move or delete files you no longer need',
+  })
+
+  it('says kindly when the files will not fit', async () => {
+    const asked: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onCheck: (plan) => {
+        asked.push(plan)
+        return json({ files: [], room: room(300e6) })
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    const warning = await screen.findByRole('group', { name: 'There isn’t enough room on C:' })
+    expect(warning.textContent).toMatch(/This download needs about [\d.]+ (MB|GB), and C: has 300 MB free\./)
+    expect(warning.textContent).toContain('To make room, empty the Recycle Bin, or move or delete files you no longer need.')
+    expect(warning.textContent).toContain('pauses when the drive is full and carries on once there is room')
+    // Sizes are estimates, so downloading is still allowed.
+    expect((screen.getByRole('button', { name: /^Download/ }) as HTMLButtonElement).disabled).toBe(false)
+    const before = asked.length
+    await user.click(within(warning).getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before))
+  })
+
+  it('says nothing when there is plenty of room', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO), onCheck: () => json({ files: [], room: room(500e9) }) })
+    await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByRole('heading', { name: 'Ready to go' })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(screen.queryByText(/enough room|almost full/)).toBeNull()
   })
 })

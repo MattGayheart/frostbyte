@@ -15,7 +15,8 @@ from typing import Literal
 # and tries again by itself when it meets one.
 #   slow:    the site asked FrostByte to slow down (too many requests)
 #   offline: the site could not be reached, or the connection dropped
-Wait = Literal["slow", "offline"]
+#   space:   the drive is full; the queue goes on once there is room (see space.py)
+Wait = Literal["slow", "offline", "space"]
 
 
 @dataclass(frozen=True)
@@ -239,9 +240,10 @@ _DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
     (
         r"no space left|errno 28|disk full|not enough space",
         Problem(
-            what="The disk is full",
-            todo="Make room on the drive FrostByte saves to, then press Try again.",
+            what="The drive is full",
+            todo="Make some room on the drive FrostByte saves to. FrostByte waits for room and tries again by itself.",
             retry=True,
+            wait="space",
         ),
     ),
     (
@@ -343,7 +345,8 @@ def from_media(what: str, error_lines: list[str]) -> Problem:
     """Explain a failed split or tagging step from ffmpeg's error lines."""
     found = from_download(error_lines)
     if found.what != "The download stopped":
-        return replace(found, wait=None)  # a full disk or a read-only folder, said plainly
+        # A full drive waits for room; a read-only folder is said plainly.
+        return found if found.wait == "space" else replace(found, wait=None)
     return Problem(
         what,
         "Press Try again. If it keeps happening, check the save folder has room and is not read-only.",

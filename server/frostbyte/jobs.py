@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import browsers, errors, library, media, plan as plans, store, tools, ytdlp
+from . import browsers, errors, library, media, plan as plans, space, store, tools, ytdlp
 
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
@@ -43,6 +43,8 @@ ACTIVE = ("downloading", "finishing")
 RETRY_WAITS: dict[str, tuple[float, ...]] = {
     "slow": (2 * 60, 10 * 60, 30 * 60),  # the site said "too many requests"
     "offline": (30, 2 * 60, 10 * 60),  # the site could not be reached
+    # The drive filled up during a download. It waits for room before each try (see _next).
+    "space": (space.CHECK_EVERY,) * 5,
 }
 
 # A short rest between one download and the next.
@@ -123,6 +125,11 @@ class Queue:
         # last time (title, state, problem), for one notification about them all.
         self.on_settled: Callable[[list[dict]], None] | None = None
         self._settled: list[dict] = []
+        # How much room the save folder's drive has (see space.py). Below space.LOW the
+        # queue waits for room, and says so once through this, with the drive's name.
+        self.free_space: Callable[[Path], int | None] = space.free_bytes
+        self.on_no_room: Callable[[str], None] | None = None
+        self._waiting_for_room = False
         self.version = 0
         self._load()
         self._thread: threading.Thread | None = None
@@ -280,7 +287,27 @@ class Queue:
         now = self._clock()
         if now < until:
             return None, until - now
-        return waiting[0], None
+        job = waiting[0]
+        root = Path(job.save_root)
+        free = self.free_space(root)
+        if free is not None and free < space.LOW:
+            # Starting would only fill the drive. Wait, and look again in a minute.
+            problem = space.waiting_for_room(root)
+            job.problem, job.retry_at = problem.as_dict(), now + space.CHECK_EVERY
+            self._changed(save=True)
+            if not self._waiting_for_room and self.on_no_room is not None:
+                threading.Thread(target=self._tell_no_room, args=(space.drive_name(root),), daemon=True).start()
+            self._waiting_for_room = True
+            return None, space.CHECK_EVERY
+        self._waiting_for_room = False
+        return job, None
+
+    def _tell_no_room(self, drive: str) -> None:
+        try:
+            if self.on_no_room is not None:
+                self.on_no_room(drive)
+        except Exception:  # noqa: BLE001 - telling about it must never stop the queue
+            pass
 
     def _work(self) -> None:
         while True:

@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Job, type Problem } from '../api.ts'
 import { PathText } from '../components/PathText.tsx'
 import type { Choice } from '../lookup/choice.ts'
-import { fileCount, summaryRows, type Prepared } from '../lookup/plan.ts'
+import { estimatedBytes, fileCount, summaryRows, type Prepared } from '../lookup/plan.ts'
 import { planFileCount } from '../lookup/conflicts.ts'
 import { clashTitle } from '../naming/naming.ts'
 import type { FileChecks } from '../useFileChecks.ts'
 import { AlreadyThere } from './AlreadyThere.tsx'
 import { ProblemBox } from './LinkCard.tsx'
 import { PhoneBar, folderName } from './PhoneBar.tsx'
+import { RoomWarning } from './RoomWarning.tsx'
 
 interface SummaryCardProps {
   found: Found
@@ -155,6 +156,9 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
         {download.label}
       </button>
       <AlreadyThere checks={checks} />
+      {!nothing && (
+        <RoomWarning room={checks.room} bytes={estimatedBytes(found, picked, choice)} onCheckAgain={() => void checks.checkNow()} />
+      )}
       {download.problem && <ProblemBox problem={download.problem} onRetry={download.start} />}
       {download.status && (
         <>
@@ -289,6 +293,9 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
     >
       {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
       <AlreadyThere checks={checks} />
+      {!nothing && (
+        <RoomWarning room={checks.room} bytes={estimatedBytes(found, picked, choice)} onCheckAgain={() => void checks.checkNow()} />
+      )}
       {watch}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
       <CommandDetails plan={checks.plan ?? plan} item={context.item.one} />

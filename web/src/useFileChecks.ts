@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { checkFiles, type DownloadPlan, type FileCheck } from './api.ts'
+import { checkFiles, type DownloadPlan, type FileCheck, type Room } from './api.ts'
 import { applyChoices, checkKey, unresolved, type FileChoice, type FileChoices } from './lookup/conflicts.ts'
 
 export interface FileChecks {
@@ -15,6 +15,8 @@ export interface FileChecks {
   unresolved: number
   /** The plan changed and the computer has not answered for it yet. */
   checking: boolean
+  /** Room on the save location's drive, from the last check. Null until one answered. */
+  room: Room | null
   /**
    * Check now instead of waiting for typing to settle. Returns the plan to
    * send, or null when a file in the way needs a choice first (the box then shows it).
@@ -40,7 +42,7 @@ export function useFileChecks(
   /** Changes with every look-up, so looking the same link up again checks again, after a download saved it. */
   lookup: unknown,
 ): FileChecks {
-  const [checked, setChecked] = useState<{ key: string; checks: FileCheck[] } | null>(null)
+  const [checked, setChecked] = useState<{ key: string; checks: FileCheck[]; room: Room | null } | null>(null)
   const [choices, setChoices] = useState<FileChoices>({})
 
   useEffect(() => {
@@ -55,10 +57,10 @@ export function useFileChecks(
     const timer = setTimeout(() => {
       checkFiles(JSON.parse(planKey) as DownloadPlan)
         .then((answer) => {
-          if (current) setChecked({ key: planKey, checks: answer.files ?? [] })
+          if (current) setChecked({ key: planKey, checks: answer.files ?? [], room: answer.room ?? null })
         })
         .catch(() => {
-          if (current) setChecked({ key: planKey, checks: [] })
+          if (current) setChecked({ key: planKey, checks: [], room: null })
         })
     }, SETTLE_MS)
     return () => {
@@ -96,12 +98,15 @@ export function useFileChecks(
   async function checkNow(): Promise<DownloadPlan | null> {
     if (!plan) return null
     let answers: FileCheck[] = []
+    let room: Room | null = null
     try {
-      answers = (await checkFiles(plan)).files ?? []
+      const answer = await checkFiles(plan)
+      answers = answer.files ?? []
+      room = answer.room ?? null
     } catch {
       // FrostByte checks again before each download, and never overwrites without Replace.
     }
-    setChecked({ key: planKey, checks: answers })
+    setChecked({ key: planKey, checks: answers, room })
     return unresolved(answers, choices) > 0 ? null : applyChoices(plan, answers, choices)
   }
 
@@ -114,5 +119,6 @@ export function useFileChecks(
     plan: plan && fresh ? applyChoices(plan, checks, choices) : plan,
     unresolved: unresolved(checks, choices),
     checking,
+    room: planKey && checked ? checked.room : null,
   }
 }

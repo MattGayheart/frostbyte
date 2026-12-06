@@ -173,6 +173,16 @@ export function fileCount(count: number, kind: 'video' | 'audio', split: boolean
   return kind === 'audio' ? `${count} songs` : `${count} chapter files`
 }
 
+/** About how many bytes the picked videos come to, or null when the site gives no size. */
+export function estimatedBytes(found: Found, picked: boolean[], choice: Choice): number | null {
+  const media = found.media
+  const scale = sizeScale(found, picked)
+  const row = media?.formats.find((f) => f.id === choice.exact)
+  if (choice.exact) return scaled(row?.bytes ?? null, scale)
+  if (choice.kind === 'audio') return scaled(media?.audio?.choices.find((c) => c.id === choice.sound)?.bytes ?? null, scale)
+  return scaled(media?.qualities.find((q) => q.id === choice.quality)?.bytes ?? null, scale)
+}
+
 /** The rows of the "Ready to go" summary. */
 export function summaryRows(
   found: Found,
@@ -185,15 +195,11 @@ export function summaryRows(
   const media = found.media
   const count = plan.items.length
   const item = prepared.context.item
-  const scale = sizeScale(found, picked)
+  const bytes = estimatedBytes(found, picked, choice)
 
   let what: string
-  let bytes: number | null = null
   if (plan.kind === 'audio') {
     what = `Audio · ${choice.exact ? `exact format ${choice.exact}` : choice.sound.toUpperCase()}`
-    const row = media?.formats.find((f) => f.id === choice.exact)
-    const card = media?.audio?.choices.find((c) => c.id === choice.sound)
-    bytes = choice.exact ? scaled(row?.bytes ?? null, scale) : scaled(card?.bytes ?? null, scale)
   } else {
     const card = media?.qualities.find((q) => q.id === choice.quality)
     const quality = choice.exact
@@ -202,8 +208,6 @@ export function summaryRows(
         ? `${qualityWords(card).title}${card.height ? ` (${card.height}p)` : ''}`
         : 'Best available'
     what = `Video · ${quality} · ${choice.container.toUpperCase()}`
-    const row = media?.formats.find((f) => f.id === choice.exact)
-    bytes = choice.exact ? scaled(row?.bytes ?? null, scale) : scaled(card?.bytes ?? null, scale)
   }
 
   const extras = EXTRA_NAMES.filter(([key]) => plan.extras[key]).map(([, name]) => name)

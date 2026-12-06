@@ -92,6 +92,10 @@ export function clockTime(seconds: number): string {
 /** Why a download is paused, and when it goes on. Null when it is not paused. */
 export function pausedWords(job: Job): { what: string; todo: string } | null {
   if (job.state !== 'waiting' || job.retry_at === null) return null
+  // A full drive: it looks again every minute, for as long as it takes.
+  if (job.problem?.wait === 'space') {
+    return { what: job.problem.what, todo: `${job.problem.todo} The downloads after it wait too.` }
+  }
   const what =
     job.problem?.wait === 'slow'
       ? 'Paused: the site asked FrostByte to slow down'

@@ -164,6 +164,7 @@ frostbyte/
       browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
       releases.py     whether a newer FrostByte is out, from its GitHub releases
       notify.py       notifications: one summary when the downloads finish, and what the page asks for
+      space.py        room on the save location's drive: the warning in Ready to go, and waiting for room
       watch.py        watched channels and playlists: what is new, and downloading or keeping it
       naming.py       names for a watch's new videos, the same as the browser's (naming/cases.json)
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners

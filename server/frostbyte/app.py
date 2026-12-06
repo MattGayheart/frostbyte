@@ -31,6 +31,7 @@ from . import (
     paths,
     plan,
     releases,
+    space,
     store,
     tools,
     watch,
@@ -248,6 +249,10 @@ def create_app(
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
     app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
+    app.state.queue.on_no_room = lambda drive: app.state.notifier.send(
+        f"Downloads paused: {drive} is almost full",
+        f"Make some room on {drive}. FrostByte carries on by itself once there is room.",
+    )
     # Watched channels and playlists. Checked in the background once started (see __main__).
     app.state.watcher = watcher or watch.Watcher(app.state.queue, app.state.notifier)
     app.state.watcher.held = lambda: app.state.fetcher.running
@@ -366,7 +371,7 @@ def create_app(
         Nothing is changed. The screens ask the person what to do with each one.
         """
         checked_plan, items = _checked(download_plan)
-        return {"files": library.check(checked_plan, items)}
+        return {"files": library.check(checked_plan, items), "room": space.report(items[0].save_root)}
 
     @app.post("/api/downloads/command")
     def download_command(download_plan: plan.DownloadPlan) -> dict:

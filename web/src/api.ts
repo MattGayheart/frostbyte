@@ -271,8 +271,11 @@ export interface Problem {
   todo: string
   details: string
   retry: boolean
-  /** Waiting a while could fix it by itself: the site said slow down, or could not be reached. */
-  wait?: 'slow' | 'offline' | null
+  /**
+   * Waiting a while could fix it by itself: the site said slow down, or could not be
+   * reached, or the drive is full and the download waits for room.
+   */
+  wait?: 'slow' | 'offline' | 'space' | null
 }
 
 export class LookupFailed extends Error {
@@ -492,7 +495,20 @@ export function retryDownload(id: string): Promise<{ downloads: Job[] }> {
 }
 
 /** Which of a plan's files are already there, and which links were saved before. Changes nothing. */
-export function checkFiles(plan: DownloadPlan): Promise<{ files: FileCheck[] }> {
+/** Room on the save location's drive. Mirrors space.report on the server. */
+export interface Room {
+  /** "C:" on Windows. */
+  drive: string
+  /** Bytes free, or null when it cannot be read. */
+  free: number | null
+  /** Below low_bytes free, downloads wait for room. */
+  low: boolean
+  low_bytes: number
+  /** "Empty the Recycle Bin, or move or delete files you no longer need", in the computer's words. */
+  make_room: string
+}
+
+export function checkFiles(plan: DownloadPlan): Promise<{ files: FileCheck[]; room?: Room }> {
   return call('/api/downloads/check', asJson(plan))
 }
 

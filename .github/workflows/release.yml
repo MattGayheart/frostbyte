@@ -2,7 +2,8 @@
 # a GitHub Release.
 #
 # To make a release: set the version in server/pyproject.toml and
-# server/frostbyte/__init__.py, commit, then push a matching tag:
+# server/frostbyte/__init__.py, write what is new in docs/releases/<tag>.md
+# (it goes at the top of the release notes), commit, then push a matching tag:
 #
 #   git tag v0.1.0
 #   git push origin v0.1.0
@@ -102,6 +103,12 @@ jobs:
     permissions:
       contents: write # to publish the release
     steps:
+      # Only for docs/releases/<tag>.md, the "What's new" at the top of the notes.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/releases
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           path: release
@@ -150,5 +157,10 @@ jobs:
 
           These were built by GitHub Actions from the tagged source code: see the workflow run for ${{ github.sha }}.
           EOF
+          whatsnew="$GITHUB_WORKSPACE/docs/releases/${{ github.ref_name }}.md"
+          if [ -f "$whatsnew" ]; then
+            cat "$whatsnew" notes.md > full.md
+            mv full.md notes.md
+          fi
           gh release create "${{ github.ref_name }}" FrostByte-* \
             --title "FrostByte ${{ github.ref_name }}" --notes-file notes.md

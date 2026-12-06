@@ -22,6 +22,10 @@ it. You can put the folder anywhere, for example in Documents.
 When the downloads finish, FrostByte says so in a Windows notification from
 its icon. You can turn that off in Settings.
 
+To get a channel's or playlist's new videos as they come out, look it up and
+turn on "Keep watching for new videos" in Ready to go. FrostByte checks while
+it is running. See and change what it watches with the Watching button.
+
 When a new FrostByte is out, it says so at the top of its page. To update,
 download the new zip, quit FrostByte from its icon, then put the new folder
 in place of this one. Your settings and files are kept.

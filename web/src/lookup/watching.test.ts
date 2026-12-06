@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { agoWords, everyProblem, everySeconds, everyWords, untilWords } from './watching.ts'
+
+describe('how often a watch checks', () => {
+  it('reads plainly', () => {
+    expect(everyWords({ count: 1, unit: 'days' })).toBe('every day')
+    expect(everyWords({ count: 6, unit: 'hours' })).toBe('every 6 hours')
+    expect(everyWords({ count: 1, unit: 'months' })).toBe('every month')
+  })
+
+  it('counts months as 30 days and years as 365, as the server does', () => {
+    expect(everySeconds({ count: 1, unit: 'months' })).toBe(30 * 86400)
+    expect(everySeconds({ count: 2, unit: 'years' })).toBe(2 * 365 * 86400)
+  })
+
+  it('is every 15 minutes at the most often, and a whole number', () => {
+    expect(everyProblem('14', 'minutes')).toContain('15 minutes')
+    expect(everyProblem('15', 'minutes')).toBeNull()
+    expect(everyProblem('1', 'hours')).toBeNull()
+    expect(everyProblem('', 'hours')).toContain('whole number')
+    expect(everyProblem('1.5', 'hours')).toContain('whole number')
+    expect(everyProblem('0', 'days')).toContain('whole number')
+    expect(everyProblem('11', 'years')).toContain('10 years')
+  })
+
+  it('says how long ago and how long until', () => {
+    expect(agoWords(30)).toBe('just now')
+    expect(agoWords(10 * 60)).toBe('10 minutes ago')
+    expect(agoWords(3600)).toBe('1 hour ago')
+    expect(untilWords(5 * 3600 + 100)).toBe('in 5 hours')
+    expect(untilWords(-20)).toBe('any moment now')
+    expect(untilWords(8 * 86400)).toBe('in 1 week')
+  })
+})

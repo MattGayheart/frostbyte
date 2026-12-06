@@ -41,11 +41,12 @@ class FakeThread:
 
 @pytest.fixture(autouse=True)
 def stay_offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """main() looks for newer helper tools and a newer FrostByte; never online in tests."""
-    from frostbyte import releases, tools
+    """main() looks for newer helper tools, a newer FrostByte and new videos; never online in tests."""
+    from frostbyte import releases, tools, watch
 
     monkeypatch.setattr(tools.Fetcher, "keep_up_to_date", lambda self, *args, **kwargs: None)
     monkeypatch.setattr(releases.UpdateCheck, "start", lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(watch.Watcher, "start", lambda self: None)
 
 
 @pytest.fixture

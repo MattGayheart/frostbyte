@@ -14,8 +14,10 @@ import type {
   Health,
   Job,
   NetworkState,
+  NewWatch,
   SavedFile,
   Settings,
+  Watch,
 } from './api.ts'
 import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
@@ -76,7 +78,15 @@ const SETTINGS: Settings = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
+/** The watches the server holds, and what was asked of them. */
+interface FakeWatching {
+  watches: Watch[]
+  made: NewWatch[]
+  asked: { path: string; method: string; body: unknown }[]
+}
+
 interface ServerOptions {
+  watching?: FakeWatching
   /** What /api/notifications answers. No icon next to the clock and nothing sent, when left out. */
   notifications?: () => { system: boolean; latest: number; events: { id: number; title: string; message: string }[] }
   /** What the server remembers. A fresh first start when left out. */
@@ -225,6 +235,28 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       return (options.onCommand ?? (() => json({ command: 'yt-dlp -- https://example.com', videos: 1 })))(
         JSON.parse(String(init?.body)) as DownloadPlan,
       )
+    }
+    if (path.startsWith('/api/watches')) {
+      const watching = options.watching ?? { watches: [], made: [], asked: [] }
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : null
+      if (path === '/api/watches' && method === 'GET') return json({ watches: watching.watches, shortest_minutes: 15 })
+      if (path === '/api/watches' && method === 'POST') {
+        watching.made.push(body as NewWatch)
+        return json({ id: 'new' }, 201)
+      }
+      watching.asked.push({ path, method, body })
+      const [, , , id, action] = path.split('/')
+      const watch = watching.watches.find((w) => w.id === id)
+      if (!watch) return json({ detail: 'FrostByte is not watching that any more.' }, 404)
+      if (method === 'DELETE') {
+        watching.watches = watching.watches.filter((w) => w.id !== id)
+        return json({ watches: watching.watches })
+      }
+      if (method === 'PUT') Object.assign(watch, body)
+      if (action === 'check') watch.checking = true
+      if (action === 'download' || action === 'dismiss') watch.waiting = []
+      return json({ ...watch })
     }
     if (path.startsWith('/api/notifications')) {
       return json(options.notifications?.() ?? { system: false, latest: 0, events: [] })
@@ -2136,5 +2168,122 @@ describe('notifications', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('watching a channel or playlist', () => {
+  const WATCH: Watch = {
+    id: 'w1',
+    url: 'https://www.youtube.com/playlist?list=xyz',
+    title: 'Late Night Jazz Albums',
+    channel: 'Harbor Light Workshop',
+    thumbnail: null,
+    every: { count: 6, unit: 'hours' },
+    mode: 'download',
+    paused: false,
+    created: Date.now() / 1000 - 86400,
+    last_checked: Date.now() / 1000 - 10 * 60,
+    next_check: Date.now() / 1000 + 5 * 3600 + 100,
+    checking: false,
+    problem: null,
+    waiting: [],
+    last_new: null,
+    what: 'Video · 1080p · MP4',
+    place: 'Downloads',
+  }
+  const fresh = (watches: Watch[] = []): FakeWatching => ({ watches: watches.map((w) => ({ ...w })), made: [], asked: [] })
+
+  it('starts from Ready to go, with how often and what to do', async () => {
+    const watching = fresh()
+    serverAnswers(READY, { onLookup: () => json(FOUND_PLAYLIST), watching })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    const toggle = await screen.findByRole('switch', { name: 'Keep watching for new videos' })
+    expect(screen.queryByRole('button', { name: 'Start watching' })).toBeNull()
+    await user.click(toggle)
+
+    const count = screen.getByRole('textbox', { name: 'Check every' })
+    await user.clear(count)
+    await user.type(count, '10')
+    await user.selectOptions(screen.getByRole('combobox', { name: /^Minutes, hours/ }), 'minutes')
+    expect(screen.getByRole('alert').textContent).toContain('Every 15 minutes at the most often')
+    expect((screen.getByRole('button', { name: 'Start watching' }) as HTMLButtonElement).disabled).toBe(true)
+
+    await user.clear(count)
+    await user.type(count, '6')
+    await user.selectOptions(screen.getByRole('combobox', { name: /^Minutes, hours/ }), 'hours')
+    await user.click(screen.getByRole('button', { name: 'Only tell me' }))
+    expect(screen.getByText('They wait on the Watching page until you download them.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Start watching' }))
+
+    expect(await screen.findByText('Watching. FrostByte checks every 6 hours.')).toBeTruthy()
+    expect(watching.made).toHaveLength(1)
+    const made = watching.made[0]
+    expect(made.url).toBe('https://www.youtube.com/playlist?list=xyz')
+    expect(made.every).toEqual({ count: 6, unit: 'hours' })
+    expect(made.mode).toBe('tell')
+    // Everything listed now is seen, picked or not.
+    expect(made.known).toEqual(['a', 'b', 'c'])
+    expect(made.setup.kind).toBe('video')
+    expect(made.setup.layout.file).toEqual(['title'])
+
+    await user.click(screen.getByRole('button', { name: 'See what is watched' }))
+    expect(await screen.findByRole('heading', { name: 'Watching' })).toBeTruthy()
+  })
+
+  it('is not offered for a single video', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByRole('heading', { name: 'Ready to go' })
+    expect(screen.queryByRole('switch', { name: 'Keep watching for new videos' })).toBeNull()
+  })
+
+  it('lists what is watched, with Check now, Pause, Change how often and Stop watching', async () => {
+    const watching = fresh([WATCH])
+    serverAnswers(READY, { watching })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Watching' }))
+    const item = await screen.findByRole('listitem', { name: 'Late Night Jazz Albums' })
+    expect(within(item).getByText('Checks every 6 hours · Downloads new videos')).toBeTruthy()
+    expect(within(item).getByText('Video · 1080p · MP4 · Saving to Downloads')).toBeTruthy()
+    expect(within(item).getByText('Last checked 10 minutes ago · Next check in 5 hours')).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Check now' }))
+    expect(await within(item).findByText(/Checking now…/)).toBeTruthy()
+    await user.click(within(item).getByRole('button', { name: 'Pause' }))
+    expect(watching.asked).toContainEqual({ path: '/api/watches/w1', method: 'PUT', body: { paused: true } })
+    expect(await within(item).findByRole('button', { name: 'Resume' })).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Change how often' }))
+    const count = within(item).getByRole('textbox', { name: 'Check every' })
+    await user.clear(count)
+    await user.type(count, '2')
+    await user.selectOptions(within(item).getByRole('combobox', { name: /^Minutes, hours/ }), 'days')
+    await user.click(within(item).getByRole('button', { name: 'Save' }))
+    expect(watching.asked).toContainEqual({
+      path: '/api/watches/w1',
+      method: 'PUT',
+      body: { every: { count: 2, unit: 'days' }, mode: 'download' },
+    })
+    expect(await within(item).findByText('Checks every 2 days · Downloads new videos')).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Stop watching' }))
+    const confirm = within(item).getByRole('group', { name: 'Stop watching Late Night Jazz Albums?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Stop watching' }))
+    expect(await screen.findByText(/Nothing is watched yet/)).toBeTruthy()
+  })
+
+  it('downloads new videos that wait', async () => {
+    const watching = fresh([{ ...WATCH, mode: 'tell', waiting: [{ url: 'd', title: 'Blue Hour' }, { url: 'e', title: 'Last Call' }] }])
+    serverAnswers(READY, { watching })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Watching' }))
+    const item = await screen.findByRole('listitem', { name: 'Late Night Jazz Albums' })
+    expect(within(item).getByText('2 new videos waiting')).toBeTruthy()
+    expect(within(item).getByText('Blue Hour')).toBeTruthy()
+    await user.click(within(item).getByRole('button', { name: 'Download them' }))
+    expect(watching.asked).toContainEqual({ path: '/api/watches/w1/download', method: 'POST', body: {} })
+    expect(await within(item).findByText(/Added to the Downloads list/)).toBeTruthy()
   })
 })

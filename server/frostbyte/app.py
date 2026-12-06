@@ -33,6 +33,7 @@ from . import (
     releases,
     store,
     tools,
+    watch,
     ytdlp,
 )
 
@@ -226,6 +227,7 @@ def create_app(
     windows_firewall: firewall.Firewall | None = None,
     update_check: releases.UpdateCheck | None = None,
     notifier: notify.Notifier | None = None,
+    watcher: watch.Watcher | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -246,6 +248,9 @@ def create_app(
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
     app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
+    # Watched channels and playlists. Checked in the background once started (see __main__).
+    app.state.watcher = watcher or watch.Watcher(app.state.queue, app.state.notifier)
+    app.state.watcher.held = lambda: app.state.fetcher.running
 
     def _health(request: Request) -> dict:
         settings = store.load_settings()
@@ -386,6 +391,60 @@ def create_app(
             "videos": len(items),
             "split": bool(items[0].chapters),
         }
+
+    # --- Watched channels and playlists --------------------------------------
+
+    def _watch_or_404(found: dict | None) -> dict:
+        if found is None:
+            raise HTTPException(status_code=404, detail="FrostByte is not watching that any more.")
+        return found
+
+    def _watch_problem(problem: watch.WatchProblem) -> HTTPException:
+        return HTTPException(status_code=problem.status, detail=problem.message)
+
+    @app.get("/api/watches")
+    def list_watches() -> dict:
+        return {"watches": app.state.watcher.snapshot(), "shortest_minutes": watch.SHORTEST // 60}
+
+    @app.post("/api/watches", status_code=201)
+    def start_watching(new: watch.NewWatch) -> dict:
+        """Watch a channel or playlist for new videos, from what Ready to go set up."""
+        try:
+            return app.state.watcher.add(new)
+        except watch.WatchProblem as problem:
+            raise _watch_problem(problem) from problem
+
+    @app.put("/api/watches/{watch_id}")
+    def change_watch(watch_id: str, change: watch.WatchChange) -> dict:
+        """How often to check, what to do with new videos, and Pause."""
+        try:
+            return _watch_or_404(app.state.watcher.change(watch_id, change))
+        except watch.WatchProblem as problem:
+            raise _watch_problem(problem) from problem
+
+    @app.delete("/api/watches/{watch_id}")
+    def stop_watching(watch_id: str) -> dict:
+        if not app.state.watcher.remove(watch_id):
+            raise HTTPException(status_code=404, detail="FrostByte is not watching that any more.")
+        return {"watches": app.state.watcher.snapshot()}
+
+    @app.post("/api/watches/{watch_id}/check", status_code=202)
+    def check_watch(watch_id: str) -> dict:
+        """Check now, in the background. The watch says "checking" until it is done."""
+        return _watch_or_404(app.state.watcher.check_soon(watch_id))
+
+    @app.post("/api/watches/{watch_id}/download", status_code=202)
+    def download_waiting(watch_id: str) -> dict:
+        """Download the new videos waiting on the Watching page."""
+        try:
+            return _watch_or_404(app.state.watcher.download_waiting(watch_id))
+        except watch.WatchProblem as problem:
+            raise _watch_problem(problem) from problem
+
+    @app.post("/api/watches/{watch_id}/dismiss")
+    def dismiss_waiting(watch_id: str) -> dict:
+        """Forget the new videos waiting on the Watching page."""
+        return _watch_or_404(app.state.watcher.dismiss(watch_id))
 
     @app.get("/api/downloads")
     def list_downloads() -> dict:

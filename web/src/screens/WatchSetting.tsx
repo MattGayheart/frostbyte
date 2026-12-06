@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react'
+import { startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
+import type { Choice } from '../lookup/choice.ts'
+import type { Prepared } from '../lookup/plan.ts'
+import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch } from '../lookup/watching.ts'
+import type { Cleanups } from '../naming/naming.ts'
+
+interface EveryPickerProps {
+  id: string
+  every: Every
+  /** Called with a usable value, or null while what is typed cannot be used. */
+  onEvery: (every: Every | null) => void
+}
+
+/** "Check every [6] [hours]". At the most often, every 15 minutes. */
+export function EveryPicker({ id, every, onEvery }: EveryPickerProps) {
+  const [count, setCount] = useState(String(every.count))
+  const [unit, setUnit] = useState<EveryUnit>(every.unit)
+  const problem = everyProblem(count, unit)
+
+  function change(nextCount: string, nextUnit: EveryUnit) {
+    setCount(nextCount)
+    setUnit(nextUnit)
+    onEvery(everyProblem(nextCount, nextUnit) ? null : { count: Number(nextCount), unit: nextUnit })
+  }
+
+  return (
+    <div className="every-picker">
+      <div className="field-row">
+        <label htmlFor={`${id}-count`} className="every-label">
+          Check every
+        </label>
+        <input
+          id={`${id}-count`}
+          className="field every-count"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={count}
+          aria-invalid={problem !== null}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(event) => change(event.target.value, unit)}
+        />
+        <select
+          id={`${id}-unit`}
+          className="field every-unit"
+          aria-label="Minutes, hours, days, weeks, months or years"
+          value={unit}
+          onChange={(event) => change(count, event.target.value as EveryUnit)}
+        >
+          {UNITS.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      </div>
+      {problem && (
+        <p id={`${id}-problem`} className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const MODE_WORDS: Record<WatchMode, { title: string; sub: string }> = {
+  download: { title: 'Download them', sub: 'With the choices above, by themselves.' },
+  tell: { title: 'Only tell me', sub: 'They wait on the Watching page until you download them.' },
+}
+
+/** "Download them" or "Only tell me", for new videos. */
+export function ModePicker({ mode, onMode }: { mode: WatchMode; onMode: (mode: WatchMode) => void }) {
+  return (
+    <div className="chip-picks watch-modes" role="group" aria-label="When something new comes out">
+      {(['download', 'tell'] as WatchMode[]).map((m) => (
+        <button key={m} type="button" className="chip-pick" aria-pressed={mode === m} onClick={() => onMode(m)}>
+          {MODE_WORDS[m].title}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function modeNote(mode: WatchMode): string {
+  return MODE_WORDS[mode].sub
+}
+
+interface WatchSettingProps {
+  found: Found
+  choice: Choice
+  prepared: Prepared
+  cleanups: Cleanups
+  onShowWatching: () => void
+}
+
+/**
+ * "Keep watching for new videos", in Ready to go for a channel or playlist.
+ * Watching starts with its own button, apart from Download, so a channel can
+ * be watched without downloading what it has now.
+ */
+export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching }: WatchSettingProps) {
+  const [on, setOn] = useState(false)
+  const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
+  const [mode, setMode] = useState<WatchMode>('download')
+  const [starting, setStarting] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [watching, setWatching] = useState<Every | null>(null)
+
+  // A new link starts afresh.
+  useEffect(() => {
+    setOn(false)
+    setWatching(null)
+    setProblem(null)
+  }, [found.url])
+
+  async function start() {
+    if (!every) return
+    setStarting(true)
+    setProblem(null)
+    try {
+      await startWatching(newWatch(found, choice, prepared, cleanups, every, mode))
+      setWatching(every)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'FrostByte could not start watching this.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  return (
+    <div className="watch-setting">
+      <div className="extra-row">
+        <div className="extra-text">
+          <div id="watch-title" className="extra-title">
+            Keep watching for new videos
+          </div>
+          <div id="watch-sub" className="extra-sub">
+            FrostByte looks it up again every so often while it is running, and gets the videos added since.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={on}
+          aria-labelledby="watch-title"
+          aria-describedby="watch-sub"
+          disabled={watching !== null}
+          onClick={() => setOn(!on)}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {on && watching === null && (
+        <div className="watch-form">
+          <EveryPicker key={found.url} id="watch-every" every={DEFAULT_EVERY} onEvery={setEvery} />
+          <div className="panel-label">When there are new videos</div>
+          <ModePicker mode={mode} onMode={setMode} />
+          <p className="note">{modeNote(mode)}</p>
+          {mode === 'download' && (
+            <p className="note">
+              Names follow the layout and clean-ups above. Names you typed yourself belong to these videos, so new ones do not use them.
+              {choice.exact ? ' An exact format belongs to one video, so new ones use the quality card picked instead.' : ''}
+            </p>
+          )}
+          <button type="button" className="button button-secondary" disabled={!every || starting} onClick={() => void start()}>
+            {starting ? 'Starting…' : 'Start watching'}
+          </button>
+          {problem && (
+            <p className="field-problem" role="alert">
+              {problem}
+            </p>
+          )}
+        </div>
+      )}
+      {watching && (
+        <div className="watch-started">
+          <p className="note tone-ok" role="status">
+            Watching. FrostByte checks {everyWords(watching)}.
+          </p>
+          <button type="button" className="button button-quiet" onClick={onShowWatching}>
+            See what is watched
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

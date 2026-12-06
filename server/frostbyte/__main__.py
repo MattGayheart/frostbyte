@@ -229,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     # And whether a newer FrostByte is out: now, then once a day, unless turned off in Settings.
     app.state.update_check.start(lambda: store.load_settings()["check_updates"])
+    # Check watched channels and playlists when they are due, while FrostByte runs.
+    app.state.watcher.start()
     # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.
     atexit.register(app.state.queue.shutdown)
     server = uvicorn.Server(_config(app, host, port))

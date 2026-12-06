@@ -1,24 +1,28 @@
-import { DownloadMark, FolderIcon, SlidersIcon, WarningIcon } from './icons.tsx'
+import { DownloadMark, EyeIcon, FolderIcon, SlidersIcon, WarningIcon } from './icons.tsx'
 
 interface HeaderProps {
   settingsOpen: boolean
   onToggleSettings: () => void
   savedOpen: boolean
   onToggleSaved: () => void
+  watchingOpen: boolean
+  onToggleWatching: () => void
   /** How many downloads failed. Shows an alert that jumps to the Downloads list. */
   failed?: number
   onShowDownloads?: () => void
 }
 
 /**
- * Always on screen: the name, Saved files, the Settings button (where files
- * are saved is chosen there) and any failed downloads.
+ * Always on screen: the name, Watching, Saved files, the Settings button
+ * (where files are saved is chosen there) and any failed downloads.
  */
 export function Header({
   settingsOpen,
   onToggleSettings,
   savedOpen,
   onToggleSaved,
+  watchingOpen,
+  onToggleWatching,
   failed = 0,
   onShowDownloads,
 }: HeaderProps) {
@@ -32,6 +36,16 @@ export function Header({
           <span className="wordmark-name">FrostByte</span>
         </div>
         <div className="header-buttons">
+          <button
+            type="button"
+            className="header-button"
+            onClick={onToggleWatching}
+            aria-expanded={watchingOpen}
+            aria-label="Watching"
+          >
+            <EyeIcon />
+            <span className="header-button-words">Watching</span>
+          </button>
           <button
             type="button"
             className="header-button"
@@ -50,7 +64,7 @@ export function Header({
             aria-label="Settings"
           >
             <SlidersIcon />
-            Settings
+            <span className="header-button-word-last">Settings</span>
           </button>
         </div>
       </div>

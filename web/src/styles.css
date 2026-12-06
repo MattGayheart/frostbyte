@@ -86,9 +86,16 @@ a:hover {
   gap: 8px;
 }
 
-/* On a phone, Saved files is its folder icon; its name is still read out. */
+/* On a phone, Watching and Saved files are their icons; their names are still read out.
+   On the narrowest phones, so is Settings. */
 @media (max-width: 480px) {
   .header-button-words {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .header-button-word-last {
     display: none;
   }
 }
@@ -2797,4 +2804,108 @@ body.is-dragging * {
   select {
     font-size: 16px;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Watching: the switch in Ready to go, and the Watching page
+   --------------------------------------------------------------------------- */
+
+.watch-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.watch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.watch-form .panel-label {
+  margin: 4px 0 0;
+}
+
+.watch-form .note,
+.watch-setting .note {
+  margin: 0;
+}
+
+.watch-form > .button {
+  align-self: flex-start;
+}
+
+.every-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.every-label {
+  font-weight: 600;
+}
+
+.every-count {
+  width: 5em;
+}
+
+.every-unit {
+  min-width: 8em;
+}
+
+.watch-started {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.watch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.watch-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.watch-item .note {
+  margin: 0;
+}
+
+.watch-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.watch-waiting .panel-label {
+  margin: 0;
+}
+
+.watch-titles {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.watch-item .saved-actions {
+  margin-bottom: 0;
 }

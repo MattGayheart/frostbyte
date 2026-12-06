@@ -10,7 +10,7 @@ One screen and a single Download button: paste a link, choose what to save (step
 
 ## Always on screen
 
-- **Header:** the FrostByte name, a Saved files button (just its folder icon on a phone) and a Settings button. Saved files and Settings open at the top, one at a time. Where files are saved is chosen in Settings, and the full path of the first file shows in "Ready to go".
+- **Header:** the FrostByte name, a Watching button, a Saved files button and a Settings button. On a phone Watching and Saved files are just their icons, and on the narrowest phones Settings too. Watching, Saved files and Settings open at the top, one at a time. Where files are saved is chosen in Settings, and the full path of the first file shows in "Ready to go".
 - **Failed downloads alert:** appears in the header when any download has failed, and jumps to the Downloads list.
 
 ## Settings screen
@@ -92,6 +92,8 @@ The rule: a switch that can never apply to what is being saved or to the site is
 - **Files already there.** Before downloading, FrostByte looks in the save folder. A file with the same name is listed with **Replace**, **Keep both** (the new one is saved as "Name (2)") and **Skip**, plus the same three for all of them at once. Download stays off until each one has a choice: FrostByte never replaces or skips a file by itself. A link FrostByte saved before (somewhere else, or since deleted) is listed under **Saved before** with where and when; it downloads again unless skipped.
 - What is being saved, how many files, the extras, what is skipped (YouTube only), whether the metadata is on, the estimated size and the first file's full path.
 - A link shows the equivalent yt-dlp command for the curious.
+- **Keep watching for new videos**, for a channel or playlist. Turning it on shows "Check every [1] [days]" (minutes, hours, days, weeks, months or years; every 15 minutes at the most often, so the site does not see a robot) and what to do with new videos: **Download them** with the choices above, or **Only tell me**. **Start watching** is its own button, apart from Download, so a channel can be watched without downloading what it has now. Everything the link lists now counts as seen, picked or not; only videos added later are new.
+  - New videos are named with the layout and clean-ups from steps 3 and 4. Names typed by hand belong to the videos they were typed for, so new ones do not use them, and an exact format belongs to one video, so new ones use the quality card picked instead.
 
 ### Downloads list
 
@@ -115,6 +117,15 @@ Opened from the header. Everything FrostByte has saved, from the record of saved
 - **Show in folder** opens File Explorer at it (only on the computer itself), and **Download again** puts its link in the link box and looks it up, with "Files already there" taking it from there.
 - 50 at a time, with "Show more". The list catches up when a download is saved while it is open.
 
+## Watching
+
+Opened from the header. Each channel and playlist being watched: how often it checks, whether it downloads new videos or only says so, what it saves and where, when it was last checked and is next checked, and when it last found something new. FrostByte checks while it is running; one that was due while it was closed is checked a minute after it starts.
+
+- **Check now**, **Pause** (Resume), **Change how often** (and what to do with new videos), and **Stop watching**, which asks first and leaves saved videos alone.
+- **New videos waiting**, with "Only tell me", or ones that could not be downloaded (two would get the same name, or the save location was removed), with **Download them** and **Not these**. More than 50 new videos at once wait here too, since that is more likely a site that changed its links than a channel that posted them all.
+- A check that fails says why and tries again within the hour.
+- One notification per check that finds something: "New from Late Night Jazz: 2 new videos: Blue Hour and Last Call. They are downloading."
+
 ## Settings panel
 
 Opened from the header.
@@ -131,7 +142,7 @@ Opened from the header.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
 - **Port**.
-- **Notifications:** "Tell me when downloads finish", on at first. Once the Downloads list has nothing left waiting or running, one notification on the computer sums up what just finished, instead of one per file: "Download finished", "5 downloads finished", "A download failed" with what went wrong, or "3 saved, 1 failed". Watched channels and playlists will say when they find something new the same way.
+- **Notifications:** "Tell me when downloads finish", on at first. Once the Downloads list has nothing left waiting or running, one notification on the computer sums up what just finished, instead of one per file: "Download finished", "5 downloads finished", "A download failed" with what went wrong, or "3 saved, 1 failed". Watched channels and playlists say when they find something new the same way.
   - The packaged app shows them through its icon next to the clock, as Windows notifications, with no browser open.
   - Running from the source code there is no icon, so the page on the computer shows them as browser notifications while it is open. With the switch on, the section offers "Allow notifications in this browser", or says when the browser is blocking them.
   - Phones get none: browsers only allow notifications on https pages, and phones reach FrostByte over plain http.

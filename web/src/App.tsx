@@ -5,6 +5,7 @@ import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
 import { UpdateNotice } from './components/UpdateNotice.tsx'
 import { SavedFiles } from './screens/SavedFiles.tsx'
+import { Watching } from './screens/Watching.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
@@ -30,8 +31,8 @@ export default function App() {
 function Main() {
   const memory = useMemory()
   const { health, error, checking, fetching, check, refresh: refreshHealth, getTools, update } = useHealth()
-  // Settings and Saved files open at the top, one at a time.
-  const [panel, setPanel] = useState<'settings' | 'saved' | null>(null)
+  // Settings, Saved files and Watching open at the top, one at a time.
+  const [panel, setPanel] = useState<'settings' | 'saved' | 'watching' | null>(null)
   // A link from Saved files' "Download again", for the link box.
   const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
   const ready = !!health?.ready
@@ -65,6 +66,11 @@ function Main() {
     scrollTo('downloads')
   }
 
+  function showWatching() {
+    setPanel('watching')
+    scrollTo('watching-panel')
+  }
+
   function downloadAgain(link: string) {
     setPanel(null)
     setAsked((old) => ({ link, key: (old?.key ?? 0) + 1 }))
@@ -79,6 +85,8 @@ function Main() {
           onToggleSettings={() => setPanel(panel === 'settings' ? null : 'settings')}
           savedOpen={panel === 'saved'}
           onToggleSaved={() => setPanel(panel === 'saved' ? null : 'saved')}
+          watchingOpen={panel === 'watching'}
+          onToggleWatching={() => setPanel(panel === 'watching' ? null : 'watching')}
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
@@ -100,6 +108,7 @@ function Main() {
             refresh={savedCount}
           />
         )}
+        {panel === 'watching' && <Watching onDone={() => setPanel(null)} onShowDownloads={showDownloads} />}
         <main className="main">
           {health?.ready ? (
             memory.loaded && (
@@ -114,6 +123,7 @@ function Main() {
                 onShowFile={health.here ? showFile : undefined}
                 onStarted={refresh}
                 onShowDownloads={showDownloads}
+                onShowWatching={showWatching}
                 asked={asked}
               />
             )

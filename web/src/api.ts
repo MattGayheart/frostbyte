@@ -781,3 +781,94 @@ export function makeHomeNetwork(): Promise<{ outcome: FirewallOutcome; firewall:
 export function openWindowsPage(page: 'firewall' | 'rules' | 'network'): Promise<{ opened: boolean }> {
   return send('/api/network/firewall/open', jsonBody('POST', { page }))
 }
+
+// --- Watched channels and playlists. Mirrors server/frostbyte/watch.py. ---
+
+export type EveryUnit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months' | 'years'
+
+/** How often a watch checks: "every 6 hours". At the most often, every 15 minutes. */
+export interface Every {
+  count: number
+  unit: EveryUnit
+}
+
+export type WatchMode = 'download' | 'tell'
+
+/** The choices from steps 1 to 4 that new videos are downloaded with. Names typed by hand are not kept. */
+export interface WatchSetup {
+  kind: 'video' | 'audio'
+  quality: string
+  container: string
+  sound: SoundChoice
+  extras: ExtrasPlan
+  place: string | null
+  layout: { split: boolean; source: 'title' | 'channel'; folders: PieceName[][]; file: PieceName[]; separator: string }
+  cleanups: { numbers: boolean; brackets: boolean; capitals: boolean; replacements: { find: string; replace: string }[] }
+  /** "1080p", for the Quality piece. */
+  quality_label: string
+}
+
+export interface NewWatch {
+  url: string
+  title: string
+  channel: string | null
+  thumbnail: string | null
+  every: Every
+  mode: WatchMode
+  /** Every video listed now. They are never new. */
+  known: string[]
+  playlist_size: number
+  setup: WatchSetup
+}
+
+export interface Watch {
+  id: string
+  url: string
+  title: string
+  channel: string | null
+  thumbnail: string | null
+  every: Every
+  mode: WatchMode
+  paused: boolean
+  /** Seconds since 1970, as the server's clock has them. */
+  created: number
+  last_checked: number | null
+  next_check: number | null
+  checking: boolean
+  problem: Problem | null
+  /** New videos found and not downloaded: kept for "Download them". */
+  waiting: { url: string; title: string }[]
+  last_new: { count: number; at: number } | null
+  /** "Video · 1080p · MP4". */
+  what: string
+  /** The save location's name, or null if it was removed. */
+  place: string | null
+}
+
+export function listWatches(): Promise<{ watches: Watch[]; shortest_minutes: number }> {
+  return send('/api/watches')
+}
+
+export function startWatching(watch: NewWatch): Promise<Watch> {
+  return send<Watch>('/api/watches', jsonBody('POST', watch))
+}
+
+export function changeWatch(id: string, change: { every?: Every; mode?: WatchMode; paused?: boolean }): Promise<Watch> {
+  return send<Watch>(`/api/watches/${encodeURIComponent(id)}`, jsonBody('PUT', change))
+}
+
+export function stopWatching(id: string): Promise<{ watches: Watch[] }> {
+  return send(`/api/watches/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function checkWatch(id: string): Promise<Watch> {
+  return send<Watch>(`/api/watches/${encodeURIComponent(id)}/check`, jsonBody('POST', {}))
+}
+
+export function downloadWaiting(id: string): Promise<Watch> {
+  return send<Watch>(`/api/watches/${encodeURIComponent(id)}/download`, jsonBody('POST', {}))
+}
+
+export function dismissWaiting(id: string): Promise<Watch> {
+  return send<Watch>(`/api/watches/${encodeURIComponent(id)}/dismiss`, jsonBody('POST', {}))
+}

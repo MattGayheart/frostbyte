@@ -15,6 +15,7 @@ import { MetadataCard } from './MetadataCard.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { SummaryBar, SummaryCard, useDownload } from './SummaryCard.tsx'
+import { WatchSetting } from './WatchSetting.tsx'
 import { useFileChecks } from '../useFileChecks.ts'
 import { useNarrow } from '../useNarrow.ts'
 
@@ -37,6 +38,8 @@ interface SettingsScreenProps {
   /** Called when videos were added to the queue. */
   onStarted: () => void
   onShowDownloads: () => void
+  /** Open the Watching page. */
+  onShowWatching: () => void
 }
 
 const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
@@ -61,6 +64,7 @@ export function SettingsScreen({
   onShowFile,
   onStarted,
   onShowDownloads,
+  onShowWatching,
   asked = null,
 }: SettingsScreenProps) {
   const narrow = useNarrow()
@@ -192,6 +196,10 @@ export function SettingsScreen({
 
   const checks = useFileChecks(prepared?.plan ?? null, reading !== null, found?.url ?? '', found)
   const download = useDownload(prepared, checks, reading, downloads, saveFolder, onStarted, found ? `${lookups}` : '')
+  const watch =
+    found?.kind === 'playlist' && prepared ? (
+      <WatchSetting found={found} choice={choice} prepared={prepared} cleanups={naming.cleanups} onShowWatching={onShowWatching} />
+    ) : null
 
   return (
     <>
@@ -261,6 +269,7 @@ export function SettingsScreen({
                 download={download}
                 checks={checks}
                 onShowDownloads={onShowDownloads}
+                watch={watch}
               />
             )}
             {downloads && downloads.length > 0 && (
@@ -285,6 +294,7 @@ export function SettingsScreen({
           download={download}
           checks={checks}
           onShowDownloads={onShowDownloads}
+          watch={watch}
         />
       )}
     </>

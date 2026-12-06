@@ -1,0 +1,118 @@
+// Watching a channel or playlist: how often, in words, and what a watch is set up with.
+
+import type { Every, EveryUnit, Found, NewWatch, WatchMode } from '../api.ts'
+import type { Cleanups } from '../naming/naming.ts'
+import type { Choice } from './choice.ts'
+import { namingContext, type Prepared } from './plan.ts'
+
+export const UNITS: EveryUnit[] = ['minutes', 'hours', 'days', 'weeks', 'months', 'years']
+
+/** Mirrors watch.UNITS on the server: a month is 30 days, a year 365. */
+const UNIT_SECONDS: Record<EveryUnit, number> = {
+  minutes: 60,
+  hours: 3600,
+  days: 86400,
+  weeks: 7 * 86400,
+  months: 30 * 86400,
+  years: 365 * 86400,
+}
+
+/** Checking more often than this only bothers the site. */
+export const SHORTEST_MINUTES = 15
+export const DEFAULT_EVERY: Every = { count: 1, unit: 'days' }
+
+const ONE: Record<EveryUnit, string> = {
+  minutes: 'minute',
+  hours: 'hour',
+  days: 'day',
+  weeks: 'week',
+  months: 'month',
+  years: 'year',
+}
+
+export function everySeconds(every: Every): number {
+  return every.count * UNIT_SECONDS[every.unit]
+}
+
+/** "every day", "every 6 hours". */
+export function everyWords(every: Every): string {
+  return every.count === 1 ? `every ${ONE[every.unit]}` : `every ${every.count} ${every.unit}`
+}
+
+/** Why this cannot be used, or null. `count` is what was typed. */
+export function everyProblem(count: string, unit: EveryUnit): string | null {
+  if (!/^\d{1,4}$/.test(count.trim()) || Number(count) < 1) return 'Type a whole number, such as 6.'
+  if (everySeconds({ count: Number(count), unit }) < SHORTEST_MINUTES * 60) {
+    return `Every ${SHORTEST_MINUTES} minutes at the most often, so the site does not see FrostByte as a robot.`
+  }
+  if (everySeconds({ count: Number(count), unit }) > 10 * UNIT_SECONDS.years) return 'Check at least once every 10 years.'
+  return null
+}
+
+/** "in 5 hours", "in 3 minutes", "any moment now". */
+export function untilWords(seconds: number): string {
+  if (seconds < 60) return 'any moment now'
+  return `in ${spanWords(seconds)}`
+}
+
+/** "5 minutes ago", "just now". */
+export function agoWords(seconds: number): string {
+  if (seconds < 60) return 'just now'
+  return `${spanWords(seconds)} ago`
+}
+
+function spanWords(seconds: number): string {
+  const steps: [number, string][] = [
+    [365 * 86400, 'year'],
+    [30 * 86400, 'month'],
+    [7 * 86400, 'week'],
+    [86400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute'],
+  ]
+  for (const [size, name] of steps) {
+    if (seconds >= size) {
+      const count = Math.floor(seconds / size)
+      return `${count} ${name}${count === 1 ? '' : 's'}`
+    }
+  }
+  return 'a moment'
+}
+
+/**
+ * A watch of this channel or playlist, set up the way steps 1 to 4 are now.
+ * Everything listed now counts as seen, picked or not, so only videos added
+ * later are new. An exact format belongs to one video, so new ones use the
+ * quality card picked in step 1 instead.
+ */
+export function newWatch(
+  found: Found,
+  choice: Choice,
+  prepared: Prepared,
+  cleanups: Cleanups,
+  every: Every,
+  mode: WatchMode,
+): NewWatch {
+  const { plan, layout } = prepared
+  return {
+    url: found.url,
+    title: found.title,
+    channel: found.channel,
+    thumbnail: found.thumbnail,
+    every,
+    mode,
+    known: found.entries.flatMap((entry) => (entry.url ? [entry.url] : [])),
+    playlist_size: found.entries.length,
+    setup: {
+      kind: plan.kind,
+      quality: plan.quality,
+      container: plan.container,
+      sound: plan.sound,
+      extras: plan.extras,
+      place: plan.place,
+      layout,
+      cleanups,
+      quality_label: namingContext(found, { ...choice, exact: null }).quality,
+    },
+  }
+}

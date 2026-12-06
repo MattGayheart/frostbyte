@@ -66,6 +66,8 @@ FrostByte itself is different: a running program cannot replace its own files, s
 
 Notifications (`notify.py`) come once the queue has nothing waiting or running: the queue collects each download that ends done or failed and hands the batch to `Queue.on_settled`, which sends one summary through the `Notifier`. With the icon next to the clock, `tray.run` attaches `icon.notify`, so the operating system shows it. Without one, the `Notifier` keeps the last 50 and the page on the computer asks `/api/notifications?after=N` every 10 seconds; when it says `system: false` and the browser has allowed it, the page shows them with the browser's `Notification`. The first answer only sets where to start, so opening the page never repeats old ones. `notifications` in Settings turns them off; phones cannot change it or ask for them.
 
+Watching (`watch.py`) keeps each watched channel or playlist in `watches.json`: its link, how often to check, what to do with new videos, the setup from steps 1 to 4 (the plan without its items, plus the layout and clean-ups), and the links it has seen. Ready to go sends every link the lookup listed as seen, so only videos added later are new. A background thread looks for watches that are due every 30 seconds (a minute after start-up, or at once for Check now) and looks each up again with the same flat lookup the page uses; a failed check tries again within the hour. New videos either go on the Downloads list or wait on the watch for "Download them", and one notification says so. The browser is otherwise the one place names are worked out, but a watch downloads while no page may be open, so `naming.py` repeats the part of `naming.ts` that applies with nothing typed by hand. Both sides' tests check the same cases in `web/src/naming/cases.json`, so they cannot drift apart unnoticed. Each new video is checked on its own (`plan.check`), so one bad name does not hold up the rest; one that would share a name with another waits instead.
+
 All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
 
 ### The browser builds the plan, the server carries it out
@@ -162,6 +164,8 @@ frostbyte/
       browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
       releases.py     whether a newer FrostByte is out, from its GitHub releases
       notify.py       notifications: one summary when the downloads finish, and what the page asks for
+      watch.py        watched channels and playlists: what is new, and downloading or keeping it
+      naming.py       names for a watch's new videos, the same as the browser's (naming/cases.json)
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)

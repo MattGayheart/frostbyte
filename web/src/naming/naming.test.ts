@@ -26,6 +26,7 @@ import {
   type NamingVideo,
 } from './naming.ts'
 import { safeName } from './safe.ts'
+import cases from './cases.json'
 
 const AUDIO_PLAYLIST: NamingContext = {
   kind: 'audio',
@@ -235,4 +236,27 @@ describe('details inside the file', () => {
     expect(changed.name).toBe(first.name)
     expect(changed.folders).toEqual(first.folders)
   })
+})
+
+// The server names a watched channel's new videos itself (server/frostbyte/naming.py).
+// Both check these cases, so the two name files the same way.
+describe('the cases the server shares', () => {
+  for (const c of cases.cases) {
+    it(c.name, () => {
+      const context: NamingContext = {
+        kind: c.context.kind as 'video' | 'audio',
+        isPlaylist: true,
+        canSplit: true,
+        playlistTitle: c.context.playlistTitle,
+        playlistSize: c.context.playlistSize,
+        item: { one: 'video', many: 'videos' },
+        quality: c.context.quality,
+        extension: null,
+      }
+      const layout = usableLayout(c.layout as Layout, context)
+      const names = videoNames(c.video as NamingVideo, layout, context, c.cleanups, {})
+      const files = videoFiles(names, layout, context).map((f) => ({ chapter: f.chapter, folders: f.folders, name: f.name, tags: f.tags }))
+      expect(files).toEqual(c.files)
+    })
+  }
 })

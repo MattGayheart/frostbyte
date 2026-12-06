@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Job, type Problem } from '../api.ts'
 import { PathText } from '../components/PathText.tsx'
 import type { Choice } from '../lookup/choice.ts'
@@ -21,6 +21,8 @@ interface SummaryCardProps {
   /** Files already there, and what the person chose for each. */
   checks: FileChecks
   onShowDownloads: () => void
+  /** "Keep watching for new videos", for a channel or playlist. */
+  watch?: ReactNode
 }
 
 const problemOf = (error: unknown): Problem => (error instanceof LookupFailed ? error.problem : NOT_ANSWERING)
@@ -141,7 +143,7 @@ export function useDownload(
 }
 
 /** "Ready to go": the Download button, what is about to be saved, and the yt-dlp command for the curious. */
-export function SummaryCard({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads }: SummaryCardProps) {
+export function SummaryCard({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads, watch }: SummaryCardProps) {
   const nothing = prepared.plan.items.length === 0
 
   return (
@@ -167,6 +169,7 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
       {download.started && !download.sent && (
         <p className="note">You changed something since adding them. Download again to save a copy with the changes.</p>
       )}
+      {watch}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
       {!nothing && <CommandDetails plan={checks.plan ?? prepared.plan} item={prepared.context.item.one} />}
     </section>
@@ -253,7 +256,7 @@ export function CommandDetails({ plan, item = 'video' }: { plan: DownloadPlan; i
 }
 
 /** On a phone, "Ready to go" lives in the bar pinned to the bottom of the screen and the sheet above it. */
-export function SummaryBar({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads }: SummaryCardProps) {
+export function SummaryBar({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads, watch }: SummaryCardProps) {
   const { plan, files, context, layout } = prepared
   const nothing = plan.items.length === 0
   const first = files[0]
@@ -286,6 +289,7 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
     >
       {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
       <AlreadyThere checks={checks} />
+      {watch}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
       <CommandDetails plan={checks.plan ?? plan} item={context.item.one} />
     </PhoneBar>

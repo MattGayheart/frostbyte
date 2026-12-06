@@ -190,6 +190,18 @@ def place_folder(place_id: str | None) -> Path:
     raise MemoryProblem("That save location is no longer in the list. Pick another one in Save locations.")
 
 
+def find_place(place_id: str | None) -> tuple[str, str, Path]:
+    """A save location's id, name and folder. None means the one in use."""
+    with _lock:
+        places = _load_places()
+        if place_id is None:
+            place_id = _load_setup(places).place
+        for place in places:
+            if place.id == place_id:
+                return place.id, place.name, Path(place.path)
+    raise MemoryProblem("That save location is no longer in the list. Pick another one in Save locations.")
+
+
 def folder_in_use() -> tuple[str, Path]:
     """The name and folder of the save location in use."""
     with _lock:

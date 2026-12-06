@@ -115,10 +115,7 @@ export function Watching({ places, setup, canAdd, onDone, onShowDownloads }: Wat
           Done
         </button>
       </div>
-      <p className="note">
-        Channels and playlists FrostByte looks up again for new videos. It checks while it is running, so a check that was due while it was
-        closed happens soon after it starts.
-      </p>
+      <p className="note">Watches channels and playlists for newly posted videos.</p>
       {canAdd &&
         (adding ? (
           <AddWatch
@@ -155,10 +152,7 @@ export function Watching({ places, setup, canAdd, onDone, onShowDownloads }: Wat
       )}
       {!watches && !problem && <p className="note">Loading…</p>}
       {watches && watches.length === 0 && !adding && (
-        <p className="note">
-          Nothing is watched yet. Add a channel or playlist here, or turn on “Keep watching for new videos” in Ready to go after looking one
-          up.
-        </p>
+        <p className="note">Nothing is watched yet. Add a channel or playlist here.</p>
       )}
       {watches && watches.length > 0 && (
         <ul className="watch-list" aria-label="Watched channels and playlists">

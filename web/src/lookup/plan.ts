@@ -5,6 +5,7 @@
 import type { DownloadPlan, Found, PlanItem, Problem, VideoDetails } from '../api.ts'
 import {
   clashes,
+  detailsNeeded,
   usableLayout,
   videoFiles,
   videoNames,
@@ -21,7 +22,7 @@ import {
 import { safeName } from '../naming/safe.ts'
 import type { Choice } from './choice.ts'
 import { extrasPlan, isYouTube, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
-import { aboutSize, itemWords, qualityWords, scaled, sizeScale } from './words.ts'
+import { aboutSize, itemWords, qualityWords, scaled, sizeScale, type ItemWords } from './words.ts'
 
 export { safeName }
 
@@ -39,6 +40,42 @@ export type DetailsEntry =
   | { state: 'ready'; details: VideoDetails }
   | { state: 'failed'; problem: Problem }
 export type DetailsCache = Record<string, DetailsEntry>
+
+/** How many of a playlist's videos are read at once. */
+export const READ_AT_ONCE = 3
+
+/** Above this many videos to read, reading them is slow enough to say so. */
+export const MANY_TO_READ = 50
+
+/** While a playlist's videos are read: how many are done, of how many, and why it takes a while when there are many. */
+export interface Reading {
+  done: number
+  of: number
+  slow: string | null
+}
+
+const andList = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
+
+/**
+ * Says plainly why Download waits while many videos are read, and how to skip
+ * the wait: the names use something a playlist's list leaves out, so every
+ * video is looked up on the site first. Null when there are few to read, or
+ * when the names need nothing more than the list gives.
+ */
+export function slowReading(layout: Layout, count: number, item: ItemWords): string | null {
+  const needed = detailsNeeded(layout)
+  if (!needed.length || count <= MANY_TO_READ) return null
+  const what = andList(needed.map((n) => (n === 'date' ? 'upload date' : n)))
+  const out = andList(needed.filter((n) => n !== 'chapters').map((n) => `the ${n}`))
+  const skip = [needed.includes('chapters') ? `pick "One file per ${item.one}"` : '', out ? `take ${out} out of the names` : ''].filter(
+    Boolean,
+  )
+  return (
+    `Your names use each ${item.one}'s ${what}, which the playlist's list leaves out, so FrostByte looks up all ${count} ${item.many} ` +
+    `on the site first, ${READ_AT_ONCE} at a time. That takes a while, and so many lookups in a row can make the site ask ` +
+    `FrostByte to prove it is not a robot. To download straight away, ${skip.join(' and ')} in step 3.`
+  )
+}
 
 /** The picked videos, with their details where they are known. */
 export function namingVideos(found: Found, picked: boolean[], cache: DetailsCache): NamingVideo[] {

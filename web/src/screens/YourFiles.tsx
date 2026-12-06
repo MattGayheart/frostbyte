@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CloseIcon, FileIcon, FolderIcon, PencilIcon, WarningIcon } from '../components/icons.tsx'
-import type { DetailsCache, Naming, Prepared } from '../lookup/plan.ts'
+import type { DetailsCache, Naming, Prepared, Reading } from '../lookup/plan.ts'
 import {
   artistSpellings,
   clashNames,
@@ -8,6 +8,7 @@ import {
   fileLines,
   fileRow,
   fixClashes,
+  needsDetails,
   partText,
   usesYear,
   yearInTitle,
@@ -24,8 +25,8 @@ interface YourFilesProps {
   saveFolder: string
   labels: Record<PieceId, string>
   details: DetailsCache
-  /** While a playlist's videos are read: how many are done, of how many. */
-  reading: { done: number; of: number } | null
+  /** While a playlist's videos are read: how many are done, of how many, and why it takes a while. */
+  reading: Reading | null
 }
 
 const CLEANUPS: { id: 'numbers' | 'brackets' | 'capitals'; title: string; example: string }[] = [
@@ -89,7 +90,8 @@ export function YourFiles({ prepared, naming, onNaming, saveFolder, labels, deta
   const yearPending = usesYear(layout) ? videos.filter((v) => v.yearFromUpload && !v.year.manual && !yearOk[v.video.url]) : []
   const withTitleYear = yearPending.find((v) => yearInTitle(v.video, v.year.value))
   const titleYear = withTitleYear ? yearInTitle(withTitleYear.video, withTitleYear.year.value) : null
-  const failed = videos.filter((v) => details[v.video.url]?.state === 'failed').length
+  // Only said while the names need the details: otherwise every video is named from the playlist anyway.
+  const failed = needsDetails(layout) ? videos.filter((v) => details[v.video.url]?.state === 'failed').length : 0
 
   // --- the list ---
   const shown = showAll ? files : files.slice(0, SHOWN_FILES)
@@ -355,6 +357,7 @@ export function YourFiles({ prepared, naming, onNaming, saveFolder, labels, deta
           Reading the {context.item.many}: {reading.done} of {reading.of}
         </p>
       )}
+      {reading?.slow && <p className="note tone-warn">{reading.slow}</p>}
       {failed > 0 && (
         <p className="note tone-bad">
           FrostByte could not read {failed === 1 ? `one ${context.item.one}'s` : `${failed} ${context.item.many}'`} details, so{' '}

@@ -600,9 +600,22 @@ export function usesYear(layout: Layout): boolean {
   return [...layout.folders, fileRow(layout)].some((row) => row.includes('year') || row.includes('movie'))
 }
 
+/** What a playlist's list leaves out of each video. */
+export type DetailNeeded = 'chapters' | 'year' | 'date'
+
+/** What the names need from each video's details, which a playlist's list leaves out: its chapters, year or upload date. */
+export function detailsNeeded(layout: Layout): DetailNeeded[] {
+  const pieces = [...layout.folders, fileRow(layout)].flat()
+  const needed: DetailNeeded[] = []
+  if (layout.split) needed.push('chapters')
+  if (pieces.includes('year') || pieces.includes('movie')) needed.push('year')
+  if (pieces.includes('date')) needed.push('date')
+  return needed
+}
+
 /** Whether names need each video's details: its chapters, dates or year. */
 export function needsDetails(layout: Layout): boolean {
-  return layout.split || [...layout.folders, fileRow(layout)].some((row) => row.some((id) => ['year', 'date', 'movie'].includes(id)))
+  return detailsNeeded(layout).length > 0
 }
 
 /** A year written in the title in brackets, such as "(1925)", when it differs from the one in use. */

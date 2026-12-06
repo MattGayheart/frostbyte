@@ -75,13 +75,16 @@ FFMPEG_OUTPUT = (
     "ffmpeg version N-122041-g5a1e6afeb0-20261204 Copyright (c) 2000-2026 the FFmpeg developers\n"
     "built with gcc 15.2.0 (crosstool-NG 1.28.0)\n"
 )
+DENO_OUTPUT = "deno 2.5.6 (stable, release, x86_64-pc-windows-msvc)\nv8 14.0.365.5-rusty\ntypescript 5.9.2\n"
 
 
 @pytest.fixture
 def installed(fake_run: FakeRun) -> dict[str, Path]:
-    """Both tools sitting in FrostByte's own tools folder, and "working"."""
+    """All three tools sitting in FrostByte's own tools folder, and "working"."""
     ytdlp = make_program(tools.app_path(tools.YTDLP))
     ffmpeg = make_program(tools.app_path(tools.FFMPEG))
+    deno = make_program(tools.app_path(tools.DENO))
     fake_run.set(ytdlp, YTDLP_OUTPUT)
     fake_run.set(ffmpeg, FFMPEG_OUTPUT)
-    return {tools.YTDLP: ytdlp, tools.FFMPEG: ffmpeg}
+    fake_run.set(deno, DENO_OUTPUT)
+    return {tools.YTDLP: ytdlp, tools.FFMPEG: ffmpeg, tools.DENO: deno}

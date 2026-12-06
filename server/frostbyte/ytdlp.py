@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import errors, lookup, tools
+from . import browsers, errors, lookup, store, tools
 
 if TYPE_CHECKING:
     from .plan import Checked, DownloadPlan
@@ -72,9 +72,34 @@ def _program() -> Path:
     return found.path
 
 
-def _dump(program: Path, link: str) -> dict:
+def signin_browser() -> str | None:
+    """The browser whose sign-ins yt-dlp uses, as chosen in Settings, or None."""
+    return store.load_settings()["signin_browser"]
+
+
+def signin_options(browser: str | None) -> list[str]:
+    """Ask the site as the person signed in to it in that browser (see browsers.py)."""
+    return ["--cookies-from-browser", browser] if browser else []
+
+
+def deno_path() -> Path | None:
+    """The deno yt-dlp should run JavaScript with, or None when there is none."""
+    found = tools.find(tools.DENO)
+    return found.path if found else None
+
+
+def js_options(deno: Path | None) -> list[str]:
+    """Let yt-dlp answer a site's JavaScript checks (YouTube's, for one) with this deno.
+
+    yt-dlp looks for deno on PATH by itself. Naming FrostByte's own copy lets it
+    find that one too.
+    """
+    return ["--js-runtimes", f"deno:{deno}"] if deno else []
+
+
+def _dump(program: Path, link: str, browser: str | None = None) -> dict:
     # "--" ends the options, so a link can never be read as one.
-    command = [str(program), *_LOOKUP_OPTIONS, "--", link]
+    command = [str(program), *_LOOKUP_OPTIONS, *signin_options(browser), *js_options(deno_path()), "--", link]
     try:
         done = subprocess.run(
             command,
@@ -103,7 +128,7 @@ def _dump(program: Path, link: str) -> dict:
         except ValueError:
             info = None
     if done.returncode != 0 or not isinstance(info, dict):
-        raise LinkProblem(errors.from_ytdlp(done.stderr or ""))
+        raise LinkProblem(errors.for_signin(errors.from_ytdlp(done.stderr or ""), browsers.name(browser)))
     return info
 
 
@@ -111,14 +136,15 @@ def look_up(text: str) -> dict:
     """Ask yt-dlp about a link and describe what it found."""
     link = clean_link(text)
     program = _program()
-    info = _dump(program, link)
+    browser = signin_browser()
+    info = _dump(program, link, browser)
     found = lookup.describe(info)
     found["url"] = found["url"] or link
     if found["kind"] == "playlist" and found["media"] is None:
         first = lookup.first_entry_to_look_up(info)
         if first:
             try:
-                found["media"] = lookup.media_options(_dump(program, first))
+                found["media"] = lookup.media_options(_dump(program, first, browser))
             except LinkProblem:
                 # The list itself is still useful. The screens explain that the
                 # formats could not be read.
@@ -129,7 +155,7 @@ def look_up(text: str) -> dict:
 def details(text: str) -> dict:
     """Ask yt-dlp about one video, for the names and tags built from it."""
     link = clean_link(text)
-    info = _dump(_program(), link)
+    info = _dump(_program(), link, signin_browser())
     if lookup.is_playlist(info):
         raise LinkProblem(errors.Problem(
             "That is a playlist, not one video",
@@ -170,11 +196,16 @@ def download_command(
     item: Checked,
     *,
     for_people: bool = False,
+    browser: str | None = None,
+    deno: Path | None = None,
 ) -> list[str]:
     """The yt-dlp command for one video of a checked plan.
 
+    With a browser, yt-dlp asks the site as the person signed in to it there.
+    With deno, yt-dlp can answer the site's JavaScript checks.
+
     With for_people, the parts that only let FrostByte follow progress and find
-    its own ffmpeg are left out, so "Show the yt-dlp command" shows what matters.
+    its own ffmpeg and deno are left out, so "Show the yt-dlp command" shows what matters.
     """
     command = [str(program), "--ignore-config", "--no-playlist"]
     if not for_people:
@@ -196,6 +227,8 @@ def download_command(
         ]
         if ffmpeg is not None:
             command += ["--ffmpeg-location", str(ffmpeg.parent)]
+        command += js_options(deno)
+    command += signin_options(browser)
     command += ["--no-mtime"]  # the file's date is when it was saved, not when it was uploaded
 
     if plan.kind == "video":

@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import errors, library, media, plan as plans, store, tools, ytdlp
+from . import browsers, errors, library, media, plan as plans, store, tools, ytdlp
 
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
@@ -315,7 +315,10 @@ class Queue:
             self._finish(job, None, problem)
             return
 
-        command = ytdlp.download_command(found.path, ffmpeg.path if ffmpeg else None, plan, item)
+        browser = ytdlp.signin_browser()
+        command = ytdlp.download_command(
+            found.path, ffmpeg.path if ffmpeg else None, plan, item, browser=browser, deno=ytdlp.deno_path()
+        )
         download = self._runner(command)
         with self._lock:
             if self._find(job.id) is None:
@@ -337,7 +340,8 @@ class Queue:
                 shutil.rmtree(work, ignore_errors=True)
                 return
         if result.errors or not result.file:
-            self._finish(job, None, errors.from_download(result.errors or result.log[-5:]))
+            problem = errors.from_download(result.errors or result.log[-5:])
+            self._finish(job, None, errors.for_signin(problem, browsers.name(browser)))
             shutil.rmtree(work, ignore_errors=True)
             return
 

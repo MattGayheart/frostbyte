@@ -53,7 +53,7 @@ export function useHealth(): HealthState {
   }, [run])
 
   const fetching =
-    !!health && (health.fetching || isBusy(health.tools.ytdlp) || isBusy(health.tools.ffmpeg))
+    !!health && (health.fetching || Object.values(health.tools).some(isBusy))
 
   useEffect(() => {
     if (!fetching) return

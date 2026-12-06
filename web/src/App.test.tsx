@@ -41,6 +41,7 @@ const READY: Health = {
   tools: {
     ytdlp: tool('ytdlp', 'yt-dlp', { version: '2026.11.23' }),
     ffmpeg: tool('ffmpeg', 'ffmpeg', { version: '7.1.1' }),
+    deno: tool('deno', 'deno', { version: '2.5.6' }),
   },
   saving_to: { computer: 'Office PC', name: 'Downloads', folder: 'C:\\Users\\me\\Downloads' },
   here: true,
@@ -52,12 +53,18 @@ const NOTHING_INSTALLED: Health = {
   tools: {
     ytdlp: tool('ytdlp', 'yt-dlp', { state: 'missing', version: null, path: null, source: null }),
     ffmpeg: tool('ffmpeg', 'ffmpeg', { state: 'missing', version: null, path: null, source: null }),
+    deno: tool('deno', 'deno', { state: 'missing', version: null, path: null, source: null }),
   },
 }
 
 const SETTINGS: Settings = {
   port: 8787,
   theme: 'color',
+  signin_browser: null,
+  browsers: [
+    { key: 'firefox', name: 'Firefox', found: true, easy: true },
+    { key: 'chrome', name: 'Chrome', found: true, easy: false },
+  ],
   running_port: 8787,
   default_port: 8787,
   min_port: 1024,
@@ -129,7 +136,7 @@ const OFF_NETWORK: NetworkState = {
  * else gets `health`.
  */
 function serverAnswers(health: Health, options: ServerOptions = {}) {
-  const settings = options.settings ?? SETTINGS
+  let settings = options.settings ?? SETTINGS
   const onSave = options.onSave ?? ((body) => json({ ...settings, ...body }))
   const onLookup = options.onLookup ?? (() => json({ detail: { what: 'No lookup prepared', todo: '', details: '', retry: false } }, 502))
   const memory = options.memory ?? freshMemory()
@@ -162,7 +169,15 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
     }
     if (path === '/api/settings') {
       if (init?.method === 'PUT') {
-        const change = JSON.parse(String(init.body)) as { port?: number; theme?: 'color' | 'mono' }
+        const change = JSON.parse(String(init.body)) as {
+          port?: number
+          theme?: 'color' | 'mono'
+          signin_browser?: string | null
+        }
+        if ('signin_browser' in change) {
+          settings = { ...settings, signin_browser: change.signin_browser ?? null }
+          return json(settings)
+        }
         if (change.theme) {
           memory.theme = change.theme
           return json({ ...settings, theme: change.theme })
@@ -312,7 +327,7 @@ describe('theme toggle', () => {
 })
 
 describe('first-run status card', () => {
-  it('opens on the link box once both tools are ready, with their versions in Settings', async () => {
+  it('opens on the link box once every tool is ready, with their versions in Settings', async () => {
     serverAnswers(READY)
     const user = userEvent.setup()
     render(<App />)
@@ -325,6 +340,7 @@ describe('first-run status card', () => {
     expect(screen.getByText('Folders on this computer.')).toBeTruthy()
     expect(screen.getByText('2026.11.23')).toBeTruthy()
     expect(screen.getByText('7.1.1')).toBeTruthy()
+    expect(screen.getByText('2.5.6')).toBeTruthy()
   })
 
   it('names the computer the files are saved on when opened on a phone', async () => {
@@ -341,10 +357,28 @@ describe('first-run status card', () => {
     const fetchMock = serverAnswers(NOTHING_INSTALLED)
     const user = userEvent.setup()
     render(<App />)
-    expect(await screen.findByText('FrostByte needs two helper tools')).toBeTruthy()
-    expect(screen.getAllByText('Not installed yet')).toHaveLength(2)
+    expect(await screen.findByText('FrostByte needs three helper tools')).toBeTruthy()
+    expect(screen.getAllByText('Not installed yet')).toHaveLength(3)
+    expect(screen.getByText('About a 45 MB download')).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Get the helper tools' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/tools/fetch', { method: 'POST' })
+  })
+
+  it('asks for just deno when the other tools are already there', async () => {
+    const fetchMock = serverAnswers({
+      ...READY,
+      ready: false,
+      tools: { ...READY.tools, deno: NOTHING_INSTALLED.tools.deno },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByText('FrostByte needs one more helper tool')).toBeTruthy()
+    expect(screen.getByText(/JavaScript checks YouTube uses/)).toBeTruthy()
+    expect(screen.getByText('About a 45 MB download')).toBeTruthy()
+    expect(screen.getAllByText('Not installed yet')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Get the helper tool' }))
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/fetch', { method: 'POST' })
   })
 
@@ -358,6 +392,49 @@ describe('first-run status card', () => {
     render(<App />)
     expect(await screen.findByText('FrostByte is not answering')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('browser sign-in setting', () => {
+  it('is off at first, and signs in through the browser chosen', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const group = await screen.findByRole('group', { name: 'Sign in through your browser' })
+    const off = within(group).getByRole('button', { name: /^Off/ })
+    expect(off.getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(within(group).getByRole('button', { name: /^Firefox/ }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signin_browser: 'firefox' }),
+    })
+    await waitFor(() =>
+      expect(within(group).getByRole('button', { name: /^Firefox/ }).getAttribute('aria-pressed')).toBe('true'),
+    )
+    expect(screen.queryByText(/cannot share its sign-in while it is open/)).toBeNull()
+
+    // Chrome locks its sign-in, so choosing it says what to expect.
+    await user.click(within(group).getByRole('button', { name: /^Chrome/ }))
+    expect(await screen.findByText(/^Chrome cannot share its sign-in while it is open/)).toBeTruthy()
+
+    await user.click(off)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"signin_browser":null}' }))
+    await waitFor(() => expect(off.getAttribute('aria-pressed')).toBe('true'))
+  })
+
+  it('shows a phone the choice without letting it change it', async () => {
+    serverAnswers({ ...READY, here: false }, { settings: { ...SETTINGS, signin_browser: 'firefox' } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const group = await screen.findByRole('group', { name: 'Sign in through your browser' })
+    const firefox = within(group).getByRole('button', { name: /^Firefox/ }) as HTMLButtonElement
+    expect(firefox.getAttribute('aria-pressed')).toBe('true')
+    expect(firefox.disabled).toBe(true)
+    expect(screen.getByText('Choose this on the computer running FrostByte.')).toBeTruthy()
   })
 })
 

@@ -55,8 +55,58 @@ TOO_OFTEN = Problem(
     wait="slow",
 )
 
+# Signing in through a browser (see browsers.py) can fail before the site is
+# even asked. Checked first, for lookups and downloads alike.
+_SIGNIN_PATTERNS: list[tuple[str, Problem]] = [
+    (
+        r"could not copy .* cookie database|database is locked",
+        Problem(
+            what="FrostByte could not read the browser's sign-in",
+            todo="The browser is using it. Close the browser completely, check it is not still running in "
+            "the background, then try again. Firefox does not have this problem.",
+            retry=True,
+        ),
+    ),
+    (
+        r"decrypt with dpapi|cannot decrypt v\d+ cookies|app.?bound encryption",
+        Problem(
+            what="The browser keeps its sign-in locked",
+            todo="Chrome, Edge and the browsers like them lock their sign-ins so other programs cannot read "
+            "them. In Settings, choose Firefox (signed in to the site) or turn browser sign-in off.",
+        ),
+    ),
+    (
+        r"could not find .* cookies database|unsupported browser specified for cookies",
+        Problem(
+            what="FrostByte could not find that browser's sign-in",
+            todo="In Settings, choose the browser you are signed in with, or turn browser sign-in off.",
+        ),
+    ),
+]
+
+# YouTube hides its formats behind JavaScript checks that yt-dlp answers with
+# deno. Without it, yt-dlp warns "n challenge solving failed" and then finds no
+# formats at all. Checked before the general "not available" patterns below.
+_NEEDS_JS = (
+    r"n challenge solving failed|(n|nsig|signature|sig) challenge|challenge solving failed|"
+    r"javascript runtime|js runtime|no video formats found"
+)
+NEEDS_JS = Problem(
+    what="FrostByte needs its JavaScript helper",
+    todo="The site checks visitors with JavaScript, and deno answers those checks. Open Settings and check "
+    "deno shows as Ready (get the helper tools on the setup card if not). If it is ready, update the "
+    "downloader in Settings, then try again.",
+    retry=True,
+)
+
+ROBOT_CHECK = "The site asked FrostByte to prove it is not a robot"
+AGE_CHECK = "This video is age-restricted"
+MEMBERS_ONLY = "This is for paying members only"
+
 # Checked in order: the first pattern found in yt-dlp's error message wins.
 _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
+    *_SIGNIN_PATTERNS,
+    (_NEEDS_JS, NEEDS_JS),
     (
         r"unsupported url|is not a valid url",
         Problem(
@@ -76,22 +126,25 @@ _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
     (
         r"members[- ]only|join this channel",
         Problem(
-            what="This is for paying members only",
-            todo="FrostByte cannot save videos that need a channel membership.",
+            what=MEMBERS_ONLY,
+            todo="FrostByte can save it only as a member: turn on Sign in through your browser in "
+            "Settings, with that browser signed in to a member's account.",
         ),
     ),
     (
         r"confirm your age|age[- ]restricted|inappropriate for some users",
         Problem(
-            what="This video is age-restricted",
-            todo="The site only shows it to signed-in accounts, and FrostByte cannot sign in.",
+            what=AGE_CHECK,
+            todo="The site only shows it to signed-in accounts. To save it, turn on Sign in through your "
+            "browser in Settings.",
         ),
     ),
     (
         r"not a bot|confirm you.re not a bot",
         Problem(
-            what="The site asked FrostByte to prove it is not a robot",
-            todo="Wait a few minutes and try again. If it keeps happening, update the downloader.",
+            what=ROBOT_CHECK,
+            todo="Wait a few minutes and try again. If it keeps happening, turn on Sign in through your "
+            "browser in Settings.",
             retry=True,
             wait="slow",
         ),
@@ -134,6 +187,23 @@ _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
     ),
 ]
 
+# The same problems, when FrostByte already signs in through a browser.
+_SIGNED_IN_TODO = {
+    ROBOT_CHECK: "Wait a few minutes and try again. If it keeps happening, open the site in {browser} and "
+    "check you are signed in, then update the downloader in Settings.",
+    AGE_CHECK: "Sign in to the site in {browser} with an account that can watch it, then try again.",
+    MEMBERS_ONLY: "Sign in to the site in {browser} with a member's account, then try again.",
+}
+
+
+def for_signin(problem: Problem, browser: str | None) -> Problem:
+    """The advice for a problem signing in could fix, once FrostByte signs in through a browser."""
+    todo = _SIGNED_IN_TODO.get(problem.what)
+    if browser is None or todo is None:
+        return problem
+    return replace(problem, todo=todo.format(browser=browser), retry=True)
+
+
 _GENERAL = Problem(
     what="FrostByte could not look up this link",
     todo="Try again in a moment. If it keeps happening, the downloader may need an update.",
@@ -163,6 +233,7 @@ def from_ytdlp(stderr: str) -> Problem:
 # Problems that only happen while downloading or finishing a file. Checked
 # before the lookup patterns above, which also apply.
 _DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
+    *_SIGNIN_PATTERNS,
     # Before "unable to download video data" below, which a 429 also says.
     (_TOO_OFTEN, TOO_OFTEN),
     (

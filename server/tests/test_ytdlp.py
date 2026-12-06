@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import make_program
-from frostbyte import errors, tools, ytdlp
+from frostbyte import errors, store, tools, ytdlp
 from frostbyte.app import create_app
 
 DATA = Path(__file__).parent / "fixtures"
@@ -85,6 +85,51 @@ def test_look_up_runs_yt_dlp_safely(fake_ytdlp: FakeYtdlp):
     assert command[-2:] == ["--", VIDEO]  # the link can never be read as an option
 
 
+def test_lookups_sign_in_through_the_chosen_browser(fake_ytdlp: FakeYtdlp):
+    fake_ytdlp.answer(PLAYLIST, data("playlist_flat.json"))
+    fake_ytdlp.answer("https://www.youtube.com/watch?v=MMxFDaIOHsE", data("video.json"))
+    ytdlp.look_up(PLAYLIST)
+    assert all("--cookies-from-browser" not in command for command in fake_ytdlp.commands)
+
+    store.save_settings({"signin_browser": "firefox"})
+    fake_ytdlp.commands.clear()
+    ytdlp.look_up(PLAYLIST)
+    ytdlp.details("https://www.youtube.com/watch?v=MMxFDaIOHsE")
+    assert len(fake_ytdlp.commands) == 3
+    for command in fake_ytdlp.commands:
+        at = command.index("--cookies-from-browser")
+        assert command[at + 1] == "firefox"
+        assert at < command.index("--")
+
+
+def test_lookups_run_javascript_with_deno_when_there_is_one(fake_ytdlp: FakeYtdlp):
+    fake_ytdlp.answer(VIDEO, data("video.json"))
+    ytdlp.look_up(VIDEO)
+    assert "--js-runtimes" not in fake_ytdlp.commands[0]
+
+    deno = make_program(tools.app_path(tools.DENO))
+    fake_ytdlp.commands.clear()
+    ytdlp.look_up(VIDEO)
+    ytdlp.details(VIDEO)
+    for command in fake_ytdlp.commands:
+        at = command.index("--js-runtimes")
+        assert command[at + 1] == f"deno:{deno}"
+        assert at < command.index("--")
+
+
+def test_signed_in_lookups_get_signed_in_advice(fake_ytdlp: FakeYtdlp):
+    fake_ytdlp.answer(VIDEO, error="ERROR: [youtube] abc: Sign in to confirm you’re not a bot.")
+    with pytest.raises(ytdlp.LinkProblem) as caught:
+        ytdlp.look_up(VIDEO)
+    assert "turn on Sign in through your browser in Settings" in caught.value.problem.todo
+
+    store.save_settings({"signin_browser": "firefox"})
+    with pytest.raises(ytdlp.LinkProblem) as caught:
+        ytdlp.look_up(VIDEO)
+    assert "open the site in Firefox and check you are signed in" in caught.value.problem.todo
+    assert caught.value.problem.what == errors.ROBOT_CHECK
+
+
 def test_playlist_formats_come_from_its_first_video(fake_ytdlp: FakeYtdlp):
     fake_ytdlp.answer(PLAYLIST, data("playlist_flat.json"))
     fake_ytdlp.answer("https://www.youtube.com/watch?v=MMxFDaIOHsE", data("video.json"))
@@ -140,6 +185,17 @@ def test_a_lookup_that_takes_too_long_is_explained(fake_ytdlp, monkeypatch: pyte
         ("ERROR: [generic] x: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>", "FrostByte could not reach the site", True),
         ("ERROR: [youtube] abc: HTTP Error 429: Too Many Requests", "The site says FrostByte is asking too often", True),
         ("WARNING: something\nERROR: Something nobody expected", "FrostByte could not look up this link", True),
+        ("ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info",
+         "FrostByte could not read the browser's sign-in", True),
+        ("ERROR: Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927 for more info",
+         "The browser keeps its sign-in locked", False),
+        ('ERROR: could not find edge cookies database in "C:\\Users\\me\\AppData\\Local\\Microsoft\\Edge\\User Data"',
+         "FrostByte could not find that browser's sign-in", False),
+        ("ERROR: could not find firefox cookies database in C:\\Users\\me\\AppData\\Roaming\\Mozilla\\Firefox\\Profiles",
+         "FrostByte could not find that browser's sign-in", False),
+        ("ERROR: [youtube] abc: No video formats found!; please report this issue on  https://github.com/yt-dlp/"
+         "yt-dlp/issues", "FrostByte needs its JavaScript helper", True),
+        ("ERROR: [youtube] abc: n challenge solving failed", "FrostByte needs its JavaScript helper", True),
         ("", "FrostByte could not look up this link", True),
     ],
 )
@@ -206,3 +262,22 @@ def test_details_refuse_a_playlist(fake_ytdlp, tmp_path: Path):
     response = client(tmp_path).post("/api/lookup/details", json={"url": VIDEO})
     assert response.status_code == 502
     assert response.json()["detail"]["what"] == "That is a playlist, not one video"
+
+
+@pytest.mark.parametrize(
+    ("what", "words"),
+    [
+        (errors.ROBOT_CHECK, "open the site in Firefox"),
+        (errors.AGE_CHECK, "Sign in to the site in Firefox with an account that can watch it"),
+        (errors.MEMBERS_ONLY, "Sign in to the site in Firefox with a member's account"),
+    ],
+)
+def test_problems_signing_in_could_fix_say_what_to_do_once_signed_in(what: str, words: str):
+    problem = errors.Problem(what, "Turn on Sign in through your browser in Settings.")
+    assert errors.for_signin(problem, None) is problem
+    signed_in = errors.for_signin(problem, "Firefox")
+    assert words in signed_in.todo and signed_in.retry is True
+
+
+def test_other_problems_are_not_changed_by_signing_in():
+    assert errors.for_signin(errors.TIMED_OUT, "Firefox") is errors.TIMED_OUT

@@ -140,6 +140,18 @@ def test_only_the_computer_can_change_the_switch_or_the_pin(app):
     assert response.json()["detail"] == "Change this on the computer running FrostByte."
     assert phone(app).put("/api/network", json={"pin": "1234"}).status_code == 403
     assert store.load_settings()["allow_network"] is True
+
+
+def test_only_the_computer_can_choose_the_browser_to_sign_in_through(app):
+    # It signs in as the person using the computer, with their own accounts.
+    allow(app)
+    response = phone(app).put("/api/settings", json={"signin_browser": "firefox"})
+    assert response.status_code == 403
+    assert store.load_settings()["signin_browser"] is None
+    # A phone can still change the theme, and sees which browser is chosen.
+    assert phone(app).put("/api/settings", json={"theme": "mono"}).status_code == 200
+    assert computer(app).put("/api/settings", json={"signin_browser": "firefox"}).status_code == 200
+    assert phone(app).get("/api/settings").json()["signin_browser"] == "firefox"
     assert phone(app).get("/api/network").json()["local"] is False
 
 

@@ -32,7 +32,7 @@ export interface Health {
   app: { name: string; version: string }
   ready: boolean
   fetching: boolean
-  tools: { ytdlp: ToolStatus; ffmpeg: ToolStatus }
+  tools: { ytdlp: ToolStatus; ffmpeg: ToolStatus; deno: ToolStatus }
   /** The computer running FrostByte, and the save location in use. */
   saving_to: { computer: string; name: string; folder: string }
   /** True when this page is open on the computer FrostByte runs on. */
@@ -73,10 +73,25 @@ export function isBusy(tool: ToolStatus): boolean {
   return ['waiting', 'downloading', 'unpacking'].includes(tool.download.state)
 }
 
+/** A browser FrostByte can sign in to sites through (yt-dlp's --cookies-from-browser). */
+export interface SigninBrowser {
+  /** The name yt-dlp knows it by, such as "firefox". */
+  key: string
+  name: string
+  /** It has been used on this computer. */
+  found: boolean
+  /** It keeps its sign-ins where yt-dlp reads them without trouble (Firefox, Safari). */
+  easy: boolean
+}
+
 export interface Settings {
   /** The port saved in Settings. FrostByte uses it the next time it starts. */
   port: number
   theme: 'color' | 'mono'
+  /** The browser whose sign-ins FrostByte uses, or null for none. */
+  signin_browser: string | null
+  /** The browsers on this computer, and the chosen one. */
+  browsers: SigninBrowser[]
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -89,7 +104,11 @@ export function getSettings(): Promise<Settings> {
 }
 
 /** Save settings. Rejects with the server's own explanation when it refuses. */
-export function saveSettings(change: { port?: number; theme?: 'color' | 'mono' }): Promise<Settings> {
+export function saveSettings(change: {
+  port?: number
+  theme?: 'color' | 'mono'
+  signin_browser?: string | null
+}): Promise<Settings> {
   return send<Settings>('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

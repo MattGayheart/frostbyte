@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import __version__, errors, firewall, folders, jobs, library, memory, network, paths, plan, store, tools, ytdlp
+from . import __version__, browsers, errors, firewall, folders, jobs, library, memory, network, paths, plan, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer: by "localhost",
 # or, with phones allowed, by an IP address or the computer's name. That stops
@@ -53,7 +53,7 @@ or <code>scripts/start.sh</code> (macOS or Linux). The script builds the screens
 
 
 def health_report(fetcher: tools.Fetcher, here: bool = True) -> dict:
-    """Everything the first-run card needs: the app version and the state of both tools.
+    """Everything the first-run card needs: the app version and the state of each helper tool.
 
     `here` is whether the page asking is on the computer FrostByte runs on, so
     it can say "this computer" rather than naming the computer.
@@ -117,6 +117,8 @@ def _is_local(request: Request) -> bool:
 class SettingsChange(BaseModel):
     port: int | None = None
     theme: Literal["color", "mono"] | None = None
+    # The browser to sign in through (see browsers.py), or null for none. Left out, it stays as it is.
+    signin_browser: str | None = None
 
 
 class NewPlace(BaseModel):
@@ -145,7 +147,7 @@ class Unlock(BaseModel):
 # What "Clear what FrostByte keeps" in Settings can forget.
 #   downloads: the Downloads list (finished and failed)
 #   saved:     the record of saved files, behind "Saved before"
-#   settings:  the last setup (steps 1 to 4, names, clean-ups) and the theme
+#   settings:  the last setup (steps 1 to 4, names, clean-ups), the theme and browser sign-in
 #   places:    the save locations added in Settings
 #   phones:    phone access, the PIN, and every phone let in (computer only)
 #   log:       the log of what FrostByte did, for finding problems
@@ -170,9 +172,12 @@ def _problem_status(problem: errors.Problem) -> int:
 
 def settings_report(running_port: int) -> dict:
     """The saved settings, plus what the Settings panel needs to explain them."""
+    settings = store.load_settings()
     return {
-        "port": store.load_settings()["port"],
-        "theme": store.load_settings()["theme"],
+        "port": settings["port"],
+        "theme": settings["theme"],
+        "signin_browser": settings["signin_browser"],
+        "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
         "min_port": store.MIN_PORT,
@@ -326,6 +331,7 @@ def create_app(
             checked_plan,
             first,
             for_people=True,
+            browser=ytdlp.signin_browser(),
         )
         return {
             "command": ytdlp.readable_command(command),
@@ -440,8 +446,14 @@ def create_app(
         return settings_report(app.state.port)
 
     @app.put("/api/settings")
-    def change_settings(change: SettingsChange) -> dict:
+    def change_settings(change: SettingsChange, request: Request) -> dict:
         """Save new settings. A new port is used the next time FrostByte starts."""
+        if "signin_browser" in change.model_fields_set:
+            # It signs in as the person using this computer, so only they may choose it.
+            _only_here(request)
+            if change.signin_browser is not None and change.signin_browser not in browsers.KEYS:
+                raise HTTPException(status_code=422, detail="FrostByte cannot sign in through that browser.")
+            store.save_settings({"signin_browser": change.signin_browser})
         if change.theme is not None:
             store.save_settings({"theme": change.theme})
         if change.port is None:
@@ -521,7 +533,7 @@ def create_app(
             "local": _is_local(request),
             "downloads": app.state.queue.history_count(),
             "saved": library.count(),
-            "settings": memory.has_setup() or settings["theme"] != "color",
+            "settings": memory.has_setup() or settings["theme"] != "color" or settings["signin_browser"] is not None,
             "places": memory.place_count(),
             "phones": bool(settings["allow_network"]) or network.pin_is_set(settings),
             "log": store.log_size(),
@@ -544,7 +556,7 @@ def create_app(
                 library.forget()
             elif item == "settings":
                 memory.forget_setup()
-                store.save_settings({"theme": "color"})
+                store.save_settings({"theme": "color", "signin_browser": None})
             elif item == "places":
                 memory.forget_places()
             elif item == "phones":

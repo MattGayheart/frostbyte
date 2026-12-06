@@ -1,7 +1,7 @@
 """FrostByte's saved settings, kept as a small JSON file in its data folder.
 
-It holds the settings, such as the port and the theme, and the Downloads
-list. The save locations and the last setup are in memory.py.
+It holds the settings, such as the port, the theme and the sign-in browser,
+and the Downloads list. The save locations and the last setup are in memory.py.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import secrets
 import tempfile
 from pathlib import Path
 
-from . import paths
+from . import browsers, paths
 
 DEFAULT_PORT = 8787
 # Ports below 1024 need administrator rights on some systems, so they are not offered.
@@ -22,7 +22,15 @@ MAX_PORT = 65535
 
 THEMES = ("color", "mono")
 
-_DEFAULTS: dict = {"port": DEFAULT_PORT, "theme": "color", "allow_network": False, "pin_hash": None, "pin_salt": None}
+# signin_browser: the browser whose sign-ins yt-dlp uses (see browsers.py), or None.
+_DEFAULTS: dict = {
+    "port": DEFAULT_PORT,
+    "theme": "color",
+    "signin_browser": None,
+    "allow_network": False,
+    "pin_hash": None,
+    "pin_salt": None,
+}
 _HEX = re.compile(r"^[0-9a-f]{32,128}$")
 
 
@@ -49,6 +57,8 @@ def load_settings() -> dict:
         settings["port"] = saved["port"]
     if isinstance(saved, dict) and saved.get("theme") in THEMES:
         settings["theme"] = saved["theme"]
+    if isinstance(saved, dict) and saved.get("signin_browser") in browsers.KEYS:
+        settings["signin_browser"] = saved["signin_browser"]
     if isinstance(saved, dict) and isinstance(saved.get("allow_network"), bool):
         settings["allow_network"] = saved["allow_network"]
     # A PIN needs both halves, as written by network.pin_settings. Anything else means no PIN.

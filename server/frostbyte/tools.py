@@ -1,10 +1,13 @@
-"""Finds, downloads and reports on FrostByte's two helper programs: yt-dlp and ffmpeg.
+"""Finds, downloads and reports on FrostByte's three helper programs: yt-dlp, ffmpeg and deno.
+
+deno runs JavaScript. yt-dlp needs it to answer the checks some sites, such as
+YouTube, set before they hand over a video's formats.
 
 Where each one is looked for, in order:
 
 1. An explicit path (the ``override`` argument, or the FROSTBYTE_YTDLP /
-   FROSTBYTE_FFMPEG environment variable). It can be the program itself or the
-   folder it is in.
+   FROSTBYTE_FFMPEG / FROSTBYTE_DENO environment variable). It can be the
+   program itself or the folder it is in.
 2. FrostByte's own ``tools`` folder inside its data folder.
 3. The system ``PATH``.
 
@@ -14,8 +17,10 @@ Where the downloads come from:
   https://github.com/yt-dlp/yt-dlp/releases/latest
 * ffmpeg: the builds the yt-dlp project publishes every day at
   https://github.com/yt-dlp/FFmpeg-Builds (Windows and Linux only).
+* deno: the official release for this operating system, from
+  https://github.com/denoland/deno/releases/latest
 
-Every download is checked against the SHA-256 list published with the release
+Every download is checked against the SHA-256 published with the release
 before it is put in place.
 """
 
@@ -40,6 +45,7 @@ from . import __version__, paths
 
 YTDLP = "ytdlp"
 FFMPEG = "ffmpeg"
+DENO = "deno"
 
 YTDLP_RELEASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
 YTDLP_CHECKSUMS = "SHA2-256SUMS"
@@ -47,6 +53,9 @@ YTDLP_CHECKSUMS = "SHA2-256SUMS"
 YTDLP_LATEST = "https://github.com/yt-dlp/yt-dlp/releases/latest"
 FFMPEG_RELEASE = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/"
 FFMPEG_CHECKSUMS = "checksums.sha256"
+# Each deno download has its own checksum file beside it: <file name>.sha256sum
+DENO_RELEASE = "https://github.com/denoland/deno/releases/latest/download/"
+DENO_CHECKSUM_SUFFIX = ".sha256sum"
 
 # Stops a console window flashing up on Windows each time a tool is run.
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -67,6 +76,7 @@ class Tool:
 TOOLS: dict[str, Tool] = {
     YTDLP: Tool(YTDLP, "yt-dlp", "FROSTBYTE_YTDLP", ("--version",)),
     FFMPEG: Tool(FFMPEG, "ffmpeg", "FROSTBYTE_FFMPEG", ("-version",)),
+    DENO: Tool(DENO, "deno", "FROSTBYTE_DENO", ("--version",)),
 }
 
 
@@ -148,9 +158,16 @@ def parse_ffmpeg_version(output: str) -> str | None:
     return match.group(1) if match else None
 
 
+def parse_deno_version(output: str) -> str | None:
+    """``deno --version`` starts with "deno 2.5.6 (stable, release, x86_64-pc-windows-msvc)"."""
+    match = re.search(r"^deno (\d+\.\d+\.\d+\S*)", output, re.MULTILINE)
+    return match.group(1) if match else None
+
+
 _PARSERS: dict[str, Callable[[str], str | None]] = {
     YTDLP: parse_ytdlp_version,
     FFMPEG: parse_ffmpeg_version,
+    DENO: parse_deno_version,
 }
 
 # Running a tool just to ask its version takes a moment (yt-dlp unpacks itself
@@ -304,8 +321,16 @@ def ffmpeg_asset(system: str | None = None, machine: str | None = None) -> str |
     return None  # no macOS builds are published there
 
 
+def deno_asset(system: str | None = None, machine: str | None = None) -> str | None:
+    """The official deno release file for this computer, or None if there is none."""
+    system = system or platform.system()
+    cpu = {"x64": "x86_64", "arm64": "aarch64"}.get(_arch(machine or platform.machine()) or "")
+    target = {"Windows": "pc-windows-msvc", "Darwin": "apple-darwin", "Linux": "unknown-linux-gnu"}.get(system)
+    return f"deno-{cpu}-{target}.zip" if cpu and target else None
+
+
 def download_asset(key: str) -> str | None:
-    return ytdlp_asset() if key == YTDLP else ffmpeg_asset()
+    return {YTDLP: ytdlp_asset, FFMPEG: ffmpeg_asset, DENO: deno_asset}[key]()
 
 
 # --------------------------------------------------------------------------
@@ -331,6 +356,16 @@ def parse_checksums(text: str) -> dict[str, str]:
     return sums
 
 
+def parse_single_checksum(text: str) -> str | None:
+    """The SHA-256 in a checksum file that covers one download.
+
+    deno writes these two ways: "<sha256>  <file name>" (macOS and Linux), and
+    PowerShell's Get-FileHash list, with "Hash : <SHA256 IN CAPITALS>" (Windows).
+    """
+    match = re.search(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])", text)
+    return match.group(0).lower() if match else None
+
+
 def _download_checked(
     client: httpx.Client,
     program: str,
@@ -339,8 +374,14 @@ def _download_checked(
     checksums: str,
     dest: Path,
     progress: Progress | None,
+    *,
+    single: bool = False,
 ) -> None:
-    """Download release/asset to dest and make sure it matches the published SHA-256."""
+    """Download release/asset to dest and make sure it matches the published SHA-256.
+
+    ``checksums`` is the file that lists the SHA-256 of every download, or, with
+    ``single``, the file that holds just this download's.
+    """
     offline = (
         f"FrostByte could not download {program}. "
         "Check that this computer is online, then try again."
@@ -348,7 +389,7 @@ def _download_checked(
     try:
         listing = client.get(release + checksums)
         listing.raise_for_status()
-        expected = parse_checksums(listing.text).get(asset)
+        expected = parse_single_checksum(listing.text) if single else parse_checksums(listing.text).get(asset)
         if not expected:
             raise ToolError(
                 f"FrostByte could not check the {program} download, so it was not installed. "
@@ -483,9 +524,52 @@ def install_ffmpeg(client: httpx.Client, progress: Progress | None = None) -> Pa
     return dest
 
 
+def install_deno(client: httpx.Client, progress: Progress | None = None) -> Path:
+    """Download the official deno release and put its one program in the tools folder."""
+    asset = deno_asset()
+    if not asset:
+        raise ToolError(_manual_install_help(DENO))
+    dest = app_path(DENO)
+    archive = dest.with_name("deno-download.part")
+    part = dest.with_name(dest.name + ".part")
+    _download_checked(
+        client, "deno", DENO_RELEASE, asset, asset + DENO_CHECKSUM_SUFFIX, archive, progress, single=True
+    )
+    try:
+        if progress:
+            progress("unpacking", 0, 0)
+        with zipfile.ZipFile(archive) as bundle:
+            # The archive holds just the program, at the top. Only that is taken,
+            # under FrostByte's own name for it, so nothing lands anywhere else.
+            member = next(
+                (info for info in bundle.infolist() if not info.is_dir() and info.filename == dest.name),
+                None,
+            )
+            if member is None:
+                raise ToolError(
+                    "The deno download did not contain what FrostByte expected. Try again later.",
+                    f"{dest.name} was not found inside {asset}",
+                )
+            with bundle.open(member) as source, open(part, "wb") as out:
+                shutil.copyfileobj(source, out)
+        part.chmod(0o755)
+        os.replace(part, dest)
+    except (OSError, zipfile.BadZipFile) as error:
+        raise ToolError(
+            "FrostByte could not unpack deno. If a download or a lookup is running, "
+            "let it finish and try again.",
+            f"{type(error).__name__}: {error}",
+        ) from error
+    finally:
+        archive.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
+    return dest
+
+
 _INSTALLERS: dict[str, Callable[[httpx.Client, Progress | None], Path]] = {
     YTDLP: install_ytdlp,
     FFMPEG: install_ffmpeg,
+    DENO: install_deno,
 }
 
 

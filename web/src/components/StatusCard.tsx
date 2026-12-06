@@ -14,7 +14,15 @@ interface StatusCardProps {
 const WHAT_IT_DOES: Record<string, string> = {
   ytdlp: 'Does the downloading',
   ffmpeg: 'Merges, converts, splits and tags files',
+  deno: 'Answers the JavaScript checks YouTube uses before it shares a video',
 }
+
+/** Said before a large download starts, so nobody is surprised by it. */
+const DOWNLOAD_SIZE: Record<string, string> = {
+  deno: 'About a 45 MB download',
+}
+
+const COUNT = ['no', 'one', 'two', 'three']
 
 const WHERE_FROM: Record<string, string> = {
   app: "FrostByte's own copy",
@@ -58,6 +66,9 @@ function ToolRow({ tool }: { tool: ToolStatus }) {
         <div className="tool-text">
           <div className="tool-name">{tool.name}</div>
           <div className="tool-sub">{WHAT_IT_DOES[tool.key]}</div>
+          {tool.state !== 'ready' && tool.can_download && !isBusy(tool) && DOWNLOAD_SIZE[tool.key] && (
+            <div className="tool-sub">{DOWNLOAD_SIZE[tool.key]}</div>
+          )}
         </div>
         <span className={`tool-badge tone-${status.tone}`}>
           {status.icon === 'check' && <CheckIcon size={16} />}
@@ -126,7 +137,7 @@ function ToolRow({ tool }: { tool: ToolStatus }) {
   )
 }
 
-/** The first-run card: are the two helper tools ready, and a button to fetch them if not. */
+/** The first-run card: are the helper tools ready, and a button to fetch them if not. */
 export function StatusCard({ health, error, checking, fetching, onGetTools, onCheck }: StatusCardProps) {
   if (!health) {
     return (
@@ -150,14 +161,14 @@ export function StatusCard({ health, error, checking, fetching, onGetTools, onCh
               <ClockIcon size={16} /> One moment
             </div>
             <h1 className="headline">Checking that everything is ready</h1>
-            <p className="lede">FrostByte is looking for the two helper tools it needs.</p>
+            <p className="lede">FrostByte is looking for the helper tools it needs.</p>
           </>
         )}
       </section>
     )
   }
 
-  const tools = [health.tools.ytdlp, health.tools.ffmpeg]
+  const tools = [health.tools.ytdlp, health.tools.ffmpeg, health.tools.deno]
   const notReady = tools.filter((tool) => tool.state !== 'ready')
   const canFetch = notReady.some((tool) => tool.can_download)
   const anyFailed = notReady.some((tool) => tool.download.state === 'failed')
@@ -173,13 +184,15 @@ export function StatusCard({ health, error, checking, fetching, onGetTools, onCh
     eyebrow = { tone: 'ok', label: 'Ready' }
     headline = 'FrostByte is set up'
     lede =
-      'Both helper tools are installed and working. Pasting a link and downloading are the next parts being built.'
+      'All the helper tools are installed and working. Pasting a link and downloading are the next parts being built.'
   } else {
     eyebrow = { tone: 'warn', label: 'One-time setup' }
     headline =
-      notReady.length === 1 ? 'FrostByte needs one more helper tool' : 'FrostByte needs two helper tools'
+      notReady.length === 1
+        ? 'FrostByte needs one more helper tool'
+        : `FrostByte needs ${COUNT[notReady.length] ?? notReady.length} helper tools`
     lede =
-      'These free programs do the downloading and converting. FrostByte keeps its own copies in its own folder and changes nothing else on this computer.'
+      'These free programs do the downloading and converting, and answer the checks sites like YouTube make. FrostByte keeps its own copies in its own folder and changes nothing else on this computer.'
   }
 
   return (

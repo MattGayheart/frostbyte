@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from conftest import FFMPEG_OUTPUT, YTDLP_OUTPUT, FakeRun, make_program
+from conftest import DENO_OUTPUT, FFMPEG_OUTPUT, YTDLP_OUTPUT, FakeRun, make_program
 from frostbyte import paths, tools
 
 # --------------------------------------------------------------------------
@@ -135,6 +135,19 @@ def test_parse_ffmpeg_version(output: str, version: str | None):
     assert tools.parse_ffmpeg_version(output) == version
 
 
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [
+        (DENO_OUTPUT, "2.5.6"),
+        ("deno 2.6.0-rc.1 (release candidate, release, aarch64-apple-darwin)\r\nv8 14.1\r\n", "2.6.0-rc.1"),
+        ("", None),
+        ("error: unrecognized subcommand\n", None),
+    ],
+)
+def test_parse_deno_version(output: str, version: str | None):
+    assert tools.parse_deno_version(output) == version
+
+
 def test_read_version_runs_the_tool_once_and_remembers(fake_run: FakeRun):
     program = make_program(tools.app_path(tools.YTDLP))
     fake_run.set(program, YTDLP_OUTPUT)
@@ -223,6 +236,52 @@ def test_tool_that_will_not_run_is_broken_not_ready(fake_run: FakeRun):
 def test_download_file_for_each_kind_of_computer(system, machine, ytdlp, ffmpeg):
     assert tools.ytdlp_asset(system, machine) == ytdlp
     assert tools.ffmpeg_asset(system, machine) == ffmpeg
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "deno"),
+    [
+        ("Windows", "AMD64", "deno-x86_64-pc-windows-msvc.zip"),
+        ("Windows", "ARM64", "deno-aarch64-pc-windows-msvc.zip"),
+        ("Windows", "x86", None),
+        ("Linux", "x86_64", "deno-x86_64-unknown-linux-gnu.zip"),
+        ("Linux", "aarch64", "deno-aarch64-unknown-linux-gnu.zip"),
+        ("Linux", "riscv64", None),
+        ("Darwin", "arm64", "deno-aarch64-apple-darwin.zip"),
+        ("Darwin", "x86_64", "deno-x86_64-apple-darwin.zip"),
+        ("FreeBSD", "amd64", None),
+    ],
+)
+def test_deno_download_for_each_kind_of_computer(system, machine, deno):
+    assert tools.deno_asset(system, machine) == deno
+
+
+def test_deno_sits_beside_yt_dlp_in_the_tools_folder(isolated: Path):
+    assert tools.app_path(tools.DENO) == isolated / "tools" / tools.exe_name("deno")
+
+
+def test_deno_can_be_set_with_an_environment_variable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    mine = make_program(tmp_path / "mine" / tools.exe_name("deno"))
+    monkeypatch.setenv("FROSTBYTE_DENO", str(mine.parent))
+    assert tools.find(tools.DENO) == tools.Found(mine, "custom")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # macOS and Linux
+        f"{'a' * 64}  deno-x86_64-unknown-linux-gnu.zip\n",
+        # Windows: PowerShell's Get-FileHash list
+        f"\r\nAlgorithm : SHA256\r\nHash      : {'A' * 64}\r\nPath      : C:\\a\\deno\\deno.zip\r\n\r\n",
+    ],
+)
+def test_parse_single_checksum(text: str):
+    assert tools.parse_single_checksum(text) == "a" * 64
+
+
+def test_parse_single_checksum_without_one():
+    assert tools.parse_single_checksum("Not Found") is None
+    assert tools.parse_single_checksum("a" * 63) is None
 
 
 def test_parse_checksums():
@@ -412,6 +471,57 @@ def test_install_ffmpeg_where_there_is_no_download_says_what_to_do(monkeypatch):
     assert client.requested == []
 
 
+def deno_zip(name: str | None = None) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr(name or tools.exe_name("deno"), "deno program")
+    return buffer.getvalue()
+
+
+def deno_files(archive: bytes, checksum: str | None = None) -> dict[str, bytes]:
+    checksum = checksum or hashlib.sha256(archive).hexdigest()
+    return {
+        tools.DENO_RELEASE + "deno-test.zip": archive,
+        # The Windows layout, the odd one out.
+        tools.DENO_RELEASE + "deno-test.zip.sha256sum": (
+            f"\r\nAlgorithm : SHA256\r\nHash      : {checksum.upper()}\r\nPath      : deno-test.zip\r\n"
+        ).encode(),
+    }
+
+
+def test_install_deno_puts_the_checked_program_in_the_tools_folder(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: "deno-test.zip")
+    old = make_program(tools.app_path(tools.DENO))
+    phases: list[str] = []
+    with fake_release(deno_files(deno_zip())) as client:
+        dest = tools.install_deno(client, lambda phase, *_: phases.append(phase))
+    assert dest == old == tools.app_path(tools.DENO)
+    assert dest.read_bytes() == b"deno program"
+    assert phases[0] == "downloading" and phases[-1] == "unpacking"
+    assert tools.find(tools.DENO) == tools.Found(dest, "app")
+    assert {path.name for path in (isolated / "tools").iterdir()} == {dest.name}
+
+
+def test_install_deno_refuses_a_download_that_does_not_match_its_checksum(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: "deno-test.zip")
+    with fake_release(deno_files(deno_zip(), checksum="0" * 64)) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_deno(client)
+    assert "did not arrive intact" in failure.value.message
+    assert tools.find(tools.DENO) is None
+    assert not list((isolated / "tools").iterdir())
+
+
+def test_install_deno_takes_nothing_but_the_program(monkeypatch, isolated: Path):
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: "deno-test.zip")
+    old = make_program(tools.app_path(tools.DENO))
+    with fake_release(deno_files(deno_zip("../somewhere-else"))) as client, pytest.raises(tools.ToolError) as failure:
+        tools.install_deno(client)
+    assert "did not contain" in failure.value.message
+    assert old.read_bytes() == b"not a real program"
+    assert {path.name for path in (isolated / "tools").iterdir()} == {old.name}
+    assert not (isolated / "somewhere-else").exists()
+
+
 # --------------------------------------------------------------------------
 # Fetching in the background
 # --------------------------------------------------------------------------
@@ -419,8 +529,11 @@ def test_install_ffmpeg_where_there_is_no_download_says_what_to_do(monkeypatch):
 
 def test_fetcher_downloads_only_what_is_missing(monkeypatch, fake_run: FakeRun, ytdlp_release):
     monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
-    ffmpeg = make_program(tools.app_path(tools.FFMPEG))  # ffmpeg is already there and working
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: "deno-test.zip")
+    ffmpeg = make_program(tools.app_path(tools.FFMPEG))  # ffmpeg and deno are already there and working
+    deno = make_program(tools.app_path(tools.DENO))
     fake_run.set(ffmpeg, FFMPEG_OUTPUT)
+    fake_run.set(deno, DENO_OUTPUT)
     clients: list[httpx.Client] = []
 
     def factory() -> httpx.Client:
@@ -436,14 +549,26 @@ def test_fetcher_downloads_only_what_is_missing(monkeypatch, fake_run: FakeRun, 
     assert progress[tools.YTDLP]["state"] == "done"
     assert progress[tools.YTDLP]["received"] == progress[tools.YTDLP]["total"] > 0
     assert progress[tools.FFMPEG]["state"] == "idle"
+    assert progress[tools.DENO]["state"] == "idle"
     assert tools.app_path(tools.YTDLP).is_file()
     assert not fetcher.running
-    assert all("FFmpeg" not in url for client in clients for url in client.requested)
+    assert all("FFmpeg" not in url and "deno" not in url for client in clients for url in client.requested)
+
+
+def test_fetcher_gets_deno_when_it_is_missing(monkeypatch, installed, isolated: Path):
+    installed[tools.DENO].unlink()
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: "deno-test.zip")
+    fetcher = tools.Fetcher(client_factory=lambda: fake_release(deno_files(deno_zip())))
+    assert fetcher.start() == [tools.DENO]
+    fetcher.wait(10)
+    assert fetcher.snapshot()[tools.DENO]["state"] == "done"
+    assert tools.app_path(tools.DENO).read_bytes() == b"deno program"
 
 
 def test_fetcher_reports_a_failure_in_plain_words(monkeypatch, fake_run: FakeRun):
     monkeypatch.setattr(tools, "ytdlp_asset", lambda *a: "yt-dlp-test")
     monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: None)
+    monkeypatch.setattr(tools, "deno_asset", lambda *a: None)
     fetcher = tools.Fetcher(client_factory=lambda: fake_release({}))  # every URL is a 404
     assert fetcher.start() == [tools.YTDLP]
     fetcher.wait(10)

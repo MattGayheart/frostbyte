@@ -31,7 +31,8 @@ const KINDS: Kind[] = [
   {
     id: 'settings',
     title: 'Your last settings',
-    sub: () => 'Steps 1 to 4, the name layout, the clean-ups and the theme go back to how FrostByte starts.',
+    sub: () =>
+      'Steps 1 to 4, the name layout, the clean-ups, the theme and browser sign-in go back to how FrostByte starts.',
     kept: (r) => r.settings,
   },
   {

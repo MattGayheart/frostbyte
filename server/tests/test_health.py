@@ -51,7 +51,7 @@ def test_health_with_nothing_installed(monkeypatch, no_web: Path):
     assert ffmpeg["help"]
 
 
-def test_health_with_both_tools_ready(installed: dict[str, Path], no_web: Path):
+def test_health_with_every_tool_ready(installed: dict[str, Path], no_web: Path):
     body = client_for(create_app(web_dir=no_web)).get("/api/health").json()
     assert body["ready"] is True
     assert body["tools"]["ytdlp"]["version"] == "2026.11.23"
@@ -59,6 +59,8 @@ def test_health_with_both_tools_ready(installed: dict[str, Path], no_web: Path):
     assert body["tools"]["ytdlp"]["source"] == "app"
     assert body["tools"]["ffmpeg"]["version"] == "N-122041-g5a1e6afeb0-20261204"
     assert body["tools"]["ffmpeg"]["path"] == str(installed[tools.FFMPEG])
+    assert body["tools"]["deno"]["version"] == "2.5.6"
+    assert body["tools"]["deno"]["path"] == str(installed[tools.DENO])
 
 
 def test_health_is_not_ready_when_a_tool_will_not_run(installed, fake_run: FakeRun, no_web: Path):

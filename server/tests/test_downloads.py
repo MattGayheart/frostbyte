@@ -136,6 +136,27 @@ def test_video_command(tmp_path: Path):
     assert "--embed-subs" not in command and "--sponsorblock-remove" not in command
 
 
+def test_the_command_signs_in_through_the_chosen_browser(tmp_path: Path):
+    assert "--cookies-from-browser" not in command_for(tmp_path)
+    plan, items = plans.check(make_plan(), tmp_path)
+    command = ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0], browser="firefox")
+    assert option(command, "--cookies-from-browser") == "firefox"
+    readable = ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0], for_people=True, browser="firefox")
+    assert option(readable, "--cookies-from-browser") == "firefox"
+
+
+def test_the_command_runs_javascript_with_frostbytes_deno(tmp_path: Path):
+    assert "--js-runtimes" not in command_for(tmp_path)
+    plan, items = plans.check(make_plan(), tmp_path)
+    deno = Path("C:/tools/deno.exe")
+    command = ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0], deno=deno)
+    assert option(command, "--js-runtimes") == f"deno:{deno}"
+    assert command.index("--js-runtimes") < command.index("--")
+    # Like ffmpeg's location, it is only for FrostByte's own runs.
+    readable = ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0], for_people=True, deno=deno)
+    assert "--js-runtimes" not in readable
+
+
 def test_webm_asks_for_webm_streams(tmp_path: Path):
     command = command_for(tmp_path, container="webm")
     assert option(command, "-f").startswith("bv*[ext=webm]+ba[ext=webm]")
@@ -326,6 +347,18 @@ def test_a_download_runs_and_is_saved_to_the_list(tmp_path: Path, fake_downloads
     assert done["file"] == str(tmp_path / "Sintel.mp4")
     assert FakeDownload.commands[0][-1] == VIDEO
     assert store.load_downloads()[0]["state"] == "done"
+
+
+def test_downloads_sign_in_through_the_chosen_browser(tmp_path: Path, fake_downloads):
+    store.save_settings({"signin_browser": "firefox"})
+    FakeDownload.outcome = {"errors": ["ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users."]}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    queued(tmp_path, queue)
+    queue.run_one(queue._jobs[0])
+    assert option(FakeDownload.commands[0], "--cookies-from-browser") == "firefox"
+    failed = queue.snapshot()[0]
+    assert failed["problem"]["what"] == "This video is age-restricted"
+    assert "Sign in to the site in Firefox" in failed["problem"]["todo"]
 
 
 def test_a_failed_download_explains_itself_and_can_be_retried(tmp_path: Path, fake_downloads):

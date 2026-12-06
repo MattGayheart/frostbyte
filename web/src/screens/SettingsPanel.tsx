@@ -5,6 +5,7 @@ import type { Memory } from '../useMemory.ts'
 import { ClearData } from './ClearData.tsx'
 import { PhoneAccess } from './PhoneAccess.tsx'
 import { SaveLocations } from './SaveLocations.tsx'
+import { SigninSetting } from './SigninSetting.tsx'
 
 interface SettingsPanelProps {
   memory: Memory
@@ -16,15 +17,18 @@ interface SettingsPanelProps {
 
 /**
  * The Settings panel, opened from the header: where files are saved,
- * Appearance, phones and tablets, the port and the helper tools.
+ * Appearance, browser sign-in, phones and tablets, the port and the helper tools.
  */
 export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
   // Clearing phone access remounts that section, so it shows the switch off and no PIN.
   const [phonesCleared, setPhonesCleared] = useState(0)
+  // Clearing the last settings also turns browser sign-in off.
+  const [settingsCleared, setSettingsCleared] = useState(0)
 
   function cleared(items: DataKind[]) {
     if (items.some((item) => item === 'settings' || item === 'places')) void memory.reload()
+    if (items.includes('settings')) setSettingsCleared((n) => n + 1)
     if (items.includes('phones')) setPhonesCleared((n) => n + 1)
   }
   return (
@@ -53,6 +57,7 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           </button>
         ))}
       </div>
+      <SigninSetting key={settingsCleared} here={health?.here ?? false} />
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <HelperTools health={health} onUpdate={onUpdate} />}
@@ -174,7 +179,7 @@ function PortSetting() {
   )
 }
 
-/** The two helper tools and their versions, and "Update downloader" for yt-dlp. */
+/** The helper tools and their versions, and "Update downloader" for yt-dlp. */
 function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Promise<string | null> }) {
   const [problem, setProblem] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
@@ -199,7 +204,7 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
     <>
       <h3 className="panel-label">Helper tools</h3>
       <ul className="tool-list">
-        {[ytdlp, health.tools.ffmpeg].map((tool) => (
+        {[ytdlp, health.tools.ffmpeg, health.tools.deno].map((tool) => (
           <li key={tool.key}>
             <span className="tool-name">{tool.name}</span>{' '}
             <span className="tool-version">
@@ -209,8 +214,8 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
         ))}
       </ul>
       <p className="note">
-        yt-dlp does the downloading. Sites change often and yt-dlp keeps up with them, so if links stop working, update
-        it.
+        yt-dlp does the downloading, and deno answers the JavaScript checks YouTube uses. Sites change often and yt-dlp
+        keeps up with them, so if links stop working, update it.
       </p>
       <div className="field-row">
         <button

@@ -121,15 +121,20 @@ Opened from the header.
 
 - **Save locations** (see below), first.
 - **Appearance:** Color or Monochrome.
+- **Sign in through your browser:** Off, or a browser on this computer (only the ones found there are offered, plus the one chosen). yt-dlp then asks sites as the person signed in to them in that browser, which gets past YouTube's "prove you are not a robot" and opens age-restricted and members-only videos for accounts that may watch them.
+  - Firefox (and Safari on a Mac) "Works best". Chrome, Edge and the browsers like them say to close the browser first and that it may still keep its sign-in locked; choosing one shows a warning to choose Firefox if lookups fail.
+  - The sign-ins are read only while FrostByte asks a site, and never kept or sent anywhere else. Sites see the downloads as coming from that account.
+  - Only the computer running FrostByte can choose it, since it uses that computer's browser; a phone sees the choice but cannot change it.
+  - Errors point to it: the robot check, age-restricted and members-only problems say to turn it on, or, once it is on, to sign in to the site in that browser. A browser that is open and holding its sign-in, a sign-in locked by Chrome or Edge, and a browser with no sign-in to find each get their own explanation.
 - **Phones and tablets:** "Allow phones on my network", the address and QR code, and an optional PIN. Only the computer running FrostByte can change these, and the section says so; a phone sees them but cannot change them.
   - **On Windows, FrostByte asks first.** Turning the switch on explains that Windows will ask permission to let phones through its firewall, on the home network only; Continue, then Yes in the Windows window. Windows' own firewall window, where Cancel blocks FrostByte for good, never comes up.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
-- **Port** and the **helper tools**.
+- **Port** and the **helper tools**: yt-dlp (with Update downloader), ffmpeg and deno, each with its version.
 - **Clear what FrostByte keeps**, last. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
   - **Download history:** the finished and failed downloads on the list. Waiting and running ones stay.
   - **Record of saved files:** behind "Saved before". FrostByte then cannot warn about a link already saved.
-  - **Your last settings:** steps 1 to 4, the names, the clean-ups and the theme, back to how FrostByte starts.
+  - **Your last settings:** steps 1 to 4, the names, the clean-ups, the theme and browser sign-in, back to how FrostByte starts.
   - **Save locations:** the ones added, back to Downloads only. The folders stay.
   - **Phones and tablets:** phone access off, the PIN removed and every phone signed out. Only on the computer itself.
   - **Log:** what FrostByte noted while running, for finding problems.

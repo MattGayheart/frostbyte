@@ -46,6 +46,7 @@ One program, one port. The server also serves the built web screens, so there is
 | Live progress | Server-Sent Events | One-way updates from server to browser, simpler than WebSockets, reconnects on its own. |
 | Downloading | yt-dlp, run as a separate program | See "Keeping yt-dlp fresh" below. |
 | Media work | ffmpeg, run as a separate program | Merging, converting, embedding, chapter splitting and tagging. |
+| JavaScript | deno, run by yt-dlp | yt-dlp needs a JavaScript runtime to answer YouTube's checks, and deno is the one it recommends. |
 | Storage | JSON files in the app's data folder, and one SQLite file | The last setup, save locations, settings and the Downloads list are small. JSON is easy to back up and inspect. The record of saved files grows for years, so it is SQLite (`saved.db`, built into Python), searched by link with an index. |
 | Windows build | PyInstaller, one-folder, zipped | No Python needed on the user's PC. One-folder builds start faster and trip antivirus less often than one-file builds. |
 | Releases | GitHub Actions, on a version tag | Builds the web screens and the Windows package and attaches them to a GitHub Release. |
@@ -56,10 +57,10 @@ This is the most important design decision for a downloadable release. Sites cha
 
 So FrostByte does **not** bundle yt-dlp into its own program. Instead:
 
-- On first run it downloads the official yt-dlp program and an ffmpeg build into a `tools` folder inside its data folder.
+- On first run it downloads the official yt-dlp program, an ffmpeg build and the official deno program into a `tools` folder inside its data folder.
 - It runs yt-dlp as a separate process: `--dump-single-json` to look up a link, and `--newline` with `--progress-template` to report progress.
 - Settings has an "Update downloader" button, and FrostByte checks for a newer yt-dlp on start. It finds the newest version from where GitHub's "latest release" page redirects to, so no API limits apply, and says in Settings when one is out. The update downloads the official program again and checks it against the published checksum, as on first run, rather than using yt-dlp's own `-U`, so both paths share one checked download. It waits while downloads are running (Windows cannot replace a program that is in use), and leaves alone a yt-dlp set with `FROSTBYTE_YTDLP`.
-- People running from source can point FrostByte at their own yt-dlp and ffmpeg instead.
+- People running from source can point FrostByte at their own yt-dlp, ffmpeg and deno instead (`FROSTBYTE_YTDLP`, `FROSTBYTE_FFMPEG`, `FROSTBYTE_DENO`).
 
 All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
 
@@ -91,10 +92,11 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 - **Format choices** become yt-dlp's `-f` and `-S` options. MP4 prefers H.264 pictures and AAC sound, so it really does play almost anywhere. WebM asks for streams that are already WebM. An exact format adds the best sound only when it has none of its own.
 - **Extras that cannot apply are switched off** in the browser, and the server switches them off again when it checks the plan: no cover picture in WebM, no subtitles in audio, SponsorBlock only for YouTube. In step 2 (`whyOff` and `isHidden` in `lookup/extras.ts`), a switch that never fits the kind of file or the site is hidden (subtitles for audio, Skip sponsors off YouTube); one the link lacks shows off with the reason (no picture, no subtitles, no chapters, WebM, or chapters when each chapter is its own file, since the split drops the chapter list).
 - **Download is in "Ready to go".** Step 3's list of files is the names check, so there is no second screen. The button sends the plan. The same plan cannot be sent twice by accident: the button stays off until something changes.
-- **"Show the yt-dlp command"** leaves out the lines that only let FrostByte follow progress and find its own ffmpeg, so it is a command a person could run.
-- **Errors** are matched against known yt-dlp and ffmpeg messages (`errors.py`): gone or private videos, region and age limits, a full disk, a missing ffmpeg, a dropped connection. Anything else says "The download stopped" with Try again, and the raw lines are behind Details.
+- **"Show the yt-dlp command"** leaves out the lines that only let FrostByte follow progress and find its own ffmpeg and deno, so it is a command a person could run.
+- **Errors** are matched against known yt-dlp and ffmpeg messages (`errors.py`): gone or private videos, region and age limits, a full disk, a missing ffmpeg, a missing JavaScript runtime, a dropped connection. Anything else says "The download stopped" with Try again, and the raw lines are behind Details.
+- **Signing in through a browser** (`browsers.py`). The setting `signin_browser` in `settings.json` names a browser yt-dlp knows (Firefox, Chrome, Edge, Brave, Opera, Vivaldi, Chromium, Safari), or is null. When set, every lookup and download gets `--cookies-from-browser <browser>` before the `--`, and "Show the yt-dlp command" shows it too. The browsers offered are the ones whose profile folder exists, in the same places yt-dlp looks. Only the computer itself may change it (`PUT /api/settings` answers a phone 403), since it signs in as that computer's person. FrostByte never reads or keeps the cookies itself; yt-dlp reads them each time. On Windows, Chrome and Edge hold their cookie file while open ("Could not copy Chrome cookie database") and encrypt it in a way yt-dlp often cannot undo ("Failed to decrypt with DPAPI"); `errors.py` explains both and suggests Firefox. `errors.for_signin` changes the advice for the robot check, age limits and members-only videos once a browser is chosen. Clearing "Your last settings" turns it off.
 
-*To watch:* yt-dlp now warns when it finds no JavaScript runtime (it suggests deno) and says some YouTube formats may be missing. Downloads still work today. Decided: if YouTube tightens this, the tools manager fetches deno as a third helper tool, alongside yt-dlp and ffmpeg.
+- **JavaScript checks** (deno). YouTube hides its formats behind JavaScript checks (the "n challenge"), which yt-dlp answers by running its solver scripts in a JavaScript runtime. Without one it warns "n challenge solving failed" and, on 2026-12-05, a YouTube lookup failed with "No video formats found" even when signed in through Firefox. So the tools manager fetches deno as a third helper tool: the official release zip for this computer from `denoland/deno` (about 45 MB), checked against the `.sha256sum` file published beside it, with only the program itself taken out into the `tools` folder. When deno is found, every lookup and download gets `--js-runtimes deno:<path>` before the `--` (deno is the one runtime yt-dlp turns on by itself, but it would only look on `PATH`). The official yt-dlp programs already carry the solver scripts. `errors.py` explains "n challenge solving failed" and "No video formats found" as "FrostByte needs its JavaScript helper". "Update downloader" updates yt-dlp only, as with ffmpeg; deno is fetched again only when it is missing or will not run.
 
 ### Splitting and tagging
 
@@ -144,15 +146,16 @@ frostbyte/
   server/         Python package "frostbyte"
     frostbyte/
       app.py          FastAPI app, serves the API and the built web screens
-      tools.py        finds, downloads and updates yt-dlp and ffmpeg
+      tools.py        finds, downloads and updates yt-dlp, ffmpeg and deno
       ytdlp.py        the only module that runs yt-dlp
       lookup.py       reads what yt-dlp found: details, playlists, quality cards, formats
       media.py        the only module that runs ffmpeg (split, tag, embed)
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
-      store.py        settings (port, theme, phones, PIN hash) and the Downloads list (JSON files)
+      store.py        settings (port, theme, sign-in browser, phones, PIN hash) and the Downloads list (JSON files)
       library.py      the record of saved files (SQLite), and files already in the way
       folders.py      Show in folder, and the folder browser for save locations
+      browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)
@@ -197,7 +200,7 @@ Each stage ends with something that runs and can be tried.
 3. The workflow attaches `FrostByte-windows.zip` and its SHA-256 checksum to a GitHub Release for that tag.
 4. The README's download steps always point at the latest release.
 
-The packaged app contains the server and the web screens. It downloads yt-dlp and ffmpeg itself on first run, which keeps the download small and those tools current.
+The packaged app contains the server and the web screens. It downloads yt-dlp, ffmpeg and deno itself on first run, which keeps the download small and those tools current.
 
 ### The packaged app
 
@@ -228,4 +231,4 @@ What that means, and how the release makes up for it:
 - The zip is built only by GitHub Actions from the tagged source, never on a personal PC, so anyone can see exactly how it was made.
 - Unsigned apps built with PyInstaller are sometimes wrongly flagged by antivirus. If Microsoft Defender flags a release, report it to Microsoft as a false positive (Microsoft's "Submit a file for malware analysis" page) and say so in the release notes.
 
-yt-dlp and ffmpeg are not affected: FrostByte downloads them itself rather than through a browser, so Windows does not mark them as downloaded from the internet and SmartScreen does not check them.
+yt-dlp, ffmpeg and deno are not affected: FrostByte downloads them itself rather than through a browser, so Windows does not mark them as downloaded from the internet and SmartScreen does not check them.

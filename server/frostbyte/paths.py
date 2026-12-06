@@ -43,7 +43,7 @@ def data_dir() -> Path:
 
 
 def tools_dir() -> Path:
-    """FrostByte's own copies of yt-dlp and ffmpeg live here."""
+    """FrostByte's own copies of yt-dlp, ffmpeg and deno live here."""
     return data_dir() / "tools"
 
 

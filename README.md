@@ -18,6 +18,7 @@ A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link o
 - **Picks up where you left off.** Your format, extras, naming, clean-ups and save location are remembered for the next link.
 - **Works on a phone.** The computer does the downloading. Your phone is just the remote control.
 - **Clear errors.** When a download fails, it says what happened and what to do.
+- **Sign in through your browser.** When a site keeps asking whether FrostByte is a robot, or a video only plays for signed-in accounts, FrostByte can ask as you, with the sign-ins of a browser on the computer (Firefox works best). It is off until you turn it on.
 - **Everything you saved, in one place.** Saved files lists every file FrostByte has saved, newest first, to search, filter by video or audio and file type, show in its folder or download again.
 - **Two themes.** Color, and a monochrome theme for screens set to grayscale.
 
@@ -43,9 +44,9 @@ This is the route for most people. It needs Windows 10 or 11, 64-bit.
 2. Right-click the zip and choose **Extract All**. Put the folder anywhere you like, such as Documents. Keep everything in the `FrostByte` folder together.
 3. Open the folder and double-click **FrostByte.exe**.
 4. Windows shows **"Windows protected your PC"** the first time, because FrostByte is not code-signed (see [why](docs/PLAN.md#unsigned-releases)). Choose **More info**, then **Run anyway**. It does not ask again.
-5. Your browser opens FrostByte. Press **Get the helper tools**: FrostByte fetches yt-dlp and ffmpeg (about 115 MB) and checks each one against its published checksum. When both say **Ready**, paste a link and go.
+5. Your browser opens FrostByte. Press **Get the helper tools**: FrostByte fetches yt-dlp, ffmpeg and deno (about 160 MB) and checks each one against its published checksum. When all three say **Ready**, paste a link and go.
 
-![The first-run card: FrostByte asks to fetch its two helper tools](docs/images/first-run.png)
+![The first-run card: FrostByte asks to fetch its helper tools](docs/images/first-run.png)
 
 FrostByte has no window of its own. While it runs, its orange icon sits next to the clock (it may be under the ^ arrow). **Click the icon** to open FrostByte in your browser again. **Right-click it** and choose **Quit FrostByte** to stop it. Starting FrostByte.exe while it is already running just opens it.
 
@@ -89,11 +90,11 @@ The start script checks that uv and Node.js are there, builds the web screens, i
 
 On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start.ps1`, which you can run yourself from PowerShell if your PC allows scripts.
 
-**The first time,** FrostByte shows a card saying it needs two helper tools. Press **Get the helper tools** and it downloads yt-dlp and ffmpeg (about 115 MB on Windows) into its own data folder. It checks each download against the checksum published with it. When both say **Ready**, with their version numbers, setup is finished.
+**The first time,** FrostByte shows a card saying it needs three helper tools. Press **Get the helper tools** and it downloads yt-dlp, ffmpeg and deno (about 160 MB on Windows, 45 MB of it deno) into its own data folder. It checks each download against the checksum published with it. When all three say **Ready**, with their version numbers, setup is finished. deno runs JavaScript: YouTube hides its formats behind JavaScript checks, and yt-dlp answers them with deno. A copy of FrostByte set up before deno was added shows the card once more, asking for just deno.
 
 - The data folder is `%APPDATA%\FrostByte` on Windows, `~/Library/Application Support/FrostByte` on a Mac and `~/.local/share/frostbyte` on Linux.
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
-- If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
+- If yt-dlp, ffmpeg or deno is already installed on the computer, FrostByte uses that copy and does not download another.
 
 **A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button, the files already there (Replace, Keep both or Skip, and links saved before) and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors, Try again, Show in folder, filters once it is long, Clear finished, and a pause that tries again by itself when a site says to slow down. Files go into your Downloads folder, or any folder you add under Save locations in **Settings** (type the path or press **Browse…**). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also Saved files, from the header: every file FrostByte saved, with a search and filters, Show in folder and Download again. And the Settings panel with the save locations, the Color and Monochrome themes, phones and tablets, the port, the helper tool versions, and "Clear what FrostByte keeps". Your last settings, save locations and theme are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
 
@@ -121,7 +122,7 @@ A few extras, if you need them:
 | Use a different port | Change it in **Settings**, then restart FrostByte. For one run only, add `--port 9000` after the script name |
 | Not open the browser | Add `--no-browser` after the script name |
 | Run with an icon next to the clock, like the downloaded app | Add `--tray` after the script name |
-| Use your own yt-dlp or ffmpeg | Set `FROSTBYTE_YTDLP` or `FROSTBYTE_FFMPEG` to the program's full path |
+| Use your own yt-dlp, ffmpeg or deno | Set `FROSTBYTE_YTDLP`, `FROSTBYTE_FFMPEG` or `FROSTBYTE_DENO` to the program's full path |
 | Keep FrostByte's data somewhere else | Set `FROSTBYTE_DATA_DIR` to a folder |
 
 To run the tests:
@@ -156,10 +157,11 @@ FrostByte is for saving content you have the right to download, such as your own
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the downloading.
 - [FFmpeg](https://ffmpeg.org/) merges, converts, splits and tags files.
+- [Deno](https://deno.com/) runs the JavaScript yt-dlp needs to answer YouTube's checks.
 - [SponsorBlock](https://sponsor.ajay.app/) provides the community data used to skip sponsor segments.
 
 ## License
 
 FrostByte is released under the [MIT License](LICENSE).
 
-yt-dlp and FFmpeg are separate programs with their own licenses. FrostByte downloads them on first run and does not include them.
+yt-dlp, FFmpeg and Deno are separate programs with their own licenses. FrostByte downloads them on first run and does not include them.

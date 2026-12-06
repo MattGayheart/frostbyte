@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from frostbyte import store
+from frostbyte import browsers, store
 from frostbyte.app import create_app
 
 
@@ -23,7 +23,8 @@ def no_web(tmp_path: Path) -> Path:
 
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
-        "port": 8787, "theme": "color", "allow_network": False, "pin_hash": None, "pin_salt": None,
+        "port": 8787, "theme": "color", "signin_browser": None, "allow_network": False, "pin_hash": None,
+        "pin_salt": None,
     }
     assert not store.settings_path().exists()
 
@@ -46,12 +47,15 @@ def test_a_damaged_settings_file_falls_back_to_defaults(contents: str):
     assert store.load_settings()["port"] == 8787
 
 
-def test_get_settings_reports_saved_and_running_port(no_web: Path):
+def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(browsers, "found", lambda: {"firefox"})
     store.save_settings({"port": 9100})
     body = client_for(create_app(web_dir=no_web, port=8787)).get("/api/settings").json()
     assert body == {
         "port": 9100,
         "theme": "color",
+        "signin_browser": None,
+        "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
         "default_port": 8787,
         "min_port": 1024,
@@ -105,3 +109,58 @@ def test_an_unknown_theme_in_the_file_falls_back_to_color():
     store.settings_path().parent.mkdir(parents=True, exist_ok=True)
     store.settings_path().write_text('{"theme": "pink"}', encoding="utf-8")
     assert store.load_settings()["theme"] == "color"
+
+
+# --- Signing in through a browser ---------------------------------------------
+
+
+def test_the_browsers_offered_are_the_ones_on_this_computer_and_the_chosen_one(no_web: Path, monkeypatch):
+    monkeypatch.setattr(browsers, "found", lambda: {"chrome", "firefox"})
+    client = client_for(create_app(web_dir=no_web))
+    assert [b["key"] for b in client.get("/api/settings").json()["browsers"]] == ["firefox", "chrome"]
+
+    body = client.put("/api/settings", json={"signin_browser": "edge"}).json()
+    assert body["signin_browser"] == "edge"
+    # Edge is not on this computer, but it is the one chosen, so it is still offered.
+    assert [(b["key"], b["found"]) for b in body["browsers"]] == [("firefox", True), ("chrome", True), ("edge", False)]
+    assert store.load_settings()["signin_browser"] == "edge"
+
+
+def test_browser_sign_in_is_turned_off_with_null_and_kept_when_left_out(no_web: Path):
+    client = client_for(create_app(web_dir=no_web))
+    client.put("/api/settings", json={"signin_browser": "firefox"})
+    assert client.put("/api/settings", json={"theme": "mono"}).json()["signin_browser"] == "firefox"
+    assert client.put("/api/settings", json={"signin_browser": None}).json()["signin_browser"] is None
+    assert store.load_settings()["signin_browser"] is None
+
+
+@pytest.mark.parametrize("browser", ["netscape", "", "firefox --exec calc"])
+def test_an_unknown_browser_is_refused(no_web: Path, browser: str):
+    client = client_for(create_app(web_dir=no_web))
+    response = client.put("/api/settings", json={"signin_browser": browser})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "FrostByte cannot sign in through that browser."
+    assert store.load_settings()["signin_browser"] is None
+
+
+def test_an_unknown_browser_in_the_file_means_no_sign_in():
+    store.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    store.settings_path().write_text('{"signin_browser": "netscape"}', encoding="utf-8")
+    assert store.load_settings()["signin_browser"] is None
+
+
+def test_clearing_the_last_settings_turns_browser_sign_in_off(no_web: Path):
+    client = client_for(create_app(web_dir=no_web))
+    client.put("/api/settings", json={"signin_browser": "firefox"})
+    assert client.get("/api/data").json()["settings"] is True
+    assert client.post("/api/data/clear", json={"items": ["settings"]}).json()["settings"] is False
+    assert store.load_settings()["signin_browser"] is None
+
+
+def test_browsers_are_found_by_their_profile_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(browsers, "_profile_folders", lambda: {
+        "firefox": [tmp_path / "missing", tmp_path / "Profiles"],
+        "chrome": [tmp_path / "Chrome"],
+    })
+    (tmp_path / "Profiles").mkdir()
+    assert browsers.found() == {"firefox"}

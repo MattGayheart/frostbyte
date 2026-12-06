@@ -1,11 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getSettings, isBusy, saveSettings, type Health, type Preset, type Settings } from '../api.ts'
-import { BinIcon, PencilIcon } from '../components/icons.tsx'
-import { describeSetup, matchPreset, presetDescription, presetName } from '../presets/setup.ts'
+import { getSettings, isBusy, saveSettings, type Health, type Settings } from '../api.ts'
 import { THEMES } from '../theme/theme.ts'
 import type { Memory } from '../useMemory.ts'
 import { PhoneAccess } from './PhoneAccess.tsx'
-import { PresetStatus } from './PresetCard.tsx'
+import { SaveLocations } from './SaveLocations.tsx'
 
 interface SettingsPanelProps {
   memory: Memory
@@ -16,8 +14,8 @@ interface SettingsPanelProps {
 }
 
 /**
- * The Settings panel, opened from the header: Appearance, presets, phones and
- * tablets, what is remembered, the port and the helper tools.
+ * The Settings panel, opened from the header: where files are saved,
+ * Appearance, phones and tablets, what is remembered, the port and the helper tools.
  */
 export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
@@ -31,6 +29,7 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           Done
         </button>
       </div>
+      <SaveLocations memory={memory} computer={health ? health.saving_to.computer : null} />
       <h3 className="panel-label">Appearance</h3>
       <div className="choices" role="group" aria-label="Appearance">
         {THEMES.map((option) => (
@@ -46,160 +45,11 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           </button>
         ))}
       </div>
-      <PresetManager memory={memory} />
       <PhoneAccess />
       <Remembered />
       <PortSetting />
       {health && <HelperTools health={health} onUpdate={onUpdate} />}
     </section>
-  )
-}
-
-/** One compact row per preset: tap to use it, the pencil to rename or describe it, the bin to delete it. */
-function PresetManager({ memory }: { memory: Memory }) {
-  const [editing, setEditing] = useState<string | null>(null)
-  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null)
-  const match = matchPreset(memory.setup, memory.presets)
-  const only = memory.presets.length < 2
-
-  async function remove(preset: Preset) {
-    setProblem(null)
-    try {
-      await memory.deletePreset(preset.id)
-      if (editing === preset.id) setEditing(null)
-    } catch (error) {
-      setProblem({ id: preset.id, text: error instanceof Error ? error.message : 'The preset was not deleted.' })
-    }
-  }
-
-  return (
-    <>
-      <h3 className="panel-label">Presets</h3>
-      <p className="note">FrostByte always reopens with the settings you used last. Rename, describe or remove your presets here.</p>
-      <div className="preset-list">
-        {memory.presets.map((preset) => {
-          const inUse = match?.id === preset.id
-          const open = editing === preset.id
-          return (
-            <div key={preset.id} className="preset-entry">
-              <div className="preset-entry-row">
-                <button
-                  type="button"
-                  className="place-choice"
-                  aria-pressed={inUse}
-                  onClick={() => memory.applyPreset(preset)}
-                >
-                  <span className="place-dot" aria-hidden="true" />
-                  <span className="place-text">
-                    <span className="place-name">{presetName(preset)}</span>
-                    <span className="place-sub">{presetDescription(preset, memory.places)}</span>
-                  </span>
-                  {inUse && <span className="place-tag">In use</span>}
-                </button>
-                <button
-                  type="button"
-                  className="icon-button icon-button-tall"
-                  aria-label={`Rename or describe ${presetName(preset)}`}
-                  aria-expanded={open}
-                  onClick={() => setEditing(open ? null : preset.id)}
-                >
-                  <PencilIcon />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button icon-button-tall"
-                  aria-label={`Delete the preset ${presetName(preset)}`}
-                  disabled={only}
-                  onClick={() => void remove(preset)}
-                >
-                  <BinIcon />
-                </button>
-              </div>
-              {open && <PresetEditor memory={memory} preset={preset} onDone={() => setEditing(null)} />}
-              {problem?.id === preset.id && (
-                <p className="field-problem" role="alert">
-                  {problem.text}
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <PresetStatus memory={memory} />
-    </>
-  )
-}
-
-function PresetEditor({ memory, preset, onDone }: { memory: Memory; preset: Preset; onDone: () => void }) {
-  const [name, setName] = useState(preset.name)
-  const [description, setDescription] = useState(preset.description)
-  const [saving, setSaving] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    if (name.trim() === preset.name && description.trim() === preset.description) {
-      onDone()
-      return
-    }
-    if (!name.trim()) {
-      setProblem('Give the preset a name.')
-      return
-    }
-    setSaving(true)
-    setProblem(null)
-    try {
-      await memory.changePreset(preset.id, { name: name.trim(), description: description.trim() })
-      onDone()
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'The change was not saved. Try again.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form className="preset-form" onSubmit={save} noValidate>
-      <div className="preset-form-fields">
-        <label className="preset-form-field">
-          <span className="panel-label">Name</span>
-          <input
-            className="field"
-            type="text"
-            value={name}
-            maxLength={60}
-            autoFocus
-            aria-invalid={problem ? true : undefined}
-            onChange={(event) => {
-              setName(event.target.value)
-              setProblem(null)
-            }}
-          />
-        </label>
-        <label className="preset-form-field preset-form-wide">
-          <span className="panel-label">Short description</span>
-          <input
-            className="field"
-            type="text"
-            value={description}
-            placeholder="What it is for"
-            maxLength={200}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </label>
-        <div className="preset-form-buttons">
-          <button type="submit" className="button button-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Done'}
-          </button>
-        </div>
-      </div>
-      {problem && (
-        <p className="field-problem" role="alert">
-          {problem}
-        </p>
-      )}
-      <p className="note">Contains: {describeSetup(preset.setup, memory.places)}</p>
-    </form>
   )
 }
 
@@ -210,7 +60,7 @@ function Remembered() {
       <div className="remembered-list">
         <h3 className="remembered-title">Remembered between visits</h3>
         <ul>
-          <li>Presets: format, extras, splitting, folder and file layout, clean-ups, find and replace</li>
+          <li>Your last settings: format, extras, splitting, folder and file layout, clean-ups, find and replace, and whether the details go inside the file</li>
           <li>Your save locations</li>
           <li>The theme and these settings</li>
           <li>The Downloads list, including anything that failed</li>
@@ -221,7 +71,7 @@ function Remembered() {
         <ul>
           <li>The link you pasted</li>
           <li>Which videos you ticked</li>
-          <li>Names you typed by hand for one download</li>
+          <li>Names and details you typed by hand for one download</li>
           <li>An exact format picked from the full list</li>
         </ul>
       </div>

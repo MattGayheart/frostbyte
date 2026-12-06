@@ -10,7 +10,7 @@ One screen and a single Download button: paste a link, choose what to save (step
 
 ## Always on screen
 
-- **Header:** the FrostByte name, a Settings button, and a pill showing where files are being saved with a Change link.
+- **Header:** the FrostByte name and a Settings button. Where files are saved is chosen in Settings, and the full path of the first file shows in "Ready to go".
 - **Failed downloads alert:** appears in the header when any download has failed, and jumps to the Downloads list.
 
 ## Settings screen
@@ -26,14 +26,6 @@ One screen and a single Download button: paste a link, choose what to save (step
 - Thumbnail, title, channel, and facts such as length, upload date, number of chapters and subtitle languages.
 - For a playlist: a checklist of its videos with "Pick all" and "Clear all".
 
-### Preset
-
-- A dropdown showing the current preset's name and short description.
-- The list scrolls, ticks the current preset, and gains a "Find a preset" box once there are more than five.
-- **Automatic matching:** if every setting matches a saved preset, that preset is shown. Changing anything switches it to **Custom**. Changing it back selects the preset again.
-- **Save as a preset** sits beside the dropdown at all times. It is dimmed while the settings match a preset. Pressing it asks for a name and an optional short description. Saving under an existing name replaces that preset, with a warning first.
-- Nothing on the page moves when the preset flips to Custom.
-
 ### Step 1: Choose what to save
 
 - **Video** or **Audio only**.
@@ -46,20 +38,20 @@ One screen and a single Download button: paste a link, choose what to save (step
 - **Format list:** a link opens the list of exact formats for the selected media type only (video formats in Video, audio formats in Audio only), with ID, quality, codec and size.
   - Picking a row uses that exact format. The cards and the list act as one choice: picking a row deselects the cards, and picking a card deselects the row.
   - If the list is hidden while a row is picked, the link says which exact format is in use.
-  - An exact format belongs to one link, so it is never saved in a preset.
+  - An exact format belongs to one link, so it is never remembered for the next one.
 
 ### Step 2: Add the extras
 
-Four switches. "Details inside the file (metadata)" has its own step, 4.
+Up to four switches. "Details inside the file (metadata)" has its own step, 4.
 
-| Switch | What it does | Notes |
-| --- | --- | --- |
-| Cover picture | Embeds the thumbnail as cover art | Not available for WebM |
-| Subtitles | Embeds subtitles, with a choice of languages | Video only |
-| Chapters | Embeds chapter markers | |
-| Skip sponsors | Cuts marked segments using SponsorBlock, with a choice of segment types | YouTube only |
+| Switch | What it does | Shown | Off, with the reason, when |
+| --- | --- | --- | --- |
+| Cover picture | Embeds the thumbnail as cover art | Always | The file type is WebM, or the video has no picture |
+| Subtitles | Embeds subtitles, with a choice of languages | Video only | The video (or a playlist's first video) has no subtitles |
+| Chapters | Embeds chapter markers | Always | The video has no chapters, or each chapter is its own file (step 3) |
+| Skip sponsors | Cuts marked segments using SponsorBlock, with a choice of segment types | YouTube only | |
 
-A switch that cannot apply is turned off and says why.
+The rule: a switch that can never apply to what is being saved or to the site is not shown (subtitles in a sound file, SponsorBlock on another site), with a one-line note where it would otherwise seem to have gone missing. A switch the link merely lacks stays in place, turned off, and says why, so it is clear it was not forgotten. For a playlist, chapters and subtitles stay on and the videos without them are saved without them.
 
 ### Step 3: Split and name your files
 
@@ -96,7 +88,7 @@ A switch that cannot apply is turned off and says why.
 ### Ready to go
 
 - **Download** at the top. It waits while a playlist's videos are read, is off while two files would get the same name, and once the same names were sent it says "Added to Downloads" until something changes, so nothing goes twice by accident. Progress shows under it, with a link to the Downloads list.
-- What is being saved, how many files, the extras, what is skipped, whether the metadata is on, the estimated size and the first file's full path.
+- What is being saved, how many files, the extras, what is skipped (YouTube only), whether the metadata is on, the estimated size and the first file's full path.
 - A link shows the equivalent yt-dlp command for the curious.
 
 ### Downloads list
@@ -110,16 +102,16 @@ Names can only be changed before saving. Once files are saved, FrostByte leaves 
 
 Opened from the header.
 
+- **Save locations** (see below), first.
 - **Appearance:** Color or Monochrome.
-- **Presets:** one compact row per preset with its name and description. Tap a row to use it, the pencil to rename or describe it, the bin to delete it. Editing shows a read-only line listing what the preset contains.
 - **What is remembered**, shown as two plain lists (see below).
 
 ## Save locations
 
-Opened from the "Change" link in the header.
+The first part of the Settings panel.
 
-- A list of named folders on the computer. Pick one, or remove any with the bin.
-- Add a place by typing a name and a folder path. Missing names, duplicate names and paths that are not full folder paths are rejected with a clear message.
+- A list of named folders on the computer. Pick one, or remove any with the bin. Removing one says the folder and its files stay where they are.
+- **Add a save location** opens a short form (it stays folded away until then, so Settings stays short). Type a name and a folder path. Missing names, duplicate names and paths that are not full folder paths are rejected with a clear message.
 - A folder that does not exist yet is created on the first download.
 
 ## On a phone
@@ -136,22 +128,23 @@ Opened from the "Change" link in the header.
 
 ## What is remembered
 
-FrostByte always reopens with the settings used last.
+FrostByte always reopens with the settings used last, saved as they change. There are no presets: what a link offers varies too much for a saved setup to fit most links, so the last settings carry over instead, and a link that lacks a choice (no 1080p, say) uses the nearest one.
 
 | Remembered between visits | Starts fresh each time |
 | --- | --- |
-| Presets and everything in them | The link |
+| The last settings (see below) | The link |
 | Save locations | Which videos are ticked |
-| Theme and settings | Names typed by hand for one download |
+| Theme and settings | Names and details typed by hand for one download |
 | The Downloads list, including failures | An exact format picked from the format list |
 
-### What a preset contains
+### What the last settings hold
 
-Video or audio, picture quality, file type, sound format, the five extras and their options, one file per video or per chapter, the folder and file layout, the joiner, where artist and album come from, the quick clean-ups, find-and-replace rules, and the save location.
+Video or audio, picture quality, file type, sound format, the four extras and their options, one file per video or per chapter, the folder and file layout, the joiner, where artist and album come from, the quick clean-ups, find-and-replace rules, whether the details go inside the file, and the save location.
 
 ## Decided against
 
 - Renaming or retagging after files are saved.
 - Editing chapter timings or splitting by hand.
 - A "when FrostByte opens" setting. It always picks up where the user left off.
-- Greying out choices that cannot be combined. Lists only show what can be picked.
+- Presets. They were built and then removed: what a link offers varies so much that a saved setup rarely applied.
+- Greying out choices in step 1 that a link does not offer. Those lists only show what can be picked. Switches follow the rule in step 2.

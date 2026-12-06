@@ -15,7 +15,7 @@ A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link o
 - **A simple folder and file name builder.** Stack folders such as Artist / Album and build the file name from pieces such as track number and song, with a live preview of the result.
 - **Rename right in the list of files.** Click any title, artist, album, song or year where it shows and type over it, with one-tap clean-ups for leading numbers, brackets and capital letters. Drag pieces of the name and folders into the order you want.
 - **Details inside the file (metadata)** follow the names, or can be set apart from them, so your player shows what you want without changing a file name.
-- **Presets.** Save a whole setup (format, extras, naming, clean-ups, save location) and pick it from a dropdown next time.
+- **Picks up where you left off.** Your format, extras, naming, clean-ups and save location are remembered for the next link.
 - **Works on a phone.** The computer does the downloading. Your phone is just the remote control.
 - **Clear errors.** When a download fails, it says what happened and what to do.
 - **Two themes.** Color, and a monochrome theme for screens set to grayscale.
@@ -56,7 +56,7 @@ FrostByte has no window of its own. While it runs, its orange icon sits next to 
 
 The zip is built by GitHub Actions from the tagged source code ([the workflow](.github/workflows/release.yml)), never on someone's own computer.
 
-**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new zip and replace the old folder: your settings and presets are kept.
+**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new zip and replace the old folder: your settings are kept.
 
 **If something goes wrong:**
 
@@ -64,7 +64,7 @@ The zip is built by GitHub Actions from the tagged source code ([the workflow](.
 - *A message says the port is in use.* Another program is using port 8787. Close it, or change FrostByte's port in Settings.
 - *FrostByte does not open, or stops.* Its log is `%APPDATA%\FrostByte\frostbyte.log`. Include it if you open an issue.
 
-**To remove FrostByte,** quit it, then delete its folder and `%APPDATA%\FrostByte` (your settings, presets and helper tools). Files you downloaded stay where they were saved.
+**To remove FrostByte,** quit it, then delete its folder and `%APPDATA%\FrostByte` (your settings and helper tools). Files you downloaded stay where they were saved.
 
 ### 2. Run it from the source code
 
@@ -94,7 +94,7 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - On a Mac, FrostByte fetches yt-dlp but cannot fetch ffmpeg yet. Install it with `brew install ffmpeg`, then press **Check again**.
 - If yt-dlp or ffmpeg is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations (the **Change** link in the header). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Presets fill in steps 1 to 4 and the save location in one go. Six starters come ready (Music albums, Movies, Quick video, Podcasts, Lectures by chapter and Small phone copies), and **Save as a preset** keeps your own. Also the Settings panel with the Color and Monochrome themes, the preset manager, phones and tablets, what is remembered, the port and the helper tool versions. Your presets, save locations, theme and last settings are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
+**A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors and Try again. Files go into your Downloads folder, or any folder you add under Save locations in **Settings**. An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also the Settings panel with the save locations, the Color and Monochrome themes, phones and tablets, what is remembered, the port and the helper tool versions. Your last settings, save locations and theme are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
 
 **To stop it,** press Ctrl+C in the window the script is running in.
 

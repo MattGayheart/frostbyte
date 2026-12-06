@@ -22,7 +22,7 @@ WEB_DIR_ENV = "FROSTBYTE_WEB_DIR"
 
 
 def data_dir() -> Path:
-    """The folder for settings, presets and the helper tools.
+    """The folder for settings, the last setup and the helper tools.
 
     Windows: %APPDATA%\\FrostByte
     macOS:   ~/Library/Application Support/FrostByte
@@ -60,7 +60,7 @@ def web_dir() -> Path:
 
 
 def computer_name() -> str:
-    """The name of this computer, shown in the header as where files are saved."""
+    """The name of this computer, shown in Settings as where the save locations are."""
     try:
         name = socket.gethostname().split(".")[0]
     except OSError:

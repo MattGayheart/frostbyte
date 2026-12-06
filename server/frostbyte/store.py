@@ -1,7 +1,7 @@
 """FrostByte's saved settings, kept as a small JSON file in its data folder.
 
 It holds the settings, such as the port and the theme, and the Downloads
-list. Presets, save locations and the last setup are in memory.py.
+list. The save locations and the last setup are in memory.py.
 """
 
 from __future__ import annotations

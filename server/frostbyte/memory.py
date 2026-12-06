@@ -1,12 +1,10 @@
-"""What FrostByte remembers between visits: the last setup, presets and save locations.
+"""What FrostByte remembers between visits: the last setup and the save locations.
 
 All of it lives on the computer running FrostByte, so a phone and the PC see
 the same thing. Each is a small JSON file in the data folder:
 
-- ``setup.json``: the choices in use (steps 1 to 3, the name clean-ups and the
-  save location), so FrostByte reopens where it was left.
-- ``presets.json``: saved setups with a name and a short description. The
-  first start fills in a few starters.
+- ``setup.json``: the choices in use (steps 1 to 4 and the save location), so
+  FrostByte reopens where it was left.
 - ``places.json``: the save locations. The first start adds the Downloads folder.
 
 A missing or hand-damaged file never stops FrostByte: anything that does not
@@ -31,10 +29,8 @@ from . import paths, store
 Piece = Literal["artist", "title", "movie", "track", "song", "year", "date", "playlist", "plnum", "quality"]
 SponsorSegment = Literal["sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic", "filler"]
 
-MAX_PRESETS = 200
 MAX_PLACES = 50
 MAX_NAME = 60
-MAX_DESCRIPTION = 200
 MAX_PATH = 400
 DEFAULT_PLACE = "downloads"
 
@@ -42,7 +38,7 @@ _lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
-# A setup: everything a preset holds
+# A setup: the choices FrostByte reopens with
 # ---------------------------------------------------------------------------
 
 
@@ -86,13 +82,6 @@ class Setup(BaseModel):
     place: str = Field(default=DEFAULT_PLACE, max_length=40)
 
 
-class Preset(BaseModel):
-    id: str
-    name: str = Field(max_length=MAX_NAME)
-    description: str = Field(default="", max_length=MAX_DESCRIPTION)
-    setup: Setup
-
-
 class Place(BaseModel):
     id: str
     name: str
@@ -109,44 +98,8 @@ class MemoryProblem(Exception):
 
 
 # ---------------------------------------------------------------------------
-# Starters
+# The first start
 # ---------------------------------------------------------------------------
-
-
-def _setup(**changes) -> Setup:
-    return Setup.model_validate({**Setup().model_dump(), **changes})
-
-
-def starter_presets() -> list[Preset]:
-    """The presets a first start fills in. Quick video is the same as a fresh setup."""
-    return [
-        Preset(
-            id="music",
-            name="Music albums",
-            description="One file per song, in Artist and Album folders",
-            setup=_setup(kind="audio", split=True, folders=[["artist"], ["title"]], file=["track", "song"]),
-        ),
-        Preset(
-            id="movies",
-            name="Movies",
-            description="A folder and file named Title (Year)",
-            setup=_setup(folders=[["movie"]], file=["movie"], cleanups={"numbers": True, "brackets": True}),
-        ),
-        Preset(id="video", name="Quick video", description="One MP4, named by its title", setup=Setup()),
-        Preset(
-            id="podcasts",
-            name="Podcasts",
-            description="Audio only, a folder per channel, dated",
-            setup=_setup(kind="audio", sound="m4a", source="channel", folders=[["artist"]], file=["date", "title"]),
-        ),
-        Preset(
-            id="lectures",
-            name="Lectures by chapter",
-            description="Each chapter becomes its own video",
-            setup=_setup(quality="720", split=True, folders=[["artist"], ["title"]], file=["track", "song"]),
-        ),
-        Preset(id="small", name="Small phone copies", description="480p to save space", setup=_setup(quality="480")),
-    ]
 
 
 def default_places() -> list[Place]:
@@ -187,22 +140,6 @@ def _load_places() -> list[Place]:
     return places or default_places()
 
 
-def _load_presets() -> list[Preset]:
-    saved = _read("presets.json")
-    if not isinstance(saved, list):
-        return starter_presets()
-    presets: list[Preset] = []
-    for entry in saved:
-        try:
-            preset = Preset.model_validate(entry)
-        except ValidationError:
-            continue
-        if all(p.id != preset.id for p in presets):
-            presets.append(preset)
-    # FrostByte always keeps at least one preset.
-    return presets or starter_presets()
-
-
 def _fit(setup: Setup, places: list[Place]) -> Setup:
     """A setup whose save location is gone uses the first one in the list instead."""
     if any(p.id == setup.place for p in places):
@@ -219,10 +156,6 @@ def _load_setup(places: list[Place]) -> Setup:
     return _fit(setup, places)
 
 
-def _presets_out(presets: list[Preset]) -> list[dict]:
-    return [p.model_dump() for p in presets]
-
-
 def _places_out(places: list[Place]) -> list[dict]:
     return [p.model_dump() for p in places]
 
@@ -233,7 +166,6 @@ def remembered() -> dict:
         places = _load_places()
         return {
             "setup": _load_setup(places).model_dump(),
-            "presets": _presets_out(_load_presets()),
             "places": _places_out(places),
         }
 
@@ -268,71 +200,13 @@ def folder_in_use() -> tuple[str, Path]:
 
 
 # ---------------------------------------------------------------------------
-# Presets
+# Save locations
 # ---------------------------------------------------------------------------
 
 
 def _clean_text(text: str, limit: int) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", text)).strip()[:limit]
 
-
-def save_preset(name: str, description: str, setup: Setup) -> dict:
-    """Save the setup as a preset. A preset with the same name (any capitals) is replaced."""
-    name = _clean_text(name, MAX_NAME)
-    description = _clean_text(description, MAX_DESCRIPTION)
-    if not name:
-        raise MemoryProblem("Give the preset a name.")
-    with _lock:
-        presets = _load_presets()
-        same = next((p for p in presets if p.name.casefold() == name.casefold()), None)
-        if same:
-            same.setup = setup
-            same.description = description or same.description
-            saved = same
-        else:
-            if len(presets) >= MAX_PRESETS:
-                raise MemoryProblem(f"You have {MAX_PRESETS} presets, the most FrostByte keeps. Delete one first.", 409)
-            saved = Preset(id=uuid.uuid4().hex[:10], name=name, description=description, setup=setup)
-            presets.append(saved)
-        _write("presets.json", _presets_out(presets))
-        return {"presets": _presets_out(presets), "saved": saved.id}
-
-
-def change_preset(preset_id: str, name: str | None, description: str | None) -> dict:
-    """Rename or describe a preset."""
-    with _lock:
-        presets = _load_presets()
-        preset = next((p for p in presets if p.id == preset_id), None)
-        if preset is None:
-            raise MemoryProblem("That preset is no longer there.", 404)
-        if name is not None:
-            name = _clean_text(name, MAX_NAME)
-            if not name:
-                raise MemoryProblem("Give the preset a name.")
-            if any(p.id != preset_id and p.name.casefold() == name.casefold() for p in presets):
-                raise MemoryProblem(f"You already have a preset called {name}. Choose another name.", 409)
-            preset.name = name
-        if description is not None:
-            preset.description = _clean_text(description, MAX_DESCRIPTION)
-        _write("presets.json", _presets_out(presets))
-        return {"presets": _presets_out(presets)}
-
-
-def delete_preset(preset_id: str) -> dict:
-    with _lock:
-        presets = _load_presets()
-        if not any(p.id == preset_id for p in presets):
-            raise MemoryProblem("That preset is no longer there.", 404)
-        if len(presets) < 2:
-            raise MemoryProblem("FrostByte keeps at least one preset.", 409)
-        presets = [p for p in presets if p.id != preset_id]
-        _write("presets.json", _presets_out(presets))
-        return {"presets": _presets_out(presets)}
-
-
-# ---------------------------------------------------------------------------
-# Save locations
-# ---------------------------------------------------------------------------
 
 EXAMPLE_FOLDER = r"D:\Media\Movies" if sys.platform == "win32" else "/home/you/Movies"
 
@@ -380,7 +254,7 @@ def add_place(name: str, path: str) -> dict:
 def remove_place(place_id: str) -> dict:
     """Remove a save location from the list. The folder and its files stay where they are.
 
-    The setup and any preset that used it switch to the first place left.
+    The setup switches to the first place left when it used this one.
     """
     with _lock:
         places = _load_places()
@@ -390,11 +264,6 @@ def remove_place(place_id: str) -> dict:
             raise MemoryProblem("FrostByte needs at least one place to save to.", 409)
         places = [p for p in places if p.id != place_id]
         _write("places.json", _places_out(places))
-        presets = _load_presets()
-        if any(p.setup.place == place_id for p in presets):
-            for preset in presets:
-                preset.setup = _fit(preset.setup, places)
-            _write("presets.json", _presets_out(presets))
         setup = _load_setup(places)
         _write("setup.json", setup.model_dump())
-        return {"places": _places_out(places), "presets": _presets_out(presets), "setup": setup.model_dump()}
+        return {"places": _places_out(places), "setup": setup.model_dump()}

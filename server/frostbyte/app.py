@@ -113,17 +113,6 @@ class SettingsChange(BaseModel):
     theme: Literal["color", "mono"] | None = None
 
 
-class NewPreset(BaseModel):
-    name: str
-    description: str = ""
-    setup: memory.Setup
-
-
-class PresetChange(BaseModel):
-    name: str | None = None
-    description: str | None = None
-
-
 class NewPlace(BaseModel):
     name: str
     path: str
@@ -385,24 +374,12 @@ def create_app(
 
     @app.get("/api/remembered")
     def remembered() -> dict:
-        """The last setup, the presets, the save locations and the theme: all a screen needs to reopen."""
+        """The last setup, the save locations and the theme: all a screen needs to reopen."""
         return {**memory.remembered(), "theme": store.load_settings()["theme"]}
 
     @app.put("/api/setup")
     def save_setup(setup: memory.Setup) -> dict:
         return {"setup": memory.save_setup(setup)}
-
-    @app.post("/api/presets")
-    def save_preset(preset: NewPreset) -> dict:
-        return _memory(lambda: memory.save_preset(preset.name, preset.description, preset.setup))
-
-    @app.patch("/api/presets/{preset_id}")
-    def change_preset(preset_id: str, change: PresetChange) -> dict:
-        return _memory(lambda: memory.change_preset(preset_id, change.name, change.description))
-
-    @app.delete("/api/presets/{preset_id}")
-    def delete_preset(preset_id: str) -> dict:
-        return _memory(lambda: memory.delete_preset(preset_id))
 
     @app.post("/api/places")
     def add_place(place: NewPlace) -> dict:

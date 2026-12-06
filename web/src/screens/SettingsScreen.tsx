@@ -14,12 +14,11 @@ import { LinkCard } from './LinkCard.tsx'
 import { MetadataCard } from './MetadataCard.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
-import { PresetCard } from './PresetCard.tsx'
 import { SummaryBar, SummaryCard, useDownload } from './SummaryCard.tsx'
 import { useNarrow } from '../useNarrow.ts'
 
 interface SettingsScreenProps {
-  /** The setup in use, presets and save locations. */
+  /** The setup in use and the save locations. */
   memory: Memory
   /** The folder files are saved in. */
   saveFolder: string
@@ -30,7 +29,6 @@ interface SettingsScreenProps {
   /** Called when videos were added to the queue. */
   onStarted: () => void
   onShowDownloads: () => void
-  onManagePresets: () => void
 }
 
 const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
@@ -52,7 +50,6 @@ export function SettingsScreen({
   onRemove,
   onStarted,
   onShowDownloads,
-  onManagePresets,
 }: SettingsScreenProps) {
   const narrow = useNarrow()
   const [link, setLink] = useState('')
@@ -61,7 +58,7 @@ export function SettingsScreen({
   const [found, setFound] = useState<Found | null>(null)
   const [picked, setPicked] = useState<boolean[]>([])
   // An exact format and names typed by hand belong to one download. Everything
-  // else is the setup, which is remembered and can be saved as a preset.
+  // else is the setup, which is remembered for next time.
   const [exact, setExact] = useState<string | null>(null)
   const [edits, setEdits] = useState<Edits>({})
   const [tags, setTags] = useState<TagEdits>({})
@@ -141,7 +138,7 @@ export function SettingsScreen({
       setPicked(answer.entries.map((e) => e.available))
       setExact(null)
       // Keep the setup where the new link offers its choices. Where it does not
-      // (no 1080p, say), the nearest choice is used and the preset shows as Custom.
+      // (no 1080p, say), the nearest choice is used.
       updateSetup((current) => {
         const { exact: _none, ...fitted } = fitChoice({ ...current.choice, exact: null }, answer.media)
         return sameChoice(fitted, current.choice) ? current : { ...current, choice: fitted }
@@ -190,7 +187,6 @@ export function SettingsScreen({
               {found.kind === 'playlist' && found.entries.length > 0 && (
                 <PlaylistCard entries={found.entries} picked={picked} onPicked={setPicked} />
               )}
-              <PresetCard memory={memory} onManage={onManagePresets} />
               <ChooseCard
                 key={found.url}
                 media={found.media}
@@ -199,7 +195,14 @@ export function SettingsScreen({
                 choice={choice}
                 onChoice={setChoice}
               />
-              <ExtrasCard key={`extras-${found.url}`} found={found} choice={choice} extras={extras} onExtras={setExtras} />
+              <ExtrasCard
+                key={`extras-${found.url}`}
+                found={found}
+                choice={choice}
+                split={prepared.layout.split}
+                extras={extras}
+                onExtras={setExtras}
+              />
               <NamingCard
                 found={found}
                 prepared={prepared}

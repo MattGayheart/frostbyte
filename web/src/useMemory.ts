@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addPlace as askAddPlace,
-  changePreset as askChangePreset,
-  deletePreset as askDeletePreset,
   getRemembered,
   removePlace as askRemovePlace,
-  savePreset as askSavePreset,
   saveSettings,
   saveSetup,
   type Place,
-  type Preset,
   type Remembered,
 } from './api.ts'
-import { DEFAULT_SETUP, fromWire, toWire, type Setup } from './presets/setup.ts'
+import { DEFAULT_SETUP, fromWire, toWire, type Setup } from './setup.ts'
 import { applyTheme, loadTheme, rememberTheme, type Theme } from './theme/theme.ts'
 
 /** How long the setup waits for changes to settle before it is saved. */
@@ -22,23 +18,18 @@ export interface Memory {
   /** False until the server has answered, so nothing is shown that is about to change. */
   loaded: boolean
   setup: Setup
-  presets: Preset[]
   places: Place[]
   theme: Theme
   updateSetup: (change: (setup: Setup) => Setup) => void
   /**
    * While true, this window keeps its own setup when it loads again: a link is
    * open, and a setup saved by another window must not change it halfway.
-   * Presets, save locations and the theme still follow the other window.
+   * Save locations and the theme still follow the other window.
    */
   holdSetup: (hold: boolean) => void
   /** Loads again now, setup included, for a fresh link. Never rejects. */
   reload: () => Promise<void>
-  applyPreset: (preset: Preset) => void
   /** Each of these rejects with a plain explanation when the server says no. */
-  savePreset: (name: string, description: string) => Promise<void>
-  changePreset: (id: string, change: { name?: string; description?: string }) => Promise<void>
-  deletePreset: (id: string) => Promise<void>
   addPlace: (name: string, path: string) => Promise<void>
   removePlace: (id: string) => Promise<void>
   setTheme: (theme: Theme) => void
@@ -46,7 +37,7 @@ export interface Memory {
 
 /**
  * What FrostByte remembers between visits, kept on the computer running it so
- * the PC and a phone share it: the setup in use, presets, save locations and
+ * the PC and a phone share it: the setup in use, save locations and
  * the theme. The setup is saved shortly after each change, and straight away
  * when the page is closed or hidden. Another window's setup is picked up when
  * this one comes back into view, or with a new link, but never while a link is
@@ -55,7 +46,6 @@ export interface Memory {
 export function useMemory(): Memory {
   const [loaded, setLoaded] = useState(false)
   const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP)
-  const [presets, setPresets] = useState<Preset[]>([])
   const [places, setPlaces] = useState<Place[]>([])
   const [theme, setThemeState] = useState<Theme>(() => {
     const saved = loadTheme()
@@ -70,7 +60,6 @@ export function useMemory(): Memory {
 
   const adopt = useCallback((answer: Remembered, withSetup: boolean) => {
     if (withSetup) setSetup(fromWire(answer.setup))
-    setPresets(answer.presets)
     setPlaces(answer.places)
     setThemeState(answer.theme)
     applyTheme(answer.theme)
@@ -151,24 +140,6 @@ export function useMemory(): Memory {
     [flush],
   )
 
-  const applyPreset = useCallback((preset: Preset) => updateSetup(() => fromWire(preset.setup)), [updateSetup])
-
-  const savePreset = useCallback(
-    async (name: string, description: string) => {
-      const answer = await askSavePreset(name, description, toWire(setup))
-      setPresets(answer.presets)
-    },
-    [setup],
-  )
-
-  const changePreset = useCallback(async (id: string, change: { name?: string; description?: string }) => {
-    setPresets((await askChangePreset(id, change)).presets)
-  }, [])
-
-  const deletePreset = useCallback(async (id: string) => {
-    setPresets((await askDeletePreset(id)).presets)
-  }, [])
-
   const addPlace = useCallback(
     async (name: string, path: string) => {
       const answer = await askAddPlace(name, path)
@@ -183,7 +154,6 @@ export function useMemory(): Memory {
     async (id: string) => {
       const answer = await askRemovePlace(id)
       setPlaces(answer.places)
-      setPresets(answer.presets)
       updateSetup((current) => (current.place === id ? { ...current, place: answer.setup.place } : current))
     },
     [updateSetup],
@@ -201,16 +171,11 @@ export function useMemory(): Memory {
   return {
     loaded,
     setup,
-    presets,
     places,
     theme,
     updateSetup,
     holdSetup,
     reload,
-    applyPreset,
-    savePreset,
-    changePreset,
-    deletePreset,
     addPlace,
     removePlace,
     setTheme,

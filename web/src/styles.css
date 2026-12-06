@@ -127,38 +127,6 @@ a:hover {
   font-weight: 600;
 }
 
-.save-pill {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  min-width: 0;
-  font-weight: 400;
-  text-align: left;
-}
-
-.save-pill strong {
-  font-weight: 600;
-}
-
-.save-pill-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ok);
-}
-
-.save-pill-path {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 13px;
-}
-
-.save-pill-change {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 /* ---------- Cards and panels ---------- */
 
 .card {
@@ -1897,160 +1865,7 @@ body.is-dragging * {
   }
 }
 
-/* ---------- Presets ---------- */
-
-/* The preset card floats its menu over the cards below it. */
-.preset-card {
-  position: relative;
-  z-index: 4;
-}
-
-.preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: stretch;
-}
-
-.preset-picker {
-  position: relative;
-  flex: 1 1 300px;
-  max-width: 620px;
-  min-width: 0;
-}
-
-.preset-toggle {
-  box-sizing: border-box;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 62px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--bg);
-  color: var(--text);
-  text-align: left;
-}
-
-.preset-toggle[aria-expanded='true'] {
-  border-color: var(--accent);
-}
-
-.preset-toggle-text,
-.preset-option-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.preset-toggle-name {
-  display: block;
-  font-weight: 600;
-  font-size: 16px;
-}
-
-/* One line only, so nothing on the page moves when the preset flips to Custom. */
-.preset-toggle-sub {
-  display: block;
-  color: var(--text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.preset-chevron {
-  flex: 0 0 auto;
-  color: var(--accent);
-}
-
-.preset-menu {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 20;
-  box-sizing: border-box;
-  padding: 6px;
-  border-radius: 12px;
-  background: var(--surface-raised);
-  border: 1px solid var(--line-bright);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.preset-filter {
-  width: 100%;
-  height: 44px;
-  background: var(--bg);
-  font-weight: 400;
-}
-
-.preset-options {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 300px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-bright) transparent;
-}
-
-.preset-option {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.preset-option:hover,
-.preset-option[aria-selected='true'] {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
-}
-
-.preset-tick {
-  flex: 0 0 18px;
-  height: 18px;
-  color: var(--accent);
-}
-
-.preset-option-name {
-  display: block;
-  font-weight: 600;
-}
-
-.preset-option-sub {
-  display: block;
-  color: var(--text-muted);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.preset-none {
-  padding: 12px 10px;
-}
-
-.preset-manage {
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 0;
-  border-top: 1px solid var(--line-strong);
-  border-radius: 0 0 8px 8px;
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
-  text-align: left;
-}
+/* ---------- Settings lists: save locations, what is remembered ---------- */
 
 .button-outline {
   border: 1.5px solid var(--accent);
@@ -2063,13 +1878,12 @@ body.is-dragging * {
   color: var(--text-muted);
 }
 
-.preset-save {
-  flex: 1 0 auto;
-  max-width: 100%;
+.save-locations {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.preset-form,
-.preset-status,
 .add-place {
   display: flex;
   flex-direction: column;
@@ -2080,22 +1894,14 @@ body.is-dragging * {
   border: 1px solid var(--line);
 }
 
-.preset-status-text {
-  flex: 1 1 220px;
-  min-width: 0;
-  align-self: center;
-  color: var(--text-soft);
-  font-size: 14px;
-}
-
-.preset-form-fields {
+.entry-form-fields {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: flex-end;
 }
 
-.preset-form-field {
+.entry-form-field {
   flex: 1 1 170px;
   min-width: 0;
   display: flex;
@@ -2103,27 +1909,23 @@ body.is-dragging * {
   gap: 6px;
 }
 
-.preset-form-wide {
-  flex: 2 1 240px;
-}
-
-.preset-form-wider {
+.entry-form-wider {
   flex: 3 1 260px;
 }
 
-.preset-form-field .field {
+.entry-form-field .field {
   width: 100%;
   background: var(--surface);
   font-weight: 400;
 }
 
-.preset-form-buttons {
+.entry-form-buttons {
   flex: 1 0 auto;
   display: flex;
   gap: 8px;
 }
 
-.preset-form-buttons .button {
+.entry-form-buttons .button {
   flex: 1 1 auto;
 }
 
@@ -2132,21 +1934,14 @@ body.is-dragging * {
   font-size: 14px;
 }
 
-/* Rows in the preset manager and the save locations list. */
-.preset-list,
+/* Rows in the save locations list. */
 .place-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.preset-entry {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.preset-entry-row {
+.entry-row {
   display: flex;
   gap: 8px;
   align-items: stretch;
@@ -2228,10 +2023,9 @@ body.is-dragging * {
   gap: 4px;
 }
 
-/* On a phone the preset buttons fill the width. */
+/* On a phone the form's buttons fill the width. */
 @container (max-width: 640px) {
-  .preset-save,
-  .preset-form-buttons {
+  .entry-form-buttons {
     flex: 1 1 100%;
   }
 }

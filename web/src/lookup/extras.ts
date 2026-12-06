@@ -48,10 +48,30 @@ export function subtitleLanguages(found: Found): string[] {
   return found.media?.subtitles ?? found.subtitles
 }
 
-/** Why an extra cannot apply to this link and these choices, or null if it can. */
-export function whyOff(id: ExtraId, found: Found, choice: Choice): string | null {
-  if (id === 'cover' && choice.kind === 'video' && choice.container === 'webm') {
-    return 'Not available for WebM files. Pick MP4 or MKV to use it.'
+/** Whether the link's site is YouTube, the only one SponsorBlock covers. */
+export function isYouTube(found: Found): boolean {
+  return /youtube/i.test(found.site ?? '')
+}
+
+/**
+ * Whether an extra is left out of step 2 altogether: it never applies to what
+ * is being saved (subtitles in a sound file) or to the site (SponsorBlock only
+ * covers YouTube). What this link merely lacks shows, switched off, with why.
+ */
+export function isHidden(id: ExtraId, found: Found, choice: Choice): boolean {
+  if (id === 'subtitles') return choice.kind === 'audio'
+  if (id === 'sponsors') return !isYouTube(found)
+  return false
+}
+
+/**
+ * Why an extra cannot apply to this link and these choices, or null if it can.
+ * `split` is whether each chapter becomes its own file (step 3).
+ */
+export function whyOff(id: ExtraId, found: Found, choice: Choice, split = false): string | null {
+  if (id === 'cover') {
+    if (choice.kind === 'video' && choice.container === 'webm') return 'Not available for WebM files. Pick MP4 or MKV to use it.'
+    if (found.kind === 'video' && !found.thumbnail) return 'This video has no picture to use.'
   }
   if (id === 'subtitles') {
     if (choice.kind === 'audio') return 'Only for video files.'
@@ -59,7 +79,13 @@ export function whyOff(id: ExtraId, found: Found, choice: Choice): string | null
       return found.kind === 'playlist' ? 'The first video in this playlist has no subtitles.' : 'This video has no subtitles.'
     }
   }
-  if (id === 'sponsors' && !/youtube/i.test(found.site ?? '')) return 'Only for YouTube videos.'
+  if (id === 'chapters') {
+    if (split) return 'Each chapter is already its own file (step 3).'
+    // The same test as "One file per chapter" in step 3, so the two always agree.
+    const none = found.details ? found.details.chapters.length === 0 : found.chapters === 0
+    if (found.kind === 'video' && none) return 'This video has no chapters.'
+  }
+  if (id === 'sponsors' && !isYouTube(found)) return 'Only for YouTube videos.'
   return null
 }
 
@@ -90,8 +116,8 @@ export function languageChips(available: string[]): { code: string; label: strin
 }
 
 /** What is sent to the server: extras that cannot apply are off. */
-export function extrasPlan(extras: Extras, found: Found, choice: Choice): ExtrasPlan {
-  const on = (id: ExtraId) => extras[id] && whyOff(id, found, choice) === null
+export function extrasPlan(extras: Extras, found: Found, choice: Choice, split = false): ExtrasPlan {
+  const on = (id: ExtraId) => extras[id] && whyOff(id, found, choice, split) === null
   const languages = chosenLanguages(extras, subtitleLanguages(found))
   return {
     details: on('details'),

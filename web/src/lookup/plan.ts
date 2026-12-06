@@ -20,7 +20,7 @@ import {
 } from '../naming/naming.ts'
 import { safeName } from '../naming/safe.ts'
 import type { Choice } from './choice.ts'
-import { extrasPlan, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
+import { extrasPlan, isYouTube, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
 import { aboutSize, qualityWords, scaled, sizeScale } from './words.ts'
 
 export { safeName }
@@ -152,7 +152,7 @@ export function prepare(
       container: choice.container,
       sound: choice.sound,
       exact: choice.exact,
-      extras: extrasPlan(extras, found, choice),
+      extras: extrasPlan(extras, found, choice, layout.split),
       place,
       items,
     },
@@ -223,7 +223,8 @@ export function summaryRows(
           : fileCount(files.length, plan.kind, prepared.layout.split),
     },
     { label: 'Extras', value: extras.length ? extras.join(', ') : 'none' },
-    { label: 'Skipping', value: skipping.length ? skipping.join(', ') : 'nothing' },
+    // SponsorBlock only covers YouTube, so other sites have nothing to skip.
+    ...(isYouTube(found) ? [{ label: 'Skipping', value: skipping.length ? skipping.join(', ') : 'nothing' }] : []),
     { label: 'Metadata', value: plan.extras.details ? 'On' : 'Off' },
     { label: 'Size', value: count ? aboutSize(bytes) : 'Nothing picked yet' },
     { label: 'First file', value: firstPath },

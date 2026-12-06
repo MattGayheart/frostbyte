@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { DownloadPlan, Found, Health, Job, NetworkState, Settings } from './api.ts'
-import { STARTERS, freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
+import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
   return {
@@ -212,10 +212,10 @@ describe('first-run status card', () => {
     const user = userEvent.setup()
     render(<App />)
     expect(await screen.findByRole('textbox', { name: 'Video or playlist link' })).toBeTruthy()
-    expect(screen.getByText('Office PC')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Get the helper/ })).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByText(/^Folders on Office PC,/)).toBeTruthy()
     expect(screen.getByText('2026.11.23')).toBeTruthy()
     expect(screen.getByText('7.1.1')).toBeTruthy()
   })
@@ -335,10 +335,10 @@ const FOUND_VIDEO: Found = {
   site: 'Youtube',
   title: 'Restoring a 1968 Wooden Sailboat',
   channel: 'Harbor Light Workshop',
-  thumbnail: null,
+  thumbnail: 'https://i.ytimg.com/vi/abc/hqdefault.jpg',
   duration: 2538,
   upload_date: '2026-03-14',
-  chapters: 9,
+  chapters: 0,
   subtitles: ['en'],
   entries: [],
   media: MEDIA,
@@ -394,7 +394,7 @@ describe('looking up a link', () => {
     expect(await screen.findByText('Found a video')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Restoring a 1968 Wooden Sailboat' })).toBeTruthy()
     expect(screen.getByText('42 min 18 s')).toBeTruthy()
-    expect(screen.getByText('9 chapters')).toBeTruthy()
+    expect(screen.getByText('No chapters')).toBeTruthy()
     expect(screen.getByText('Subtitles: English')).toBeTruthy()
 
     const best = screen.getByRole('button', { name: /^Best available/ })
@@ -523,9 +523,14 @@ describe('extras, the summary and downloading', () => {
     expect((cover as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText('Not available for WebM files. Pick MP4 or MKV to use it.')).toBeTruthy()
 
+    // A video without chapters cannot give its file chapters.
+    expect(checked(switchFor('Chapters'))).toBe(false)
+    expect((switchFor('Chapters') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('This video has no chapters.')).toBeTruthy()
+
+    // Sound files cannot hold subtitles, so the switch is not offered at all.
     await user.click(screen.getByRole('button', { name: /^Audio only/ }))
-    expect(checked(switchFor('Subtitles'))).toBe(false)
-    expect(screen.getByText('Only for video files.')).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Subtitles' })).toBeNull()
     // The cover picture is back for audio, which has no WebM.
     expect(checked(switchFor('Cover picture'))).toBe(true)
 
@@ -538,8 +543,30 @@ describe('extras, the summary and downloading', () => {
     serverAnswers(READY, { onLookup: () => json({ ...FOUND_VIDEO, site: 'Vimeo' }) })
     await lookUpLink('https://vimeo.com/123')
     await screen.findByText('Found a video')
-    expect((switchFor('Skip sponsors') as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Only for YouTube videos.')).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Skip sponsors' })).toBeNull()
+    expect(screen.getByText(/only covers YouTube, so it is not offered here/)).toBeTruthy()
+    expect(screen.queryByText('Skipping', { selector: 'dt' })).toBeNull()
+  })
+
+  it('turns the cover off for a video without a picture', async () => {
+    serverAnswers(READY, { onLookup: () => json({ ...FOUND_VIDEO, thumbnail: null }) })
+    await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+    expect((switchFor('Cover picture') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('This video has no picture to use.')).toBeTruthy()
+    expect(summaryValue('Extras')).toBe('subtitles')
+  })
+
+  it('offers chapters for a playlist, and not once each chapter is its own file', async () => {
+    serverAnswers(READY, { onLookup: () => json(ALBUMS), onDetails: ({ url }) => json(ALBUM_DETAILS[url]) })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    await screen.findByText('Found a playlist')
+    expect(checked(switchFor('Chapters'))).toBe(true)
+    expect(screen.getByText('Videos without chapters are saved without them.')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^One file per chapter/ }))
+    expect(checked(switchFor('Chapters'))).toBe(false)
+    expect(screen.getByText('Each chapter is already its own file (step 3).')).toBeTruthy()
   })
 
   it('sums up what is about to be saved, and downloads from there', async () => {
@@ -556,7 +583,7 @@ describe('extras, the summary and downloading', () => {
 
     expect(summaryValue('Saving')).toBe('Video · Best available (2160p) · MP4')
     expect(summaryValue('Files')).toBe('1 file')
-    expect(summaryValue('Extras')).toBe('cover picture, subtitles, chapters')
+    expect(summaryValue('Extras')).toBe('cover picture, subtitles')
     expect(summaryValue('Metadata')).toBe('On')
     expect(summaryValue('Size')).toBe('About 3.1 GB')
     expect(summaryValue('First file')).toBe('C:\\Users\\me\\Downloads\\Restoring a 1968 Wooden Sailboat.mp4')
@@ -569,7 +596,7 @@ describe('extras, the summary and downloading', () => {
       kind: 'audio',
       sound: 'mp3',
       exact: null,
-      extras: { details: true, cover: true, subtitles: false, subtitle_languages: [], chapters: true, sponsors: false },
+      extras: { details: true, cover: true, subtitles: false, subtitle_languages: [], chapters: false, sponsors: false },
       items: [
         {
           url: FOUND_VIDEO.url,
@@ -972,124 +999,41 @@ describe('the Downloads list', () => {
   })
 })
 
-describe('presets', () => {
-  const presetButton = () => screen.getByRole('button', { name: /^Preset: / })
-  const saveAsPreset = () => screen.getByRole('button', { name: 'Save as a preset' }) as HTMLButtonElement
-
-  it('matches a preset by itself, switches to Custom on a change and back again', async () => {
+describe('what is remembered', () => {
+  it('reopens with the setup and theme it was left with, with no presets to pick', async () => {
     const memory = freshMemory()
-    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
-    const user = await lookUpLink(FOUND_VIDEO.url)
-    await screen.findByText('Found a video')
-    expect(presetButton().textContent).toContain('Quick video')
-    expect(saveAsPreset().disabled).toBe(true)
-
-    await user.click(screen.getByRole('button', { name: /^MKV/ }))
-    expect(presetButton().textContent).toContain('Custom')
-    expect(saveAsPreset().disabled).toBe(false)
-    await user.click(screen.getByRole('button', { name: /^MP4/ }))
-    expect(presetButton().textContent).toContain('Quick video')
-
-    await user.click(presetButton())
-    expect(screen.getByRole('option', { name: /^Quick video/ }).getAttribute('aria-selected')).toBe('true')
-    await user.click(screen.getByRole('option', { name: /^Music albums/ }))
-    expect(presetButton().textContent).toContain('Music albums')
-    expect(pressed(screen.getByRole('button', { name: /^Audio only/ }))).toBe(true)
-    // This video has no chapters, so the preset's one file per chapter shows as one
-    // file per video here. It is still what the preset and the setup hold.
-    expect(pressed(screen.getByRole('button', { name: /^One file per video/ }))).toBe(true)
-    // Kept on the computer, so it is there next time.
-    await waitFor(() => expect(memory.setup.kind).toBe('audio'))
-    expect(memory.setup.split).toBe(true)
-  })
-
-  it('saves the settings as a new preset, and warns before replacing one', async () => {
-    const memory = freshMemory()
-    serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
-    const user = await lookUpLink(FOUND_VIDEO.url)
-    await screen.findByText('Found a video')
-    await user.click(screen.getByRole('button', { name: /^MKV/ }))
-    await user.click(saveAsPreset())
-
-    expect(screen.getByText('It will contain: Video · Best · MKV · Title · saves to Downloads')).toBeTruthy()
-    const name = screen.getByRole('textbox', { name: 'Name' })
-    await user.type(name, 'quick video')
-    expect(screen.getByText('You already have a preset called Quick video. Saving will replace it.')).toBeTruthy()
-    await user.clear(name)
-    await user.click(screen.getByRole('button', { name: 'Save preset' }))
-    expect(screen.getByRole('alert').textContent).toBe('Give the preset a name.')
-
-    await user.type(name, 'Archive')
-    await user.type(screen.getByRole('textbox', { name: 'Short description (optional)' }), 'Keeps every extra')
-    await user.click(screen.getByRole('button', { name: 'Save preset' }))
-    await waitFor(() => expect(presetButton().textContent).toContain('Archive'))
-    expect(presetButton().textContent).toContain('Keeps every extra')
-    expect(saveAsPreset().disabled).toBe(true)
-    expect(memory.presets.map((p) => p.name)).toContain('Archive')
-    expect(memory.presets.find((p) => p.name === 'Archive')?.setup.container).toBe('mkv')
-  })
-
-  it('reopens with the setup and theme it was left with', async () => {
-    const memory = freshMemory()
-    memory.setup = { ...STARTERS[0].setup }
+    memory.setup = { ...memory.setup, kind: 'audio', sound: 'flac', folders: [['artist']], file: ['title'] }
     memory.theme = 'mono'
     serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
     await lookUpLink(FOUND_VIDEO.url)
     await screen.findByText('Found a video')
     expect(theme()).toBe('mono')
-    expect(presetButton().textContent).toContain('Music albums')
     expect(pressed(screen.getByRole('button', { name: /^Audio only/ }))).toBe(true)
+    expect(pressed(screen.getByRole('button', { name: /^FLAC/ }))).toBe(true)
+    expect(treeText()[1]).toBe('Harbor Light Workshop')
+    expect(screen.queryByRole('button', { name: /^Preset/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save as a preset' })).toBeNull()
   })
 
-  it('finds a preset by name once there are more than five', async () => {
+  it('keeps every change on the computer for next time', async () => {
     const memory = freshMemory()
-    for (const name of ['Talks', 'Concerts', 'Cartoons']) {
-      memory.presets.push({ id: name, name, description: '', setup: { ...memory.setup, quality: '720', file: ['year'] } })
-    }
     serverAnswers(READY, { memory, onLookup: () => json(FOUND_VIDEO) })
     const user = await lookUpLink(FOUND_VIDEO.url)
     await screen.findByText('Found a video')
-    await user.click(presetButton())
-    await user.type(screen.getByRole('textbox', { name: 'Find a preset' }), 'phone')
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Small phone copies480p to save space'])
-    await user.type(screen.getByRole('textbox', { name: 'Find a preset' }), 'zzz')
-    expect(screen.getByText('No preset has that in its name.')).toBeTruthy()
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^MKV/ }))
+    await user.click(screen.getByRole('switch', { name: 'Details inside the file (metadata)' }))
+    await waitFor(() => expect(memory.setup.container).toBe('mkv'))
+    await waitFor(() => expect(memory.setup.extras.details).toBe(false))
   })
 
-  it('renames, describes and deletes presets in Settings, keeping at least one', async () => {
-    const memory = freshMemory()
-    serverAnswers(READY, { memory })
+  it('says in Settings what is remembered, with no preset manager', async () => {
+    serverAnswers(READY)
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('textbox', { name: 'Video or playlist link' })
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-
-    expect(pressed(screen.getByRole('button', { name: /^Quick video/ }))).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Rename or describe Small phone copies' }))
-    expect(screen.getByText('Contains: Video · 480p · MP4 · Title · saves to Downloads')).toBeTruthy()
-    const name = screen.getByRole('textbox', { name: 'Name' })
-    await user.clear(name)
-    await user.type(name, 'Music albums')
-    const editor = screen.getByText(/^Contains:/).closest('form') as HTMLElement
-    await user.click(within(editor).getByRole('button', { name: 'Done' }))
-    expect(within(editor).getByRole('alert').textContent).toBe('You already have a preset called Music albums. Choose another name.')
-    await user.clear(name)
-    await user.type(name, 'Phone')
-    await user.click(within(editor).getByRole('button', { name: 'Done' }))
-    expect(await screen.findByRole('button', { name: /^Phone/ })).toBeTruthy()
-    expect(memory.presets.find((p) => p.id === 'small')?.name).toBe('Phone')
-
-    // Using a preset from here fills in the settings.
-    await user.click(screen.getByRole('button', { name: /^Phone/ }))
-    await waitFor(() => expect(memory.setup.quality).toBe('480'))
-
-    await user.click(screen.getByRole('button', { name: 'Delete the preset Phone' }))
-    await user.click(await screen.findByRole('button', { name: 'Delete the preset Music albums' }))
-    const last = (await screen.findByRole('button', { name: 'Delete the preset Quick video' })) as HTMLButtonElement
-    expect(last.disabled).toBe(true)
-    expect(memory.presets.map((p) => p.name)).toEqual(['Quick video'])
+    expect(screen.queryByRole('heading', { name: 'Presets' })).toBeNull()
+    expect(screen.getByText(/^Your last settings:/)).toBeTruthy()
     expect(screen.getByText('Starts fresh each time')).toBeTruthy()
   })
 })
@@ -1108,11 +1052,18 @@ describe('save locations', () => {
     })
     const user = await lookUpLink(FOUND_VIDEO.url)
     await screen.findByText('Found a video')
-    await user.click(screen.getByRole('button', { name: /^Saving to/ }))
+    // Save locations are the first part of Settings; the header has no other way in.
+    expect(screen.queryByRole('button', { name: /^Saving to/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('group', { name: 'Save locations' })).toBeTruthy()
     expect(pressed(screen.getByRole('button', { name: /^Downloads/ }))).toBe(true)
     expect((screen.getByRole('button', { name: 'Remove Downloads from the list' }) as HTMLButtonElement).disabled).toBe(true)
 
+    // The form is folded away until it is wanted.
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Add a save location/ }))
     const name = screen.getByRole('textbox', { name: 'Name' })
+    expect(document.activeElement).toBe(name)
     const path = screen.getByRole('textbox', { name: 'Folder path' })
     await user.click(screen.getByRole('button', { name: 'Add to list' }))
     expect(screen.getByRole('alert').textContent).toBe('Type both a name and a folder path.')
@@ -1126,10 +1077,9 @@ describe('save locations', () => {
     await user.click(screen.getByRole('button', { name: 'Add to list' }))
     const films = await screen.findByRole('button', { name: /^Films/ })
     expect(pressed(films)).toBe(true)
-    expect((name as HTMLInputElement).value).toBe('')
+    // Adding folds the form away again.
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
     expect(summaryValue('First file')).toBe('D:\\Media\\Films\\Restoring a 1968 Wooden Sailboat.mp4')
-    // A different place makes these settings Custom.
-    expect(screen.getByRole('button', { name: /^Preset: / }).textContent).toContain('Custom')
 
     await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
     await waitFor(() => expect(plans).toHaveLength(1))
@@ -1138,6 +1088,7 @@ describe('save locations', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Films from the list' }))
     await waitFor(() => expect(pressed(screen.getByRole('button', { name: /^Downloads/ }))).toBe(true))
     expect(screen.queryByRole('button', { name: /^Films/ })).toBeNull()
+    expect(screen.getByText('Films is off the list. The folder and its files stay where they are.')).toBeTruthy()
     expect(memory.places.map((p) => p.name)).toEqual(['Downloads'])
   })
 })

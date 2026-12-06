@@ -3,25 +3,18 @@ import { DownloadMark, SlidersIcon, WarningIcon } from './icons.tsx'
 interface HeaderProps {
   settingsOpen: boolean
   onToggleSettings: () => void
-  saveOpen: boolean
-  onToggleSave: () => void
-  /** Where files are saved. Unknown until the server has answered. */
-  savingTo: { computer: string; folder: string } | null
   /** How many downloads failed. Shows an alert that jumps to the Downloads list. */
   failed?: number
   onShowDownloads?: () => void
 }
 
 /**
- * Always on screen: the name, the Settings button, any failed downloads, and
- * where files are being saved.
+ * Always on screen: the name, the Settings button (where files are saved is
+ * chosen there) and any failed downloads.
  */
 export function Header({
   settingsOpen,
   onToggleSettings,
-  saveOpen,
-  onToggleSave,
-  savingTo,
   failed = 0,
   onShowDownloads,
 }: HeaderProps) {
@@ -52,14 +45,6 @@ export function Header({
             {failed === 1 ? '1 download failed' : `${failed} downloads failed`}
           </button>
         )}
-        <button type="button" className="header-button save-pill" onClick={onToggleSave} aria-expanded={saveOpen}>
-          <span className="save-pill-dot" aria-hidden="true" />
-          <span>
-            Saving to <strong>{savingTo ? savingTo.computer : 'this computer'}</strong>
-          </span>
-          {savingTo && <span className="save-pill-path">{savingTo.folder}</span>}
-          <span className="save-pill-change">Change</span>
-        </button>
       </div>
     </header>
   )

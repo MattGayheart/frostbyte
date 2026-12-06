@@ -392,7 +392,7 @@ export function removeDownload(id: string): Promise<{ downloads: Job[] }> {
 
 export type PieceName = 'artist' | 'title' | 'movie' | 'track' | 'song' | 'year' | 'date' | 'playlist' | 'plnum' | 'quality'
 
-/** Steps 1 to 3 with the name clean-ups, step 4's switch and the save location, as the server keeps them. */
+/** The setup: steps 1 to 3 with the name clean-ups, step 4's switch and the save location, as the server keeps them. */
 export interface SetupWire {
   kind: 'video' | 'audio'
   quality: 'best' | '1080' | '720' | '480'
@@ -416,13 +416,6 @@ export interface SetupWire {
   place: string
 }
 
-export interface Preset {
-  id: string
-  name: string
-  description: string
-  setup: SetupWire
-}
-
 export interface Place {
   id: string
   name: string
@@ -431,7 +424,6 @@ export interface Place {
 
 export interface Remembered {
   setup: SetupWire
-  presets: Preset[]
   places: Place[]
   theme: 'color' | 'mono'
 }
@@ -451,23 +443,11 @@ export function saveSetup(setup: SetupWire, keepalive = false): Promise<{ setup:
   return send<{ setup: SetupWire }>('/api/setup', { ...jsonBody('PUT', setup), keepalive })
 }
 
-export function savePreset(name: string, description: string, setup: SetupWire): Promise<{ presets: Preset[]; saved: string }> {
-  return send('/api/presets', jsonBody('POST', { name, description, setup }))
-}
-
-export function changePreset(id: string, change: { name?: string; description?: string }): Promise<{ presets: Preset[] }> {
-  return send(`/api/presets/${encodeURIComponent(id)}`, jsonBody('PATCH', change))
-}
-
-export function deletePreset(id: string): Promise<{ presets: Preset[] }> {
-  return send(`/api/presets/${encodeURIComponent(id)}`, { method: 'DELETE' })
-}
-
 export function addPlace(name: string, path: string): Promise<{ places: Place[]; added: string }> {
   return send('/api/places', jsonBody('POST', { name, path }))
 }
 
-export function removePlace(id: string): Promise<{ places: Place[]; presets: Preset[]; setup: SetupWire }> {
+export function removePlace(id: string): Promise<{ places: Place[]; setup: SetupWire }> {
   return send(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 

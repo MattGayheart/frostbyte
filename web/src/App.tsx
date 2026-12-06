@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
-import { SaveLocationsPanel } from './screens/SaveLocationsPanel.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
@@ -13,7 +12,7 @@ import { useMemory } from './useMemory.ts'
 /**
  * The app shell: header and the panels it opens. Until both helper tools are
  * ready it shows the setup card; after that, the settings screen and the
- * Downloads list. What is remembered (the setup, presets, save locations and
+ * Downloads list. What is remembered (the setup, save locations and
  * the theme) comes from the computer running FrostByte.
  */
 export default function App() {
@@ -28,7 +27,6 @@ function Main() {
   const memory = useMemory()
   const { health, error, checking, fetching, check, getTools, update } = useHealth()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [saveOpen, setSaveOpen] = useState(false)
   const ready = !!health?.ready
   const { downloads, refresh, retry, remove } = useDownloads(ready)
   const failed = failedCount(downloads)
@@ -54,31 +52,16 @@ function Main() {
     scrollTo('downloads')
   }
 
-  function managePresets() {
-    setSettingsOpen(true)
-    scrollTo('settings-panel')
-  }
-
   return (
     <div className="app">
       <div className="page">
         <Header
           settingsOpen={settingsOpen}
           onToggleSettings={() => setSettingsOpen(!settingsOpen)}
-          saveOpen={saveOpen}
-          onToggleSave={() => setSaveOpen(!saveOpen)}
-          savingTo={savingTo}
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
         {settingsOpen && <SettingsPanel memory={memory} health={health} onUpdate={update} onDone={() => setSettingsOpen(false)} />}
-        {saveOpen && (
-          <SaveLocationsPanel
-            memory={memory}
-            computer={health ? health.saving_to.computer : null}
-            onDone={() => setSaveOpen(false)}
-          />
-        )}
         <main className="main">
           {health?.ready ? (
             memory.loaded && (
@@ -90,7 +73,6 @@ function Main() {
                 onRemove={remove}
                 onStarted={refresh}
                 onShowDownloads={showDownloads}
-                onManagePresets={managePresets}
               />
             )
           ) : (

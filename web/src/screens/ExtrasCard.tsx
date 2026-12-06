@@ -5,6 +5,7 @@ import {
   EXTRA_WORDS,
   SPONSOR_SEGMENTS,
   chosenLanguages,
+  isHidden,
   languageChips,
   subtitleLanguages,
   whyOff,
@@ -18,6 +19,8 @@ const FEW_LANGUAGES = 8
 interface ExtrasCardProps {
   found: Found
   choice: Choice
+  /** Whether each chapter becomes its own file (step 3). */
+  split: boolean
   extras: Extras
   onExtras: (extras: Extras) => void
 }
@@ -25,8 +28,11 @@ interface ExtrasCardProps {
 // "Details inside the file (metadata)" has its own step, 4, next to the names it follows.
 const ORDER: ExtraId[] = ['cover', 'subtitles', 'chapters', 'sponsors']
 
-/** Step 2, "Add the extras": four switches. One that cannot apply is off and says why. */
-export function ExtrasCard({ found, choice, extras, onExtras }: ExtrasCardProps) {
+/**
+ * Step 2, "Add the extras": up to four switches. One that never applies to what
+ * is saved or to the site is left out; one this link lacks is off and says why.
+ */
+export function ExtrasCard({ found, choice, split, extras, onExtras }: ExtrasCardProps) {
   const [allLanguages, setAllLanguages] = useState(false)
   const available = subtitleLanguages(found)
   const languages = chosenLanguages(extras, available)
@@ -62,8 +68,8 @@ export function ExtrasCard({ found, choice, extras, onExtras }: ExtrasCardProps)
         </h2>
       </div>
 
-      {ORDER.map((id) => {
-        const reason = whyOff(id, found, choice)
+      {ORDER.filter((id) => !isHidden(id, found, choice)).map((id) => {
+        const reason = whyOff(id, found, choice, split)
         const on = extras[id] && reason === null
         const words = EXTRA_WORDS[id]
         const labelId = `extra-${id}`
@@ -126,6 +132,10 @@ export function ExtrasCard({ found, choice, extras, onExtras }: ExtrasCardProps)
               </>
             )}
 
+            {id === 'chapters' && on && found.kind === 'playlist' && (
+              <p className="note">Videos without chapters are saved without them.</p>
+            )}
+
             {id === 'sponsors' && on && (
               <>
                 <div className="chip-picks" role="group" aria-label="Segments to cut">
@@ -149,6 +159,9 @@ export function ExtrasCard({ found, choice, extras, onExtras }: ExtrasCardProps)
           </div>
         )
       })}
+      {isHidden('sponsors', found, choice) && (
+        <p className="note">Skip sponsors uses SponsorBlock, which only covers YouTube, so it is not offered here.</p>
+      )}
     </section>
   )
 }

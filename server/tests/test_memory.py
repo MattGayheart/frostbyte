@@ -1,4 +1,4 @@
-"""Tests for what is remembered: the last setup, presets and save locations."""
+"""Tests for what is remembered: the last setup and the save locations."""
 
 from __future__ import annotations
 
@@ -31,27 +31,15 @@ def written(name: str) -> object:
 # --- First start --------------------------------------------------------------
 
 
-def test_a_first_start_has_starters_and_the_downloads_folder(client: TestClient, downloads: Path):
+def test_a_first_start_has_a_fresh_setup_and_the_downloads_folder(client: TestClient, downloads: Path):
     body = client.get("/api/remembered").json()
     assert body["theme"] == "color"
-    assert [p["name"] for p in body["presets"]] == [
-        "Music albums", "Movies", "Quick video", "Podcasts", "Lectures by chapter", "Small phone copies",
-    ]
+    assert "presets" not in body
     assert body["places"] == [{"id": "downloads", "name": "Downloads", "path": str(downloads)}]
-    # A fresh setup is exactly the Quick video preset, so it shows as that preset.
-    quick = next(p for p in body["presets"] if p["name"] == "Quick video")
-    assert body["setup"] == quick["setup"]
+    assert body["setup"] == memory.Setup().model_dump()
     assert body["setup"]["place"] == "downloads"
     # Nothing is written until something changes.
     assert not paths.data_dir().exists() or not any(paths.data_dir().iterdir())
-
-
-def test_the_music_starter_splits_into_artist_and_album_folders():
-    music = memory.starter_presets()[0]
-    assert music.setup.kind == "audio"
-    assert music.setup.split is True
-    assert music.setup.folders == [["artist"], ["title"]]
-    assert music.setup.file == ["track", "song"]
 
 
 # --- The setup ------------------------------------------------------------------
@@ -92,57 +80,6 @@ def test_an_older_setup_file_keeps_what_it_has(downloads: Path):
     assert setup["file"] == ["title"]
 
 
-# --- Presets ----------------------------------------------------------------------
-
-
-def test_saving_a_preset_adds_it(client: TestClient):
-    setup = memory.Setup(quality="720").model_dump()
-    body = client.post("/api/presets", json={"name": "  Talks  ", "description": "For talks", "setup": setup}).json()
-    saved = next(p for p in body["presets"] if p["id"] == body["saved"])
-    assert saved == {"id": body["saved"], "name": "Talks", "description": "For talks", "setup": setup}
-    assert len(written("presets.json")) == 7
-
-
-def test_saving_under_an_existing_name_replaces_that_preset(client: TestClient):
-    setup = memory.Setup(quality="1080").model_dump()
-    body = client.post("/api/presets", json={"name": "movies", "setup": setup}).json()
-    assert body["saved"] == "movies"
-    movies = next(p for p in body["presets"] if p["id"] == "movies")
-    assert movies["setup"] == setup
-    assert movies["name"] == "Movies"
-    # An empty description keeps the old one.
-    assert movies["description"] == "A folder and file named Title (Year)"
-    assert len(body["presets"]) == 6
-
-
-def test_a_preset_needs_a_name(client: TestClient):
-    response = client.post("/api/presets", json={"name": "   ", "setup": memory.Setup().model_dump()})
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Give the preset a name."
-
-
-def test_renaming_and_describing_a_preset(client: TestClient):
-    body = client.patch("/api/presets/small", json={"name": "Phone", "description": "  Small  files "}).json()
-    small = next(p for p in body["presets"] if p["id"] == "small")
-    assert (small["name"], small["description"]) == ("Phone", "Small files")
-
-
-def test_a_rename_to_a_name_in_use_is_refused(client: TestClient):
-    response = client.patch("/api/presets/small", json={"name": "MOVIES"})
-    assert response.status_code == 409
-    assert response.json()["detail"] == "You already have a preset called MOVIES. Choose another name."
-
-
-def test_deleting_presets_keeps_at_least_one(client: TestClient):
-    for preset_id in ["music", "movies", "video", "podcasts", "lectures"]:
-        assert client.delete(f"/api/presets/{preset_id}").status_code == 200
-    response = client.delete("/api/presets/small")
-    assert response.status_code == 409
-    assert response.json()["detail"] == "FrostByte keeps at least one preset."
-    assert client.delete("/api/presets/gone").status_code == 404
-    assert [p["id"] for p in written("presets.json")] == ["small"]
-
-
 # --- Save locations -------------------------------------------------------------------
 
 
@@ -176,13 +113,11 @@ def test_a_place_that_cannot_be_used_is_refused(client: TestClient, tmp_path: Pa
 def test_removing_a_place_moves_what_used_it_to_the_first_place(client: TestClient, tmp_path: Path):
     films = client.post("/api/places", json={"name": "Films", "path": str(tmp_path / "Films")}).json()["added"]
     client.put("/api/setup", json=memory.Setup(place=films).model_dump())
-    client.post("/api/presets", json={"name": "Film night", "setup": memory.Setup(place=films).model_dump()})
     assert client.get("/api/health").json()["saving_to"]["name"] == "Films"
 
     body = client.delete(f"/api/places/{films}").json()
     assert [p["name"] for p in body["places"]] == ["Downloads"]
     assert body["setup"]["place"] == "downloads"
-    assert next(p for p in body["presets"] if p["name"] == "Film night")["setup"]["place"] == "downloads"
     assert client.get("/api/remembered").json()["setup"]["place"] == "downloads"
     assert client.get("/api/health").json()["saving_to"]["name"] == "Downloads"
 
@@ -198,3 +133,8 @@ def test_a_damaged_places_file_falls_back_to_downloads(downloads: Path):
     paths.data_dir().mkdir(parents=True, exist_ok=True)
     (paths.data_dir() / "places.json").write_text('[{"id": "x", "name": "Relative", "path": "not/full"}, 5]', encoding="utf-8")
     assert [p["id"] for p in memory.remembered()["places"]] == ["downloads"]
+
+
+def test_presets_are_gone(client: TestClient):
+    # Presets were dropped: the setup is simply remembered as it was left.
+    assert client.post("/api/presets", json={"name": "Talks", "setup": memory.Setup().model_dump()}).status_code in (404, 405)

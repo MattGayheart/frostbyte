@@ -1,5 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { changeNetwork, getNetwork, qrCodeFor, type NetworkState } from '../api.ts'
+import {
+  allowThroughFirewall,
+  changeNetwork,
+  getFirewall,
+  getNetwork,
+  makeHomeNetwork,
+  openWindowsPage,
+  qrCodeFor,
+  type FirewallOutcome,
+  type FirewallState,
+  type NetworkState,
+} from '../api.ts'
 
 const PIN_PATTERN = /^[0-9]{4,8}$/
 
@@ -13,22 +24,66 @@ const KIND_WORDS = {
  * devices in, the address and QR code to open on a phone, and the PIN.
  * Only the computer running FrostByte can change these; a phone sees them
  * read-only, with how to add FrostByte to its home screen.
+ *
+ * On Windows, the firewall has to let phones through. FrostByte asks for that
+ * itself before the switch turns on (one Windows "Yes"), so the Windows
+ * firewall window, where Cancel blocks FrostByte for good, never comes up.
  */
-export function PhoneAccess() {
+export function PhoneAccess({ computer }: { computer: string | null }) {
   const [state, setState] = useState<NetworkState | null>(null)
+  const [wall, setWall] = useState<FirewallState | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [shown, setShown] = useState(0)
+  // Turning the switch on waits here while Windows' permission is asked for.
+  const [asking, setAsking] = useState(false)
+  const [askOutcome, setAskOutcome] = useState<FirewallOutcome | null>(null)
 
   useEffect(() => {
     let alive = true
     getNetwork()
-      .then((answer) => alive && setState(answer))
+      .then((answer) => {
+        if (!alive) return
+        setState(answer)
+        // Only the computer itself may look at its firewall.
+        if (answer.local) getFirewall().then((found) => alive && setWall(found), () => undefined)
+      })
       .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
     return () => {
       alive = false
     }
   }, [])
+
+  /** Windows has not been told to let phones through, so turning on asks for that first. */
+  const needsPermission = !!wall && wall.supported && !wall.unknown && (!wall.allowed || wall.blocked)
+
+  function flip() {
+    if (!state) return
+    if (!state.allowed && needsPermission) {
+      setAsking(true)
+      setAskOutcome(null)
+      return
+    }
+    void change({ allowed: !state.allowed })
+  }
+
+  async function letThrough() {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const answer = await allowThroughFirewall()
+      setWall(answer.firewall)
+      setAskOutcome(answer.outcome)
+      if (answer.outcome === 'done') {
+        setAsking(false)
+        await change({ allowed: true })
+      }
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not ask Windows.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function change(what: { allowed?: boolean; pin?: string | null }): Promise<boolean> {
     setBusy(true)
@@ -82,8 +137,8 @@ export function PhoneAccess() {
           aria-checked={state.allowed}
           aria-labelledby="allow-phones"
           aria-describedby="allow-phones-sub"
-          disabled={busy || !state.local}
-          onClick={() => void change({ allowed: !state.allowed })}
+          disabled={busy || asking || !state.local}
+          onClick={flip}
         >
           <span className="switch-track">
             <span className="switch-knob" />
@@ -91,7 +146,49 @@ export function PhoneAccess() {
         </button>
       </div>
 
-      {!state.local && <p className="note">Only the computer running FrostByte can change these settings.</p>}
+      <p className={state.local ? 'note' : 'note tone-warn'}>
+        {state.local
+          ? 'Only this computer can change these settings. Phones and tablets can see them but not change them.'
+          : `You can only change these settings on the computer FrostByte runs on${computer ? ` (${computer})` : ''}, not on a phone or tablet.`}
+      </p>
+
+      {state.local && asking && (
+        <div className="permission" role="group" aria-labelledby="permission-title">
+          <h4 id="permission-title" className="remembered-title">
+            Windows needs your permission first
+          </h4>
+          <p className="note">
+            So your phone can reach FrostByte, Windows has to let it through its firewall, on your home network only.
+            After you press Continue, Windows asks "Do you want to allow this app to make changes to your device?" Press{' '}
+            <strong>Yes</strong>.
+          </p>
+          {askOutcome && askOutcome !== 'done' && (
+            <>
+              <p className="field-problem" role="alert">
+                {askOutcome === 'declined'
+                  ? 'Windows was not given permission, so phones cannot get in yet. Press Continue to try again.'
+                  : 'Windows did not make the change. Press Continue to try again, or do it by hand.'}
+              </p>
+              <ByHand wall={wall} onWall={setWall} />
+            </>
+          )}
+          <div className="field-row">
+            <button type="button" className="button button-primary" disabled={busy} onClick={() => void letThrough()}>
+              {busy ? 'Waiting for Windows…' : 'Continue'}
+            </button>
+            <button type="button" className="button button-quiet" disabled={busy} onClick={() => setAsking(false)}>
+              Not now
+            </button>
+          </div>
+          {busy && (
+            <p className="note" role="status">
+              Look for the Windows window and press Yes. It may be behind this one, flashing on the taskbar.
+            </p>
+          )}
+        </div>
+      )}
+
+      {state.local && state.allowed && wall && <FirewallHelp wall={wall} onWall={setWall} />}
 
       {state.local && state.allowed && (
         <>
@@ -131,10 +228,6 @@ export function PhoneAccess() {
             </p>
           )}
           <p className="note">
-            If the phone cannot open it, the computer's firewall may be blocking it. On Windows, allow FrostByte (Python)
-            on private networks when Windows asks.
-          </p>
-          <p className="note">
             Only use this on a network you trust, such as your home Wi-Fi. Never forward a port to FrostByte on your
             router. To reach it from outside the house, use Tailscale.
           </p>
@@ -150,6 +243,196 @@ export function PhoneAccess() {
         </p>
       )}
     </section>
+  )
+}
+
+/** "your cable (Ethernet) connection" or "your Wi-Fi network "Home"". Windows' own names for a cable are only numbers. */
+function networkWords(network: NonNullable<FirewallState['network']>): string {
+  return network.wireless ? `your Wi-Fi network "${network.name}"` : 'your cable (Ethernet) connection'
+}
+
+interface FirewallProps {
+  wall: FirewallState
+  onWall: (wall: FirewallState) => void
+}
+
+/**
+ * With the switch on: what still keeps phones out on Windows, each with a
+ * button that fixes it after the Windows "Yes", and steps to do it by hand.
+ */
+function FirewallHelp({ wall, onWall }: FirewallProps) {
+  const [working, setWorking] = useState<'allow' | 'home' | null>(null)
+  const [outcome, setOutcome] = useState<{ what: 'allow' | 'home'; outcome: FirewallOutcome } | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  if (!wall.supported || wall.unknown) return null
+  const blocking = wall.blocked || !wall.allowed
+  const publicNetwork = wall.network?.public ? wall.network : null
+  if (!blocking && !publicNetwork) return null
+
+  async function fix(what: 'allow' | 'home') {
+    setWorking(what)
+    setProblem(null)
+    setOutcome(null)
+    try {
+      const answer = what === 'allow' ? await allowThroughFirewall() : await makeHomeNetwork()
+      onWall(answer.firewall)
+      setOutcome({ what, outcome: answer.outcome })
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not ask Windows.')
+    } finally {
+      setWorking(null)
+    }
+  }
+
+  const failed = (what: 'allow' | 'home') => outcome?.what === what && outcome.outcome !== 'done'
+  const waiting = (
+    <p className="note" role="status">
+      Look for the Windows window and press Yes. It may be behind this one, flashing on the taskbar.
+    </p>
+  )
+
+  return (
+    <>
+      {blocking && (
+        <div className="permission permission-problem" role="group" aria-labelledby="blocked-title">
+          <h4 id="blocked-title" className="remembered-title">
+            {wall.blocked ? 'Windows is blocking phones from reaching FrostByte' : 'Windows is not letting phones through yet'}
+          </h4>
+          <p className="note">
+            {wall.blocked
+              ? 'This usually happens when Cancel was pressed in a Windows firewall window. '
+              : ''}
+            Press Fix it, then press <strong>Yes</strong> when Windows asks. Phones are let in on your home network only.
+          </p>
+          <div className="field-row">
+            <button type="button" className="button button-primary" disabled={working !== null} onClick={() => void fix('allow')}>
+              {working === 'allow' ? 'Waiting for Windows…' : 'Fix it'}
+            </button>
+          </div>
+          {working === 'allow' && waiting}
+          {failed('allow') && (
+            <>
+              <p className="field-problem" role="alert">
+                {outcome?.outcome === 'declined'
+                  ? 'Windows was not given permission, so nothing changed.'
+                  : 'Windows did not make the change.'}{' '}
+                Press Fix it to try again, or do it by hand.
+              </p>
+              <ByHand wall={wall} onWall={onWall} />
+            </>
+          )}
+        </div>
+      )}
+
+      {publicNetwork && (
+        <div className="permission permission-problem" role="group" aria-labelledby="public-title">
+          <h4 id="public-title" className="remembered-title">
+            Windows treats {networkWords(publicNetwork)} as public
+          </h4>
+          <p className="note">
+            On a public network, Windows keeps phones out. If this is your home network, press the button, then press{' '}
+            <strong>Yes</strong> when Windows asks. Only do this at home, never on a café, school or work network.
+          </p>
+          <div className="field-row">
+            <button type="button" className="button button-secondary" disabled={working !== null} onClick={() => void fix('home')}>
+              {working === 'home' ? 'Waiting for Windows…' : 'This is my home network'}
+            </button>
+          </div>
+          {working === 'home' && waiting}
+          {failed('home') && (
+            <>
+              <p className="field-problem" role="alert">
+                {outcome?.outcome === 'declined'
+                  ? 'Windows was not given permission, so nothing changed.'
+                  : 'Windows did not make the change.'}{' '}
+                Press the button to try again, or do it by hand.
+              </p>
+              <ByHand wall={wall} onWall={onWall} network />
+            </>
+          )}
+        </div>
+      )}
+
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Steps to fix it in Windows by hand, with a button that opens the right page and one to check again. */
+function ByHand({ wall, onWall, network = false }: { wall: FirewallState | null; onWall: (wall: FirewallState) => void; network?: boolean }) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const page = network ? 'network' : wall?.blocked ? 'rules' : 'firewall'
+
+  const steps =
+    page === 'network'
+      ? [
+          'Press Open network settings.',
+          wall?.network?.wireless ? `If you see a list, click "${wall.network.name} properties" first.` : null,
+          'Under Network profile type, choose Private network.',
+          'Come back here and press Check again.',
+        ]
+      : page === 'rules'
+        ? [
+            'Press Open Windows Firewall.',
+            'Click Inbound Rules on the left.',
+            'Find each FrostByte entry with a red circle, right-click it and choose Delete.',
+            'Come back here and press Check again.',
+          ]
+        : [
+            'Press Open Windows Firewall.',
+            'Click Change settings.',
+            'Find FrostByte in the list and tick Private. If it is not there, click Allow another app, then Browse, and pick FrostByte.',
+            'Come back here and press Check again.',
+          ]
+
+  async function open() {
+    setProblem(null)
+    try {
+      await openWindowsPage(page)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Windows did not open that page.')
+    }
+  }
+
+  async function check() {
+    setChecking(true)
+    setProblem(null)
+    try {
+      onWall(await getFirewall())
+    } catch {
+      setProblem('Could not check. Try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return (
+    <div className="by-hand">
+      <h5 className="by-hand-title">By hand</h5>
+      <ol className="by-hand-steps">
+        {steps.filter(Boolean).map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <div className="field-row">
+        <button type="button" className="button button-secondary" onClick={() => void open()}>
+          {page === 'network' ? 'Open network settings' : 'Open Windows Firewall'}
+        </button>
+        <button type="button" className="button button-quiet" disabled={checking} onClick={() => void check()}>
+          {checking ? 'Checking…' : 'Check again'}
+        </button>
+      </div>
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
   )
 }
 

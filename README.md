@@ -109,7 +109,7 @@ FrostByte only answers on the computer it runs on until you let phones in.
 3. To keep out other people on the same Wi-Fi, set a **PIN** in the same place. Each phone asks for it once.
 4. To open FrostByte like an app, add it to your home screen: on an iPhone, tap Share, then **Add to Home Screen**; on Android, tap the ⋮ menu, then **Add to Home screen**.
 
-The first time, Windows may ask whether to let FrostByte (or Python, when you run it from the source code) through the firewall. Choose **Allow**, on private networks only. If the phone cannot open the address, that is the first thing to check.
+On Windows, FrostByte first asks to let phones through the Windows Firewall, on your home network only: press **Continue**, then **Yes** when Windows asks. If something still keeps phones out (a block left by pressing Cancel in a Windows firewall window, or a home network Windows treats as public), Settings says so and has a button to fix it, plus the steps to do it by hand. These settings can only be changed on the computer, not from a phone.
 
 **Do not forward a port to FrostByte on your router.** It is made for your home network, not the open internet. To use it away from home, install [Tailscale](https://tailscale.com/) on the computer and the phone: FrostByte then shows a second address that works from anywhere, only for your own devices.
 

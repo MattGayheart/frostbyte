@@ -17,9 +17,9 @@ The first time:
 Keep this folder together: FrostByte.exe needs the _internal folder next to
 it. You can put the folder anywhere, for example in Documents.
 
-To use FrostByte from your phone, open Settings and turn on "Allow phones on
-my network". Windows may then ask whether to let FrostByte through the
-firewall: choose Allow, on private networks.
+To use FrostByte from your phone, open Settings on this computer and turn on
+"Allow phones on my network". FrostByte asks to let phones through the
+Windows Firewall first: press Continue, then Yes when Windows asks.
 
 Your settings and the helper tools are kept in
 %APPDATA%\FrostByte. Delete that folder to start afresh.

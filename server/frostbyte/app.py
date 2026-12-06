@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import __version__, errors, jobs, memory, network, paths, plan, store, tools, ytdlp
+from . import __version__, errors, firewall, jobs, memory, network, paths, plan, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer: by "localhost",
 # or, with phones allowed, by an IP address or the computer's name. That stops
@@ -124,6 +124,10 @@ class NetworkChange(BaseModel):
     pin: str | None = None
 
 
+class FirewallPage(BaseModel):
+    page: Literal["firewall", "rules", "network"]
+
+
 class Unlock(BaseModel):
     pin: str
 
@@ -160,6 +164,7 @@ def create_app(
     queue: jobs.Queue | None = None,
     listeners: network.Listeners | None = None,
     tries: network.Tries | None = None,
+    windows_firewall: firewall.Firewall | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -171,6 +176,7 @@ def create_app(
     app.state.fetcher = fetcher or tools.Fetcher()
     app.state.listeners = listeners or network.Listeners()
     app.state.tries = tries or network.Tries()
+    app.state.firewall = windows_firewall or firewall.Firewall()
     app.state.port = port
     app.state.queue = queue or jobs.Queue()
 
@@ -460,6 +466,51 @@ def create_app(
         if change.allowed is not None:
             app.state.listeners.apply(change.allowed)
         return _network_report(request)
+
+    # --- Windows Firewall, so phones can get through --------------------------
+    # Only the computer itself may ask: these change the computer's own settings.
+
+    def _only_here(request: Request) -> None:
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Change this on the computer running FrostByte.")
+
+    def _firewall_status() -> firewall.Status:
+        home = next((a.ip for a in network.addresses() if a.kind == "home"), None)
+        return app.state.firewall.status(home)
+
+    @app.get("/api/network/firewall")
+    def firewall_report(request: Request) -> dict:
+        """Whether Windows lets phones reach FrostByte, and whether the home network counts as public."""
+        _only_here(request)
+        return _firewall_status().report()
+
+    @app.post("/api/network/firewall/allow")
+    def firewall_allow(request: Request) -> dict:
+        """Remove rules that block FrostByte and let it in on private networks, after the Windows "Yes"."""
+        _only_here(request)
+        outcome = app.state.firewall.allow()
+        return {"outcome": outcome, "firewall": _firewall_status().report()}
+
+    @app.post("/api/network/firewall/home")
+    def firewall_home(request: Request) -> dict:
+        """Tell Windows the network the home address is on is private, after the Windows "Yes"."""
+        _only_here(request)
+        # The server finds the network itself; the page cannot name a different one.
+        found = _firewall_status().network
+        if found is None:
+            raise HTTPException(status_code=409, detail="FrostByte could not find the network this computer is on.")
+        outcome = app.state.firewall.make_private(found.index) if found.public else "done"
+        return {"outcome": outcome, "firewall": _firewall_status().report()}
+
+    @app.post("/api/network/firewall/open")
+    def firewall_open(choice: FirewallPage, request: Request) -> dict:
+        """Open the Windows page where this can be fixed by hand."""
+        _only_here(request)
+        found = _firewall_status().network if choice.page == "network" else None
+        wireless = bool(found and firewall.is_wireless(found.adapter))
+        if not app.state.firewall.open_page(choice.page, wireless):
+            raise HTTPException(status_code=502, detail="Windows did not open that page. Open it from the Start menu instead.")
+        return {"opened": True}
 
     @app.get("/api/network/qr")
     def network_qr(ip: str) -> Response:

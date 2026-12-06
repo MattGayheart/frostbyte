@@ -116,7 +116,8 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 ### Safety on the home network
 
 - By default FrostByte listens only on the computer itself.
-- A switch in Settings turns on "Allow phones on my network". It then shows the address and a QR code, for the home network and, when the computer has one, its Tailscale address. Only the computer itself can change the switch or the PIN; a phone sees them read-only.
+- A switch in Settings turns on "Allow phones on my network". It then shows the address and a QR code, for the home network and, when the computer has one, its Tailscale address. Only the computer itself can change the switch or the PIN; a phone sees them read-only, with a note saying they can only be changed on the computer.
+- **Windows Firewall** (`firewall.py`). Listening on the home network makes Windows show its firewall window, where Cancel quietly saves a rule that blocks FrostByte for good. So before the switch turns on, the page explains that Windows will ask, and FrostByte adds its own inbound allow rule for its own program, on private networks only, through one User Account Control "Yes" (`ShellExecuteEx` with `runas`, the PowerShell passed as `-EncodedCommand` so no script file can be swapped first). With the switch on, a read-only check (no administrator needed) finds a block rule or a home network Windows treats as public, and each has a button that fixes it after a "Yes". The server finds the network to change itself. When the "Yes" is not given, the page shows the steps and opens the right Windows page. Only the computer itself may call these routes.
 - **No restart needed.** With the switch on at start, FrostByte listens on every address. Turned on while running, it starts an extra listener on each home-network address. Turned off, the access check turns other devices away at once and the extra listeners stop.
 - **The access check** (`network.py`, and the middleware in `app.py`) answers only to "localhost", 127.0.0.1 and ::1, plus, with phones allowed, an IP address or the computer's own name. A made-up address gets an error, which keeps other websites from reaching FrostByte through DNS tricks. Other devices are turned away with a plain page while the switch is off.
 - An optional PIN (4 to 8 digits) protects it from other people on the same Wi-Fi. Only a salted hash is stored. A phone that gives the right PIN gets a long-lived, HttpOnly cookie, so it is asked once; a new PIN makes old cookies useless. Five wrong PINs from one device mean a minute's wait. The page itself loads without the PIN, since it holds no data; every API call needs it.
@@ -146,6 +147,7 @@ frostbyte/
       plan.py         checks a download plan before it runs
       store.py        settings (port, theme, phones, PIN hash) and the Downloads list (JSON files)
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
+      firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)
       errors.py       turns raw errors into "what happened / what to do"
       tray.py         the icon next to the clock, for the packaged app

@@ -45,7 +45,7 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           </button>
         ))}
       </div>
-      <PhoneAccess />
+      <PhoneAccess computer={health ? health.saving_to.computer : null} />
       <Remembered />
       <PortSetting />
       {health && <HelperTools health={health} onUpdate={onUpdate} />}

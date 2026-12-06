@@ -512,3 +512,40 @@ export function changeNetwork(change: { allowed?: boolean; pin?: string | null }
 }
 
 export const qrCodeFor = (ip: string) => `/api/network/qr?ip=${encodeURIComponent(ip)}`
+
+// --- Windows Firewall, so phones can get through (only on the computer itself) ---
+
+export interface FirewallState {
+  /** False when FrostByte is not running on Windows: nothing to check or fix. */
+  supported: boolean
+  /** A Windows Firewall rule lets FrostByte in on private networks. */
+  allowed: boolean
+  /** A rule blocks FrostByte: what pressing Cancel in the Windows firewall window leaves behind. */
+  blocked: boolean
+  /** The check did not work, so nothing is known. */
+  unknown: boolean
+  /** The network the home address is on. */
+  network: { name: string; adapter: string; public: boolean; wireless: boolean } | null
+}
+
+/** What happened after the Windows "Yes" window: done, or the person said No, or it did not work. */
+export type FirewallOutcome = 'done' | 'declined' | 'failed'
+
+export function getFirewall(): Promise<FirewallState> {
+  return send<FirewallState>('/api/network/firewall')
+}
+
+/** Remove what blocks FrostByte and let it in on private networks. Windows asks "Yes" first. */
+export function allowThroughFirewall(): Promise<{ outcome: FirewallOutcome; firewall: FirewallState }> {
+  return send('/api/network/firewall/allow', jsonBody('POST', {}))
+}
+
+/** Tell Windows the home network is a private one. Windows asks "Yes" first. */
+export function makeHomeNetwork(): Promise<{ outcome: FirewallOutcome; firewall: FirewallState }> {
+  return send('/api/network/firewall/home', jsonBody('POST', {}))
+}
+
+/** Open the Windows page to fix it by hand. */
+export function openWindowsPage(page: 'firewall' | 'rules' | 'network'): Promise<{ opened: boolean }> {
+  return send('/api/network/firewall/open', jsonBody('POST', { page }))
+}

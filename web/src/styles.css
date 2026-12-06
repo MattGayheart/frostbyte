@@ -1878,6 +1878,43 @@ body.is-dragging * {
   color: var(--text-muted);
 }
 
+.permission {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+}
+
+.permission-problem {
+  border-color: var(--warn);
+}
+
+.by-hand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.by-hand-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.by-hand-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-soft);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .save-locations {
   display: flex;
   flex-direction: column;

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { DownloadPlan, Found, Health, Job, NetworkState, Settings } from './api.ts'
+import type { DownloadPlan, FirewallOutcome, FirewallState, Found, Health, Job, NetworkState, Settings } from './api.ts'
 import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
@@ -70,6 +70,18 @@ interface FakeNetwork {
   state: NetworkState
   /** The PIN this device must give, or null when it is in. */
   pin?: string | null
+  /** Windows Firewall. Left out, FrostByte is not on Windows and there is nothing to check. */
+  firewall?: FirewallState
+  /** What the Windows "Yes" window ends with. */
+  outcome?: FirewallOutcome
+}
+
+const WINDOWS_FIREWALL: FirewallState = {
+  supported: true,
+  allowed: false,
+  blocked: false,
+  unknown: false,
+  network: { name: '1634', adapter: 'Ethernet', public: false, wireless: false },
 }
 
 const OFF_NETWORK: NetworkState = {
@@ -103,6 +115,15 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       return json({ ok: true })
     }
     if (network.pin && path.startsWith('/api/')) return json({ detail: 'Enter the PIN first.' }, 401)
+    if (path.startsWith('/api/network/firewall')) {
+      let wall = network.firewall ?? { ...WINDOWS_FIREWALL, supported: false }
+      const outcome = network.outcome ?? 'done'
+      if (path.endsWith('/open')) return json({ opened: true })
+      if (path.endsWith('/allow') && outcome === 'done') wall = { ...wall, allowed: true, blocked: false }
+      if (path.endsWith('/home') && outcome === 'done' && wall.network) wall = { ...wall, network: { ...wall.network, public: false } }
+      network.firewall = wall
+      return path === '/api/network/firewall' ? json(wall) : json({ outcome, firewall: wall })
+    }
     if (path === '/api/network') {
       if (init?.method === 'PUT') {
         const change = JSON.parse(String(init.body)) as { allowed?: boolean; pin?: string | null }
@@ -1114,6 +1135,82 @@ describe('phones and tablets', () => {
     expect(screen.getByText('http://100.73.1.2:8787')).toBeTruthy()
   })
 
+  it('says on the computer that only it can change these', async () => {
+    serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText(/^Only this computer can change these settings/)).toBeTruthy()
+  })
+
+  it('asks for the Windows permission before letting phones in', async () => {
+    const fetchMock = serverAnswers(READY, { network: { state: { ...OFF_NETWORK }, firewall: { ...WINDOWS_FIREWALL }, outcome: 'declined' } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const allow = await screen.findByRole('switch', { name: 'Allow phones on my network' })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/network/firewall', undefined))
+
+    await user.click(allow)
+    expect(screen.getByRole('group', { name: 'Windows needs your permission first' })).toBeTruthy()
+    expect(allow.getAttribute('aria-checked')).toBe('false')
+
+    // Saying No in the Windows window changes nothing and shows how to do it by hand.
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/Windows was not given permission, so phones cannot get in yet/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open Windows Firewall' })).toBeTruthy()
+    expect(allow.getAttribute('aria-checked')).toBe('false')
+
+    // Saying Yes lets phones in.
+    fetchMock.mockClear()
+    serverAnswers(READY, { network: { state: { ...OFF_NETWORK }, firewall: { ...WINDOWS_FIREWALL } } })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(allow.getAttribute('aria-checked')).toBe('true'))
+    expect(screen.queryByRole('group', { name: 'Windows needs your permission first' })).toBeNull()
+    expect(screen.queryByText(/Windows is blocking phones/)).toBeNull()
+  })
+
+  it('finds what still keeps phones out on Windows and fixes it', async () => {
+    const fetchMock = serverAnswers(READY, {
+      network: {
+        state: { ...OFF_NETWORK, allowed: true, listening: true },
+        firewall: { ...WINDOWS_FIREWALL, blocked: true, network: { ...WINDOWS_FIREWALL.network!, public: true } },
+      },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('Windows is blocking phones from reaching FrostByte')).toBeTruthy()
+    expect(screen.getByText('Windows treats your cable (Ethernet) connection as public')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Fix it' }))
+    await waitFor(() => expect(screen.queryByText('Windows is blocking phones from reaching FrostByte')).toBeNull())
+
+    await user.click(screen.getByRole('button', { name: 'This is my home network' }))
+    await waitFor(() => expect(screen.queryByText(/as public$/)).toBeNull())
+    const asked = fetchMock.mock.calls.map(([path]) => path).filter((path) => String(path).startsWith('/api/network/firewall/'))
+    expect(asked).toEqual(['/api/network/firewall/allow', '/api/network/firewall/home'])
+  })
+
+  it('opens the Windows network page when the Windows permission is not given', async () => {
+    const fetchMock = serverAnswers(READY, {
+      network: {
+        state: { ...OFF_NETWORK, allowed: true, listening: true },
+        firewall: { ...WINDOWS_FIREWALL, allowed: true, network: { name: 'Home', adapter: 'Wi-Fi', public: true, wireless: true } },
+        outcome: 'declined',
+      },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'This is my home network' }))
+    expect(await screen.findByText(/Windows was not given permission, so nothing changed/)).toBeTruthy()
+    expect(screen.getByText('If you see a list, click "Home properties" first.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Open network settings' }))
+    const open = fetchMock.mock.calls.find(([path]) => path === '/api/network/firewall/open')
+    expect(JSON.parse(String(open?.[1]?.body))).toEqual({ page: 'network' })
+  })
+
   it('sets, changes and removes the PIN', async () => {
     const fetchMock = serverAnswers(READY, { network: { state: { ...OFF_NETWORK, allowed: true, listening: true } } })
     const user = userEvent.setup()
@@ -1142,7 +1239,7 @@ describe('phones and tablets', () => {
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     const allow = await screen.findByRole('switch', { name: 'Allow phones on my network' })
     expect((allow as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Only the computer running FrostByte can change these settings.')).toBeTruthy()
+    expect(screen.getByText('You can only change these settings on the computer FrostByte runs on (Office PC), not on a phone or tablet.')).toBeTruthy()
     expect(screen.getByText('Phones need a PIN to open FrostByte.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Remove PIN' })).toBeNull()
     expect(screen.getByText('Add FrostByte to your home screen')).toBeTruthy()

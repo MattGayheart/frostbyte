@@ -63,6 +63,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <SigninSetting key={settingsCleared} here={health?.here ?? false} />
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
+      {health && <DownloadsAtOnce here={health.here} />}
       {health && <NotificationsSetting here={health.here} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
@@ -324,6 +325,71 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
           )
         }
       />
+    </section>
+  )
+}
+
+/**
+ * "Downloads at once": how many downloads run at the same time. One at a time
+ * is kindest to the site; more finish a long list sooner on a fast connection.
+ */
+function DownloadsAtOnce({ here }: { here: boolean }) {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => alive && setSettings(answer))
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function choose(count: number) {
+    setProblem(null)
+    setSaving(true)
+    try {
+      setSettings(await saveSettings({ downloads_at_once: count }))
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const counts = Array.from({ length: settings?.max_at_once ?? 5 }, (_, index) => index + 1)
+  return (
+    <section aria-labelledby="at-once-title">
+      <h3 id="at-once-title" className="panel-label">
+        Downloads at once
+      </h3>
+      <div className="chip-picks" role="group" aria-labelledby="at-once-title">
+        {counts.map((count) => (
+          <button
+            key={count}
+            type="button"
+            className="chip-pick"
+            aria-pressed={settings?.downloads_at_once === count}
+            disabled={!settings || saving || !here}
+            onClick={() => void choose(count)}
+          >
+            {count}
+          </button>
+        ))}
+      </div>
+      <p className="note">
+        How many run at the same time. One at a time is kindest to the site; more can finish a long list sooner on a fast connection, but
+        sites may ask FrostByte to slow down.
+      </p>
+      {!here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
     </section>
   )
 }

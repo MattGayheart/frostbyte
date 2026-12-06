@@ -1,7 +1,9 @@
 """The download queue and its progress.
 
-Downloads run one at a time, in the order they were added, on a background
-thread, so the phone that started them can be closed. The list is saved to the
+Downloads run in the order of the list, one at a time or as many at once as
+"Downloads at once" in Settings says, on background threads, so the phone that
+started them can be closed. The person can pause all of them or one, and move
+a waiting one up or down the list. The list is saved to the
 data folder whenever a download starts, finishes or fails, so it is still there
 after FrostByte restarts.
 
@@ -80,6 +82,11 @@ class Job:
     retries: int = 0
     # The person chose Replace for the file that is already there.
     replace: bool = False
+    # Paused by the person: it keeps its place and does not start until resumed.
+    held: bool = False
+    # yt-dlp has started on it, so a file with its name is its own: when it goes
+    # on after a pause, yt-dlp carries on from what it has instead of it being in the way.
+    started: bool = False
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -97,6 +104,7 @@ class Job:
             "problem": self.problem,
             "retry_at": self.retry_at,
             "retries": self.retries,
+            "held": self.held,
         }
 
     def saved(self) -> dict:
@@ -114,8 +122,11 @@ class Queue:
         self._jobs: list[Job] = []
         self._lock = threading.Lock()
         self._wake = threading.Condition(self._lock)
-        self._current: ytdlp.Download | None = None
-        self._current_id: str | None = None
+        # The downloads running now, by job id, so they can be stopped.
+        self._running: dict[str, ytdlp.Download] = {}
+        # How many run at once ("Downloads at once" in Settings), and "Pause all".
+        self.at_once: Callable[[], int] = lambda: 1
+        self.paused = False
         self._counter = itertools.count(1)
         self._clock: Callable[[], float] = time.time
         self._rest_until = 0.0  # the short rest between downloads
@@ -144,6 +155,7 @@ class Queue:
                 job = Job(**saved)
             except TypeError:
                 continue  # written by a different version of FrostByte
+            job.held = False  # pausing lasts until FrostByte stops
             if job.state not in ("done", "failed"):
                 # It was waiting or running when FrostByte stopped.
                 job.state = "failed"
@@ -232,11 +244,65 @@ class Queue:
             job = self._find(job_id)
             if job is None:
                 return False
-            if job.id == self._current_id and self._current is not None:
-                self._current.cancel()
+            running = self._running.get(job.id)
+            if running is not None:
+                running.cancel()
             self._jobs.remove(job)
             self._changed(save=True)
             return True
+
+    def hold(self, job_id: str, held: bool) -> bool:
+        """Pause one download, or let it go on. A running one stops and waits, keeping what it has.
+
+        One that is finishing (being cut or tagged) is all but done, so it is left to finish.
+        """
+        with self._wake:
+            job = self._find(job_id)
+            if job is None or job.state not in ("waiting", "downloading"):
+                return False
+            job.held = held
+            running = self._running.get(job.id)
+            if held and running is not None:
+                running.cancel()
+            self._changed(save=True)
+            self._wake.notify_all()
+            return True
+
+    def pause_all(self, paused: bool) -> None:
+        """"Pause all": nothing new starts, and running downloads stop and wait, keeping what they have."""
+        with self._wake:
+            self.paused = paused
+            if paused:
+                for running in self._running.values():
+                    running.cancel()
+            self._changed()
+            self._wake.notify_all()
+
+    def move(self, job_id: str, where: str) -> bool:
+        """Move a waiting download "up", "down", to the "top" (next) or the "bottom" of those waiting."""
+        with self._wake:
+            job = self._find(job_id)
+            if job is None or job.state != "waiting":
+                return False
+            waiting = [j for j in self._jobs if j.state == "waiting"]
+            at = waiting.index(job)
+            to = {"up": at - 1, "down": at + 1, "top": 0, "bottom": len(waiting) - 1}.get(where)
+            if to is None:
+                return False
+            to = max(0, min(to, len(waiting) - 1))
+            if to != at:
+                other = waiting[to]
+                self._jobs.remove(job)
+                place = self._jobs.index(other)
+                self._jobs.insert(place if to < at else place + 1, job)
+                self._changed(save=True)
+                self._wake.notify_all()
+            return True
+
+    def wake(self) -> None:
+        """Look again at what can start, such as after "Downloads at once" changed."""
+        with self._wake:
+            self._wake.notify_all()
 
     def clear_finished(self) -> int:
         """Take every finished download off the list. Failed ones stay, so they can be tried again."""
@@ -275,10 +341,12 @@ class Queue:
             self._thread.start()
 
     def _next(self) -> tuple[Job | None, float | None]:
-        """The download to start now, or how long to wait (None: until something is added)."""
-        waiting = [job for job in self._jobs if job.state == "waiting"]
-        if not waiting:
+        """The download to start now, or how long to wait (None: until something changes)."""
+        waiting = [job for job in self._jobs if job.state == "waiting" and not job.held]
+        if not waiting or self.paused:
             return None, None
+        if sum(1 for job in self._jobs if job.state in ACTIVE) >= max(1, self.at_once()):
+            return None, None  # a running one finishing wakes the queue
         if self.held():
             return None, HELD_WAIT
         # A paused download holds up the whole queue: the site that asked for a
@@ -317,11 +385,19 @@ class Queue:
                     self._wake.wait(wait)
                     job, wait = self._next()
                 job.state, job.retry_at = "downloading", None
-                self._current_id = job.id
-                self._changed(save=True)
-            self.run_one(job)
-            with self._lock:
+                # Starts are spaced out too, so several at once do not look like a flood.
                 self._rest_until = self._clock() + GAP_SECONDS
+                self._changed(save=True)
+            threading.Thread(target=self._run, args=(job,), name=f"frostbyte-download-{job.id}", daemon=True).start()
+
+    def _run(self, job: Job) -> None:
+        try:
+            self.run_one(job)
+        finally:
+            with self._wake:
+                self._running.pop(job.id, None)
+                self._rest_until = max(self._rest_until, self._clock() + GAP_SECONDS)
+                self._wake.notify_all()
 
     def run_one(self, job: Job) -> None:
         """Run one download to the end. Public so the tests can run it without the thread."""
@@ -338,7 +414,7 @@ class Queue:
         # The screens asked about files in the way before it was added, but one
         # may have turned up since. Only Replace lets it be overwritten.
         keep = [Path(c["target"]) for c in job.chapters if not c.get("replace")] if job.chapters else []
-        if not job.chapters and not job.replace:
+        if not job.chapters and not job.replace and not job.started:
             keep = [Path(job.target)]
         there = library.in_the_way(keep, library.extension(plan))
         if there is not None:
@@ -360,7 +436,13 @@ class Queue:
         with self._lock:
             if self._find(job.id) is None:
                 return  # removed before it started
-            self._current = download
+            if job.held or self.paused:
+                # Paused while it was getting ready: it waits, as if it never started.
+                job.state = "waiting"
+                self._changed(save=True)
+                return
+            self._running[job.id] = download
+            job.started = True
 
         def report(progress: ytdlp.Progress) -> None:
             with self._lock:
@@ -370,11 +452,16 @@ class Queue:
 
         result = download.run(report)
         with self._lock:
-            self._current = None
-            if download.cancelled or self._find(job.id) is None:
-                self._current_id = None
+            self._running.pop(job.id, None)
+            if self._find(job.id) is None:
+                # Removed: what it had downloaded goes too.
                 self._changed(save=True)
                 shutil.rmtree(work, ignore_errors=True)
+                return
+            if download.cancelled:
+                # Paused: it waits with what it has, and yt-dlp carries on from there.
+                job.state, job.speed, job.eta, job.step = "waiting", None, None, None
+                self._changed(save=True)
                 return
         if result.errors or not result.file:
             problem = errors.from_download(result.errors or result.log[-5:])
@@ -436,6 +523,7 @@ class Queue:
                 return
             job.speed = job.eta = None
             job.step = None
+            job.held = False
             waits = RETRY_WAITS.get(problem.wait, ()) if problem is not None and problem.wait else ()
             if problem is None:
                 job.state, job.percent, job.file, job.problem = "done", 100.0, file, None
@@ -447,7 +535,6 @@ class Queue:
                 job.retries += 1
             else:
                 job.state, job.problem, job.retry_at = "failed", problem.as_dict(), None
-            self._current_id = None
             self._changed(save=True)
             if job.state in ("done", "failed"):
                 self._settled.append(
@@ -463,10 +550,10 @@ class Queue:
                 pass
 
     def shutdown(self) -> None:
-        """Stop the running download, if any. Called when FrostByte exits."""
+        """Stop the running downloads, if any. Called when FrostByte exits."""
         with self._lock:
-            if self._current is not None:
-                self._current.cancel()
+            for running in self._running.values():
+                running.cancel()
 
     def running(self) -> bool:
         """True while a download is running (yt-dlp or ffmpeg is in use)."""

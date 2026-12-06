@@ -48,7 +48,7 @@ export function timeLeft(seconds: number): string {
 export function jobStatus(job: Job): string {
   switch (job.state) {
     case 'waiting':
-      return job.retry_at !== null ? 'Paused' : 'Waiting'
+      return job.held || job.retry_at !== null ? 'Paused' : 'Waiting'
     case 'downloading': {
       const parts = [`${Math.floor(job.percent)}%`]
       if (job.eta !== null) parts.push(timeLeft(job.eta))

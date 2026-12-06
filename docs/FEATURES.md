@@ -99,6 +99,10 @@ The rule: a switch that can never apply to what is being saved or to the site is
 ### Downloads list
 
 - Each download shows its title, what it is, a progress bar and its status.
+- **In the order they go.** Running downloads come first, then waiting ones in the order they will start, then saved and failed ones, newest first.
+- **Pause all** stops what is running and starts nothing new until **Resume all**; a note says the downloads are paused. Paused downloads keep what they have, and yt-dlp carries on from there.
+- **Pause** on one waiting or running download does the same for just that one: it keeps its place, shows "Paused", and the next one goes instead until **Resume**. One that is being finished (cut or tagged) is all but done, so it is left to finish. Pausing lasts until FrostByte closes.
+- **Move up**, **Move down** and **Download next** change the order of waiting downloads.
 - **A failed download** shows what happened, what to do, a Try again button where retrying can help, Remove, and a Details link with the raw error.
 - **Paused, trying again by itself.** When a site says FrostByte is asking too often, or cannot be reached, the download pauses and tries again by itself: after 2, 10 and 30 minutes for a site that asked to slow down, and after 30 seconds, 2 and 10 minutes when the connection dropped. It keeps its place, and the downloads after it wait too. It shows why, when it goes on and which try it is, with **Try now**, **Cancel** and Details. After the third try it fails with Try again.
 - **Waiting for room.** Before each download FrostByte looks at the drive again. With less than 500 MB free it pauses instead of filling the drive: "Waiting for room on C:", how to make room, and that it carries on by itself; it looks again every minute. A drive that fills up during a download waits the same way. One notification says the downloads are paused.
@@ -144,6 +148,7 @@ Opened from the header.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
 - **Port**.
+- **Downloads at once:** 1 to 5, 1 at first. More finish a long list sooner on a fast connection, but sites may ask FrostByte to slow down. Only the computer can change it.
 - **Notifications:** "Tell me when downloads finish", on at first. Once the Downloads list has nothing left waiting or running, one notification on the computer sums up what just finished, instead of one per file: "Download finished", "5 downloads finished", "A download failed" with what went wrong, or "3 saved, 1 failed". Watched channels and playlists say when they find something new the same way.
   - The packaged app shows them through its icon next to the clock, as Windows notifications, with no browser open.
   - Running from the source code there is no icon, so the page on the computer shows them as browser notifications while it is open. With the switch on, the section offers "Allow notifications in this browser", or says when the browser is blocking them.

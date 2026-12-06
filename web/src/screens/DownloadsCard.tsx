@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LookupFailed, NOT_ANSWERING, type Job, type Problem } from '../api.ts'
+import { LookupFailed, NOT_ANSWERING, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
 import { jobLine, jobPercent, jobStatus, pausedWords } from '../lookup/progress.ts'
@@ -13,6 +13,12 @@ interface DownloadsCardProps {
   onClearFinished: () => Promise<void>
   /** Open the file manager at a saved file. Left out where that cannot be done, such as on a phone. */
   onShow?: (id: string) => Promise<void>
+  /** "Pause all" is on. */
+  paused: boolean
+  onPauseAll: (paused: boolean) => Promise<void>
+  /** Pause one download, or let it go on. */
+  onHold: (id: string, held: boolean) => Promise<void>
+  onMove: (id: string, where: MoveTo) => Promise<void>
 }
 
 type Filter = 'all' | 'going' | 'failed' | 'done'
@@ -31,10 +37,37 @@ function filterOf(job: Job): Filter {
   return job.state === 'failed' ? 'failed' : job.state === 'done' ? 'done' : 'going'
 }
 
-/** The Downloads list: newest first, with live progress and friendly failures. */
-export function DownloadsCard({ downloads, onRetry, onRemove, onClearFinished, onShow }: DownloadsCardProps) {
+/**
+ * The order the list shows: running ones, then waiting ones in the order they
+ * go, then saved and failed ones newest first.
+ */
+export function listOrder(downloads: Job[]): Job[] {
+  const running = downloads.filter((job) => job.state === 'downloading' || job.state === 'finishing')
+  const waiting = downloads.filter((job) => job.state === 'waiting')
+  const ended = downloads.filter((job) => job.state === 'done' || job.state === 'failed').reverse()
+  return [...running, ...waiting, ...ended]
+}
+
+/**
+ * The Downloads list: what is running and what waits, in the order they go,
+ * then what has finished, newest first. Live progress, friendly failures, and
+ * Pause all, Pause, Move up and Move down to say what goes when.
+ */
+export function DownloadsCard({
+  downloads,
+  onRetry,
+  onRemove,
+  onClearFinished,
+  onShow,
+  paused,
+  onPauseAll,
+  onHold,
+  onMove,
+}: DownloadsCardProps) {
   const [problem, setProblem] = useState<Problem | null>(null)
-  const newestFirst = [...downloads].reverse()
+  const ordered = listOrder(downloads)
+  const waiting = ordered.filter((job) => job.state === 'waiting')
+  const unfinished = downloads.some((job) => job.state === 'waiting' || job.state === 'downloading')
   const finished = downloads.filter((job) => job.state === 'done').length
   const [chosen, setChosen] = useState<Filter>('all')
   const chips = downloads.length > FILTER_FROM
@@ -42,7 +75,7 @@ export function DownloadsCard({ downloads, onRetry, onRemove, onClearFinished, o
   for (const job of downloads) counts[filterOf(job)] += 1
   // Once the list is short again, or the chosen kind runs out, it shows them all.
   const filter = chips && counts[chosen] > 0 ? chosen : 'all'
-  const shown = filter === 'all' ? newestFirst : newestFirst.filter((job) => filterOf(job) === filter)
+  const shown = filter === 'all' ? ordered : ordered.filter((job) => filterOf(job) === filter)
 
   async function act(run: () => Promise<void>) {
     setProblem(null)
@@ -59,6 +92,16 @@ export function DownloadsCard({ downloads, onRetry, onRemove, onClearFinished, o
         <h2 id="downloads-title" className="panel-title">
           Downloads
         </h2>
+        {(unfinished || paused) && (
+          <button
+            type="button"
+            className="link-button downloads-pause"
+            aria-pressed={paused}
+            onClick={() => void act(() => onPauseAll(!paused))}
+          >
+            {paused ? 'Resume all' : 'Pause all'}
+          </button>
+        )}
         {finished > 0 && (
           <button
             type="button"
@@ -75,7 +118,12 @@ export function DownloadsCard({ downloads, onRetry, onRemove, onClearFinished, o
           {problem.what}. {problem.todo}
         </p>
       )}
-      {newestFirst.length === 0 && <p className="note">Nothing yet. Downloads show here with their progress.</p>}
+      {paused && (
+        <p className="note tone-warn" role="status">
+          Downloads are paused. Nothing starts until you press Resume all, and paused ones carry on from where they stopped.
+        </p>
+      )}
+      {ordered.length === 0 && <p className="note">Nothing yet. Downloads show here with their progress.</p>}
       {chips && (
         <div className="chip-picks chip-picks-small downloads-filter" role="group" aria-label="Show">
           {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
@@ -99,6 +147,9 @@ export function DownloadsCard({ downloads, onRetry, onRemove, onClearFinished, o
             onRetry={() => void act(() => onRetry(job.id))}
             onRemove={() => void act(() => onRemove(job.id))}
             onShow={onShow && (() => onShow(job.id))}
+            onHold={(held) => void act(() => onHold(job.id, held))}
+            onMove={(where) => void act(() => onMove(job.id, where))}
+            place={job.state === 'waiting' ? { at: waiting.indexOf(job), of: waiting.length } : null}
           />
         ))}
       </ul>
@@ -111,16 +162,21 @@ interface DownloadRowProps {
   onRetry: () => void
   onRemove: () => void
   onShow?: () => Promise<void>
+  onHold: (held: boolean) => void
+  onMove: (where: MoveTo) => void
+  /** Where a waiting one is among those waiting, counting from 0. */
+  place: { at: number; of: number } | null
 }
 
-function DownloadRow({ job, onRetry, onRemove, onShow }: DownloadRowProps) {
+function DownloadRow({ job, onRetry, onRemove, onShow, onHold, onMove, place }: DownloadRowProps) {
   const [showDetails, setShowDetails] = useState(false)
   const [showProblem, setShowProblem] = useState<string | null>(null)
   const failed = job.state === 'failed'
   const paused = pausedWords(job)
   const active = job.state === 'waiting' || job.state === 'downloading' || job.state === 'finishing'
   const percent = jobPercent(job)
-  const tone = failed ? 'bad' : job.state === 'done' ? 'ok' : paused ? 'warn' : 'accent'
+  const tone = failed ? 'bad' : job.state === 'done' ? 'ok' : paused || job.held ? 'warn' : 'accent'
+  const canHold = job.state === 'waiting' || job.state === 'downloading'
 
   return (
     <li className="download">
@@ -208,6 +264,31 @@ function DownloadRow({ job, onRetry, onRemove, onShow }: DownloadRowProps) {
 
       {!failed && !paused && (
         <div className="download-actions">
+          {place && place.at > 0 && !job.held && (
+            <button type="button" className="link-button" aria-label={`Download next: ${job.title}`} onClick={() => onMove('top')}>
+              Download next
+            </button>
+          )}
+          {place && place.at > 0 && (
+            <button type="button" className="link-button" aria-label={`Move up: ${job.title}`} onClick={() => onMove('up')}>
+              Move up
+            </button>
+          )}
+          {place && place.at < place.of - 1 && (
+            <button type="button" className="link-button" aria-label={`Move down: ${job.title}`} onClick={() => onMove('down')}>
+              Move down
+            </button>
+          )}
+          {canHold && (
+            <button
+              type="button"
+              className="link-button"
+              aria-label={`${job.held ? 'Resume' : 'Pause'}: ${job.title}`}
+              onClick={() => onHold(!job.held)}
+            >
+              {job.held ? 'Resume' : 'Pause'}
+            </button>
+          )}
           {onShow && job.state === 'done' && job.file && (
             <button
               type="button"

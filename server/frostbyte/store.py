@@ -21,10 +21,12 @@ MIN_PORT = 1024
 MAX_PORT = 65535
 
 THEMES = ("color", "mono")
+MAX_AT_ONCE = 5
 
 # signin_browser:   the browser whose sign-ins yt-dlp uses (see browsers.py), or None.
 # check_updates:    look for a newer FrostByte once a day (see releases.py).
 # auto_update_tools: fetch newer helper tools by themselves, while nothing is downloading (see tools.py).
+# downloads_at_once: how many downloads run at the same time (1 to MAX_AT_ONCE).
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
 _DEFAULTS: dict = {
@@ -34,6 +36,7 @@ _DEFAULTS: dict = {
     "check_updates": True,
     "auto_update_tools": True,
     "notifications": True,
+    "downloads_at_once": 1,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,
@@ -48,6 +51,10 @@ def settings_path() -> Path:
 
 def valid_port(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and MIN_PORT <= value <= MAX_PORT
+
+
+def valid_at_once(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_AT_ONCE
 
 
 def load_settings() -> dict:
@@ -67,6 +74,8 @@ def load_settings() -> dict:
         settings["theme"] = saved["theme"]
     if isinstance(saved, dict) and saved.get("signin_browser") in browsers.KEYS:
         settings["signin_browser"] = saved["signin_browser"]
+    if isinstance(saved, dict) and valid_at_once(saved.get("downloads_at_once")):
+        settings["downloads_at_once"] = saved["downloads_at_once"]
     if isinstance(saved, dict) and isinstance(saved.get("notifications"), bool):
         settings["notifications"] = saved["notifications"]
     if isinstance(saved, dict) and isinstance(saved.get("auto_update_tools"), bool):

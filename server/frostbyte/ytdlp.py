@@ -8,8 +8,11 @@ for the person using FrostByte.
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -393,6 +396,8 @@ class Download:
                     encoding="utf-8",
                     errors="replace",
                     creationflags=_NO_WINDOW,
+                    # Its own group, so Cancel and Pause can stop it and what it started.
+                    start_new_session=sys.platform != "win32",
                 )
             except OSError as error:
                 reader.progress.errors.append(f"ERROR: yt-dlp would not start: {error}")
@@ -413,4 +418,28 @@ class Download:
         with self._lock:
             self.cancelled = True
             if self._process and self._process.poll() is None:
-                self._process.kill()
+                stop_tree(self._process)
+
+
+def stop_tree(process: subprocess.Popen) -> None:
+    """Stop a program and every program it started.
+
+    yt-dlp's own program unpacks itself and runs as a second process, which
+    starts ffmpeg in turn. Stopping only the first leaves the download going.
+    """
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            capture_output=True,
+            creationflags=_NO_WINDOW,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+        except OSError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass

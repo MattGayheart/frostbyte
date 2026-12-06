@@ -114,6 +114,9 @@ export interface Settings {
   auto_update_tools: boolean
   /** Say when downloads finish, and when watched channels have something new. */
   notifications: boolean
+  /** How many downloads run at the same time, from 1 to max_at_once. */
+  downloads_at_once: number
+  max_at_once: number
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -152,6 +155,7 @@ export function saveSettings(change: {
   check_updates?: boolean
   auto_update_tools?: boolean
   notifications?: boolean
+  downloads_at_once?: number
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string
 }): Promise<Settings> {
@@ -442,7 +446,17 @@ export interface Job {
   /** How many times it has tried again by itself. */
   retries: number
   problem: Problem | null
+  /** Paused by the person: it keeps its place and does not start until resumed. */
+  held: boolean
 }
+
+/** The Downloads list, and whether "Pause all" is on. */
+export interface DownloadsAnswer {
+  downloads: Job[]
+  paused: boolean
+}
+
+export type MoveTo = 'up' | 'down' | 'top' | 'bottom'
 
 /** Send a request and return its JSON, or throw LookupFailed with the server's explanation. */
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -486,8 +500,23 @@ export function commandFor(plan: DownloadPlan): Promise<{ command: string; video
   return call('/api/downloads/command', asJson(plan))
 }
 
-export function getDownloads(): Promise<{ downloads: Job[] }> {
+export function getDownloads(): Promise<DownloadsAnswer> {
   return call('/api/downloads')
+}
+
+/** "Pause all" and "Resume all". Paused downloads keep what they have. */
+export function pauseQueue(paused: boolean): Promise<DownloadsAnswer> {
+  return call('/api/downloads/queue', { ...asJson({ paused }), method: 'PUT' })
+}
+
+/** Pause one download, or let it go on. */
+export function holdDownload(id: string, held: boolean): Promise<DownloadsAnswer> {
+  return call(`/api/downloads/${encodeURIComponent(id)}/${held ? 'pause' : 'resume'}`, { method: 'POST' })
+}
+
+/** Move a waiting download up or down the list, or to the top so it goes next. */
+export function moveDownload(id: string, where: MoveTo): Promise<DownloadsAnswer> {
+  return call(`/api/downloads/${encodeURIComponent(id)}/move`, asJson({ where }))
 }
 
 export function retryDownload(id: string): Promise<{ downloads: Job[] }> {

@@ -759,3 +759,191 @@ def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path,
     queue.add(*plans.check(plan, tmp_path))
     queue.run_one(queue._jobs[1])
     assert ffmpeg.commands == []
+
+
+# --- Queue control ----------------------------------------------------------
+
+
+def three_waiting(tmp_path: Path) -> jobs.Queue:
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    for number in range(3):
+        queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}{number}", title=f"Video {number}", name=f"Video {number}")])
+    return queue
+
+
+def titles(queue: jobs.Queue) -> list[str]:
+    return [job["title"] for job in queue.snapshot()]
+
+
+def test_several_downloads_run_at_once_when_settings_say_so(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    first, second, third = queue._jobs
+    first.state = "downloading"
+    assert queue._next() == (None, None)  # one at a time: the second waits for the first
+    queue.at_once = lambda: 2
+    assert queue._next() == (second, None)
+    second.state = "downloading"
+    assert queue._next() == (None, None)
+
+
+def test_pause_all_starts_nothing_until_resumed(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    queue.pause_all(True)
+    assert queue._next() == (None, None)
+    queue.pause_all(False)
+    assert queue._next() == (queue._jobs[0], None)
+
+
+def test_pause_all_stops_running_downloads_and_they_wait_with_what_they_have(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    running = FakeDownload([])
+    queue._running[job.id] = running
+    job.state = "downloading"
+    queue.pause_all(True)
+    assert running.cancelled
+    assert queue.snapshot()[0]["state"] == "downloading"  # until yt-dlp stops
+
+    class Paused(FakeDownload):
+        def run(self, on_progress) -> ytdlp.Progress:
+            self.cancelled = True  # stopped by Pause all, part of the way through
+            return ytdlp.Progress(phase="downloading", percent=40.0)
+
+    queue._runner = Paused
+    queue.pause_all(False)
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "waiting"
+    assert queue.snapshot()[0]["problem"] is None
+
+
+def test_a_download_paused_while_getting_ready_does_not_start(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    queue.pause_all(True)
+    job.state = "downloading"
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "waiting"
+    assert FakeDownload.commands  # the command was made, but never run
+    assert job.id not in queue._running
+
+
+def test_one_download_can_be_paused_and_the_next_goes_instead(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    first, second, _ = queue._jobs
+    assert queue.hold(first.id, True)
+    assert queue.snapshot()[0]["held"] is True
+    assert queue._next() == (second, None)
+    assert queue.hold(first.id, False)
+    assert queue._next() == (first, None)
+
+
+def test_pausing_a_running_download_stops_it(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    running = FakeDownload([])
+    queue._running[job.id] = running
+    job.state = "downloading"
+    assert queue.hold(job.id, True)
+    assert running.cancelled
+
+
+def test_only_waiting_or_downloading_ones_can_be_paused(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    done, finishing, _ = queue._jobs
+    queue.run_one(done)
+    finishing.state = "finishing"
+    assert not queue.hold(done.id, True)
+    assert not queue.hold(finishing.id, True)
+    assert not queue.hold("nothing", True)
+
+
+def test_a_finished_download_is_no_longer_paused(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    queue.hold(job.id, True)
+    queue.hold(job.id, False)
+    job.held = True  # paused just as it finished
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "waiting"  # held before it ran: it waits
+    job.held = False
+    queue.run_one(job)
+    assert queue.snapshot()[0]["held"] is False
+
+
+@pytest.mark.parametrize(
+    ("which", "where", "order"),
+    [
+        (2, "up", ["Video 0", "Video 2", "Video 1"]),
+        (0, "down", ["Video 1", "Video 0", "Video 2"]),
+        (2, "top", ["Video 2", "Video 0", "Video 1"]),
+        (0, "bottom", ["Video 1", "Video 2", "Video 0"]),
+        (0, "up", ["Video 0", "Video 1", "Video 2"]),  # already first
+        (2, "down", ["Video 0", "Video 1", "Video 2"]),  # already last
+    ],
+)
+def test_a_waiting_download_moves_up_and_down_the_list(tmp_path: Path, fake_downloads, which: int, where: str, order: list[str]):
+    queue = three_waiting(tmp_path)
+    assert queue.move(queue._jobs[which].id, where)
+    assert titles(queue) == order
+    assert [job["title"] for job in store.load_downloads()] == order
+
+
+def test_moving_to_the_top_skips_past_finished_downloads(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    first, second, third = queue._jobs
+    queue.run_one(first)
+    assert queue.move(third.id, "top")
+    assert titles(queue) == ["Video 0", "Video 2", "Video 1"]
+    assert queue._next() == (third, None)
+    assert not queue.move(first.id, "up")  # done: it does not move
+    assert not queue.move(third.id, "sideways")
+
+
+def test_queue_control_through_the_api(client: TestClient):
+    for number in range(3):
+        client.post("/api/downloads", json=plan_json(items=[{"url": f"{VIDEO}{number}", "title": f"Video {number}", "name": f"Video {number}"}]))
+    first, second, third = (job["id"] for job in client.get("/api/downloads").json()["downloads"])
+    assert client.get("/api/downloads").json()["paused"] is False
+
+    assert client.put("/api/downloads/queue", json={"paused": True}).json()["paused"] is True
+    assert client.app.state.queue.paused
+    assert client.put("/api/downloads/queue", json={"paused": False}).json()["paused"] is False
+
+    held = client.post(f"/api/downloads/{first}/pause").json()["downloads"][0]
+    assert held["held"] is True
+    assert client.post(f"/api/downloads/{first}/resume").json()["downloads"][0]["held"] is False
+    assert client.post("/api/downloads/nothing/pause").status_code == 404
+    assert client.post("/api/downloads/nothing/resume").status_code == 404
+
+    moved = client.post(f"/api/downloads/{third}/move", json={"where": "top"}).json()["downloads"]
+    assert [job["id"] for job in moved] == [third, first, second]
+    assert client.post(f"/api/downloads/{third}/move", json={"where": "sideways"}).status_code == 422
+    assert client.post("/api/downloads/nothing/move", json={"where": "up"}).status_code == 404
+
+
+def test_a_download_paused_just_as_its_file_was_saved_goes_on_without_that_file_in_the_way(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    file = Path(f"{job.target}.mp4")
+
+    class PausedAtTheEnd(FakeDownload):
+        def run(self, on_progress) -> ytdlp.Progress:
+            file.write_bytes(b"video")  # yt-dlp saved the file, then the pause stopped it
+            self.cancelled = True
+            return ytdlp.Progress(phase="downloading", percent=99.0)
+
+    queue._runner = PausedAtTheEnd
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "waiting"
+
+    queue._runner = FakeDownload
+    FakeDownload.outcome = {"file": str(file)}
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "done"
+
+
+def test_pausing_does_not_last_past_a_restart(tmp_path: Path, fake_downloads):
+    first = three_waiting(tmp_path)
+    first.hold(first._jobs[0].id, True)
+    second = jobs.Queue(runner=FakeDownload, autostart=False)
+    assert second.snapshot()[0]["held"] is False

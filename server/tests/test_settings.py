@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None,
+        "update_dismissed": None, "downloads_at_once": 1,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -59,6 +59,8 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "check_updates": True,
         "auto_update_tools": True,
         "notifications": True,
+        "downloads_at_once": 1,
+        "max_at_once": store.MAX_AT_ONCE,
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
         "default_port": 8787,
@@ -186,3 +188,20 @@ def test_keeping_helper_tools_up_to_date_can_be_turned_off_and_on(no_web: Path):
     assert Counting.asked == 0
     client.put("/api/settings", json={"auto_update_tools": True})
     assert Counting.asked == 1  # turning it on looks without waiting a day
+
+
+def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
+    client = client_for(create_app(web_dir=no_web, port=8787))
+    assert client.put("/api/settings", json={"downloads_at_once": 3}).json()["downloads_at_once"] == 3
+    assert store.load_settings()["downloads_at_once"] == 3
+    assert client.app.state.queue.at_once() == 3
+    for bad in (0, store.MAX_AT_ONCE + 1, "two"):
+        response = client.put("/api/settings", json={"downloads_at_once": bad})
+        assert response.status_code == 422
+    assert store.load_settings()["downloads_at_once"] == 3
+
+
+def test_a_bad_downloads_at_once_in_the_file_goes_back_to_one():
+    store.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    store.settings_path().write_text('{"downloads_at_once": 40}', encoding="utf-8")
+    assert store.load_settings()["downloads_at_once"] == 1

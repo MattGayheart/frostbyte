@@ -146,8 +146,18 @@ class SettingsChange(BaseModel):
     auto_update_tools: bool | None = None
     # Say when downloads finish, and when watched channels have something new.
     notifications: bool | None = None
+    # How many downloads run at the same time.
+    downloads_at_once: int | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
     dismiss_update: str | None = None
+
+
+class QueueChange(BaseModel):
+    paused: bool
+
+
+class MoveDownload(BaseModel):
+    where: Literal["up", "down", "top", "bottom"]
 
 
 class NewPlace(BaseModel):
@@ -209,6 +219,8 @@ def settings_report(running_port: int) -> dict:
         "check_updates": settings["check_updates"],
         "auto_update_tools": settings["auto_update_tools"],
         "notifications": settings["notifications"],
+        "downloads_at_once": settings["downloads_at_once"],
+        "max_at_once": store.MAX_AT_ONCE,
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
@@ -246,6 +258,7 @@ def create_app(
     app.state.update_check = update_check or releases.UpdateCheck()
     # No download starts while a helper tool is being replaced.
     app.state.queue.held = lambda: app.state.fetcher.running
+    app.state.queue.at_once = lambda: store.load_settings()["downloads_at_once"]
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
     app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
@@ -451,9 +464,37 @@ def create_app(
         """Forget the new videos waiting on the Watching page."""
         return _watch_or_404(app.state.watcher.dismiss(watch_id))
 
+    def _queue_report() -> dict:
+        return {"downloads": app.state.queue.snapshot(), "paused": app.state.queue.paused}
+
     @app.get("/api/downloads")
     def list_downloads() -> dict:
-        return {"downloads": app.state.queue.snapshot()}
+        return _queue_report()
+
+    @app.put("/api/downloads/queue")
+    def pause_queue(change: QueueChange) -> dict:
+        """"Pause all" and "Resume all". Paused downloads keep what they have."""
+        app.state.queue.pause_all(change.paused)
+        return _queue_report()
+
+    @app.post("/api/downloads/{job_id}/pause")
+    def pause_download(job_id: str) -> dict:
+        if not app.state.queue.hold(job_id, True):
+            raise HTTPException(status_code=404, detail="There is no waiting or running download with that id.")
+        return _queue_report()
+
+    @app.post("/api/downloads/{job_id}/resume")
+    def resume_download(job_id: str) -> dict:
+        if not app.state.queue.hold(job_id, False):
+            raise HTTPException(status_code=404, detail="There is no waiting or running download with that id.")
+        return _queue_report()
+
+    @app.post("/api/downloads/{job_id}/move")
+    def move_download(job_id: str, change: MoveDownload) -> dict:
+        """Move a waiting download up or down the list, or to the top so it goes next."""
+        if not app.state.queue.move(job_id, change.where):
+            raise HTTPException(status_code=404, detail="There is no waiting download with that id.")
+        return _queue_report()
 
     @app.post("/api/downloads/clear")
     def clear_finished() -> dict:
@@ -538,7 +579,7 @@ def create_app(
             while not await request.is_disconnected():
                 if downloads.version != seen:
                     seen = downloads.version
-                    yield f"data: {json.dumps({'downloads': downloads.snapshot()})}\n\n"
+                    yield f"data: {json.dumps({'downloads': downloads.snapshot(), 'paused': downloads.paused})}\n\n"
                     quiet = 0
                 else:
                     quiet += 1
@@ -570,6 +611,12 @@ def create_app(
             # They show on the computer, so only it decides.
             _only_here(request)
             store.save_settings({"notifications": change.notifications})
+        if change.downloads_at_once is not None:
+            _only_here(request)
+            if not store.valid_at_once(change.downloads_at_once):
+                raise HTTPException(status_code=422, detail=f"Choose from 1 to {store.MAX_AT_ONCE} downloads at once.")
+            store.save_settings({"downloads_at_once": change.downloads_at_once})
+            app.state.queue.wake()
         if change.auto_update_tools is not None:
             _only_here(request)
             store.save_settings({"auto_update_tools": change.auto_update_tools})

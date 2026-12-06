@@ -281,3 +281,39 @@ def test_problems_signing_in_could_fix_say_what_to_do_once_signed_in(what: str, 
 
 def test_other_problems_are_not_changed_by_signing_in():
     assert errors.for_signin(errors.TIMED_OUT, "Firefox") is errors.TIMED_OUT
+
+
+class StillRunning:
+    pid = 4242
+
+    def __init__(self) -> None:
+        self.killed = False
+
+    def poll(self):
+        return None
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+def test_cancel_stops_yt_dlp_and_what_it_started_on_windows(monkeypatch):
+    asked: list[list[str]] = []
+    monkeypatch.setattr(ytdlp.sys, "platform", "win32")
+    monkeypatch.setattr(ytdlp.subprocess, "run", lambda command, **_: asked.append(command))
+    download = ytdlp.Download(["yt-dlp"])
+    process = StillRunning()
+    download._process = process
+    download.cancel()
+    assert download.cancelled
+    assert asked == [["taskkill", "/T", "/F", "/PID", "4242"]]
+    assert process.killed
+
+
+def test_cancel_stops_the_whole_group_elsewhere(monkeypatch):
+    stopped: list[int] = []
+    monkeypatch.setattr(ytdlp.sys, "platform", "linux")
+    monkeypatch.setattr(ytdlp.os, "killpg", lambda group, _signal: stopped.append(group), raising=False)
+    download = ytdlp.Download(["yt-dlp"])
+    download._process = StillRunning()
+    download.cancel()
+    assert stopped == [4242]

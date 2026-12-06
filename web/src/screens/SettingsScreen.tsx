@@ -5,6 +5,7 @@ import type { Extras } from '../lookup/extras.ts'
 import { prepare, READ_AT_ONCE, slowReading, type DetailsCache, type Naming, type Reading } from '../lookup/plan.ts'
 import { cleanLink, itemWords, sizeScale } from '../lookup/words.ts'
 import { needsDetails, type Edits, type TagEdits } from '../naming/naming.ts'
+import type { DownloadsState } from '../useDownloads.ts'
 import type { Memory } from '../useMemory.ts'
 import { ChooseCard } from './ChooseCard.tsx'
 import { DownloadsCard } from './DownloadsCard.tsx'
@@ -31,6 +32,8 @@ interface SettingsScreenProps {
   onRetry: (id: string) => Promise<void>
   onRemove: (id: string) => Promise<void>
   onClearFinished: () => Promise<void>
+  /** Pause all, and pausing and moving one download. */
+  queue: Pick<DownloadsState, 'paused' | 'pauseAll' | 'hold' | 'move'>
   /** Open the file manager at a saved file. Only on the computer FrostByte runs on. */
   onShowFile?: (id: string) => Promise<void>
   /** A link to put in the link box and look up, such as from Saved files' "Download again". A new key asks again. */
@@ -58,6 +61,7 @@ export function SettingsScreen({
   onRetry,
   onRemove,
   onClearFinished,
+  queue,
   onShowFile,
   onStarted,
   onShowDownloads,
@@ -293,6 +297,10 @@ export function SettingsScreen({
                 onRemove={onRemove}
                 onClearFinished={onClearFinished}
                 onShow={onShowFile}
+                paused={queue.paused}
+                onPauseAll={queue.pauseAll}
+                onHold={queue.hold}
+                onMove={queue.move}
               />
             )}
           </aside>

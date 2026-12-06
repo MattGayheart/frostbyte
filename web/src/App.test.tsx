@@ -66,6 +66,8 @@ const SETTINGS: Settings = {
   check_updates: true,
   auto_update_tools: true,
   notifications: true,
+  downloads_at_once: 1,
+  max_at_once: 5,
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
     { key: 'chrome', name: 'Chrome', found: true, easy: false },
@@ -152,6 +154,7 @@ const OFF_NETWORK: NetworkState = {
  */
 function serverAnswers(health: Health, options: ServerOptions = {}) {
   let settings = options.settings ?? SETTINGS
+  let queuePaused = false
   const onSave = options.onSave ?? ((body) => json({ ...settings, ...body }))
   const onLookup = options.onLookup ?? (() => json({ detail: { what: 'No lookup prepared', todo: '', details: '', retry: false } }, 502))
   const memory = options.memory ?? freshMemory()
@@ -188,6 +191,11 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
           port?: number
           theme?: 'color' | 'mono'
           signin_browser?: string | null
+          downloads_at_once?: number
+        }
+        if (change.downloads_at_once !== undefined) {
+          settings = { ...settings, downloads_at_once: change.downloads_at_once }
+          return json(settings)
         }
         if ('signin_browser' in change) {
           settings = { ...settings, signin_browser: change.signin_browser ?? null }
@@ -261,7 +269,30 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
     if (path.startsWith('/api/notifications')) {
       return json(options.notifications?.() ?? { system: false, latest: 0, events: [] })
     }
-    if (path === '/api/downloads') return json({ downloads })
+    if (path === '/api/downloads') return json({ downloads, paused: queuePaused })
+    if (path === '/api/downloads/queue') {
+      queuePaused = (JSON.parse(String(init?.body)) as { paused: boolean }).paused
+      return json({ downloads, paused: queuePaused })
+    }
+    const control = /^\/api\/downloads\/([^/]+)\/(pause|resume|move)$/.exec(path)
+    if (control) {
+      const one = downloads.find((d) => d.id === control[1])
+      if (!one) return json({ detail: 'There is no waiting download with that id.' }, 404)
+      if (control[2] !== 'move') one.held = control[2] === 'pause'
+      else {
+        const { where } = JSON.parse(String(init?.body)) as { where: string }
+        const waiting = downloads.filter((d) => d.state === 'waiting')
+        const at = waiting.indexOf(one)
+        const to = Math.max(0, Math.min(waiting.length - 1, { up: at - 1, down: at + 1, top: 0, bottom: waiting.length - 1 }[where] ?? at))
+        if (to !== at) {
+          const other = waiting[to]
+          downloads.splice(downloads.indexOf(one), 1)
+          const place = downloads.indexOf(other)
+          downloads.splice(to < at ? place : place + 1, 0, one)
+        }
+      }
+      return json({ downloads, paused: queuePaused })
+    }
     if (path === '/api/downloads/clear') {
       const done = downloads.filter((d) => d.state === 'done')
       for (const d of done) downloads.splice(downloads.indexOf(d), 1)
@@ -786,6 +817,7 @@ const job = (over: Partial<Job>): Job => ({
   retry_at: null,
   retries: 0,
   problem: null,
+  held: false,
   ...over,
 })
 
@@ -1637,6 +1669,69 @@ describe('the Downloads list', () => {
     expect(box.textContent).not.toContain('try 0 of 3')
   })
 
+  it('lists what runs and waits in the order it goes, then what finished, newest first', async () => {
+    const downloads = [
+      job({ id: 'a', title: 'Old saved', state: 'done', percent: 100 }),
+      job({ id: 'b', title: 'New saved', state: 'done', percent: 100 }),
+      job({ id: 'c', title: 'Second in line' }),
+      job({ id: 'd', title: 'Third in line' }),
+      job({ id: 'e', title: 'Running one', state: 'downloading', percent: 10 }),
+    ]
+    serverAnswers(READY, { downloads })
+    render(<App />)
+    await screen.findByText('Running one')
+    const titles = [...document.querySelectorAll('.download-title')].map((title) => title.textContent)
+    expect(titles).toEqual(['Running one', 'Second in line', 'Third in line', 'New saved', 'Old saved'])
+  })
+
+  it('pauses and resumes everything', async () => {
+    const downloads = [job({ id: 'a', title: 'Running one', state: 'downloading', percent: 10 }), job({ id: 'b', title: 'Next one' })]
+    const fetchMock = serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Pause all' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/downloads/queue', expect.objectContaining({ method: 'PUT', body: '{"paused":true}' }))
+    expect(await screen.findByText(/^Downloads are paused\. Nothing starts until you press Resume all/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Resume all' }))
+    await waitFor(() => expect(screen.queryByText(/^Downloads are paused/)).toBeNull())
+    expect(screen.getByRole('button', { name: 'Pause all' })).toBeTruthy()
+  })
+
+  it('pauses one download, and it waits until resumed', async () => {
+    const downloads = [job({ id: 'a', title: 'Running one', state: 'downloading', percent: 10 }), job({ id: 'b', title: 'Next one' })]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Pause: Next one' }))
+    expect(await screen.findByRole('button', { name: 'Resume: Next one' })).toBeTruthy()
+    expect(screen.getByText('Paused')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Resume: Next one' }))
+    expect(await screen.findByRole('button', { name: 'Pause: Next one' })).toBeTruthy()
+    expect(screen.getByText('Waiting')).toBeTruthy()
+    // A running one can be paused too; one that is finishing or finished cannot.
+    expect(screen.getByRole('button', { name: 'Pause: Running one' })).toBeTruthy()
+  })
+
+  it('moves a waiting download up, down, or to the front', async () => {
+    const downloads = [job({ id: 'a', title: 'First' }), job({ id: 'b', title: 'Second' }), job({ id: 'c', title: 'Third' })]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    const order = () => [...document.querySelectorAll('.download-title')].map((title) => title.textContent)
+    await screen.findByText('Third')
+    // The first cannot go up or next, and the last cannot go down.
+    expect(screen.queryByRole('button', { name: 'Move up: First' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download next: First' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move down: Third' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Download next: Third' }))
+    await waitFor(() => expect(order()).toEqual(['Third', 'First', 'Second']))
+    await user.click(screen.getByRole('button', { name: 'Move down: Third' }))
+    await waitFor(() => expect(order()).toEqual(['First', 'Third', 'Second']))
+    await user.click(screen.getByRole('button', { name: 'Move up: Second' }))
+    await waitFor(() => expect(order()).toEqual(['First', 'Second', 'Third']))
+  })
+
   it('clears finished downloads and keeps the rest', async () => {
     const downloads = [
       job({ id: 'a', title: 'Done one', state: 'done', percent: 100, file: 'C:\\Music\\Done one.mp3' }),
@@ -1696,7 +1791,7 @@ describe('the Downloads list', () => {
     const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
     expect(list()).toEqual(['Broken one'])
     await user.click(within(filters).getByRole('button', { name: 'In progress 2' }))
-    expect(list()).toEqual(['Another waiting one', 'Waiting one'])
+    expect(list()).toEqual(['Waiting one', 'Another waiting one']) // in the order they go
 
     // Once the failed one is tried again and gone, the list is short and shows everything.
     await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
@@ -2215,6 +2310,20 @@ describe('notifications', () => {
     vi.stubGlobal('Notification', Fake)
     return { Fake, shown }
   }
+
+  it('downloads at once can be changed on the computer', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const group = await screen.findByRole('group', { name: 'Downloads at once' })
+    const one = within(group).getByRole('button', { name: '1' })
+    await waitFor(() => expect(one.getAttribute('aria-pressed')).toBe('true'))
+    await user.click(within(group).getByRole('button', { name: '3' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":3}' }))
+    await waitFor(() => expect(within(group).getByRole('button', { name: '3' }).getAttribute('aria-pressed')).toBe('true'))
+    expect(one.getAttribute('aria-pressed')).toBe('false')
+  })
 
   it('are on at first, and can be turned off', async () => {
     const fetchMock = serverAnswers(READY)

@@ -37,7 +37,7 @@ function Main() {
   const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
   const ready = !!health?.ready
   useBrowserNotifications(!!health?.here)
-  const { downloads, refresh, retry, remove, clearFinished } = useDownloads(ready)
+  const { downloads, refresh, retry, remove, clearFinished, ...queue } = useDownloads(ready)
   const failed = failedCount(downloads)
   const savedCount = (downloads ?? []).filter((d) => d.state === 'done').length
 
@@ -120,6 +120,7 @@ function Main() {
                 onRetry={retry}
                 onRemove={remove}
                 onClearFinished={clearFinished}
+                queue={queue}
                 onShowFile={health.here ? showFile : undefined}
                 onStarted={refresh}
                 onShowDownloads={showDownloads}

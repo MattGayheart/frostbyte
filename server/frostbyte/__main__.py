@@ -141,7 +141,7 @@ def _phone_address(port: int):
     return address
 
 
-def _run_with_tray(server: uvicorn.Server, url: str, port: int) -> int:
+def _run_with_tray(server: uvicorn.Server, url: str, port: int, notifier=None) -> int:
     """Run the server in the background and the icon next to the clock in front, until Quit."""
     from . import tray
 
@@ -160,7 +160,13 @@ def _run_with_tray(server: uvicorn.Server, url: str, port: int) -> int:
     first_time = not store.settings_path().exists()
     if first_time:
         store.save_settings({})  # so the welcome note shows only once
-    tray.run(url, paths.web_dir() / "icon-192.png", _phone_address(port), first_time)
+    tray.run(
+        url,
+        paths.web_dir() / "icon-192.png",
+        _phone_address(port),
+        first_time,
+        notifier.attach if notifier is not None else None,
+    )
     server.should_exit = True
     thread.join(timeout=10)
     return 0
@@ -234,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         for address in network.addresses():
             print(f"Phones on your network can open http://{address.ip}:{port}")
     if with_tray:
-        return _run_with_tray(server, url, port)
+        return _run_with_tray(server, url, port, app.state.notifier)
     print("Leave this window open while you use it. Press Ctrl+C here to stop it.", flush=True)
     server.run()
     return 0

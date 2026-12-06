@@ -9,6 +9,7 @@ import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
 import { useDownloads } from './useDownloads.ts'
+import { useBrowserNotifications } from './useBrowserNotifications.ts'
 import { useHealth } from './useHealth.ts'
 import { useMemory } from './useMemory.ts'
 
@@ -34,6 +35,7 @@ function Main() {
   // A link from Saved files' "Download again", for the link box.
   const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
   const ready = !!health?.ready
+  useBrowserNotifications(!!health?.here)
   const { downloads, refresh, retry, remove, clearFinished } = useDownloads(ready)
   const failed = failedCount(downloads)
   const savedCount = (downloads ?? []).filter((d) => d.state === 'done').length

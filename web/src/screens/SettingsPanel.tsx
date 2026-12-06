@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings, type ToolStatus } from '../api.ts'
+import { getNotifications, getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings, type ToolStatus } from '../api.ts'
 import { THEMES } from '../theme/theme.ts'
+import { canNotify } from '../useBrowserNotifications.ts'
 import type { Memory } from '../useMemory.ts'
 import { ClearData } from './ClearData.tsx'
 import { PhoneAccess } from './PhoneAccess.tsx'
@@ -19,7 +20,7 @@ interface SettingsPanelProps {
 
 /**
  * The Settings panel, opened from the header: where files are saved,
- * Appearance, browser sign-in, phones and tablets, the port, new versions and the helper tools.
+ * Appearance, browser sign-in, phones and tablets, the port, notifications, new versions and the helper tools.
  */
 export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
@@ -62,6 +63,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <SigninSetting key={settingsCleared} here={health?.here ?? false} />
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
+      {health && <NotificationsSetting here={health.here} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
       <ClearData onCleared={cleared} />
@@ -337,7 +339,7 @@ function SettingSwitch({
   extra,
 }: {
   id: string
-  setting: 'check_updates' | 'auto_update_tools'
+  setting: 'check_updates' | 'auto_update_tools' | 'notifications'
   title: string
   sub: string
   here: boolean
@@ -408,5 +410,69 @@ function SettingSwitch({
         </p>
       )}
     </>
+  )
+}
+
+/**
+ * "Notifications": one on this computer when the Downloads list has finished,
+ * and when a watched channel has something new. They show through the icon next
+ * to the clock; without it, through this browser, which has to allow them first.
+ */
+function NotificationsSetting({ here }: { here: boolean }) {
+  const [system, setSystem] = useState<boolean | null>(null)
+  const [permission, setPermission] = useState<NotificationPermission | null>(canNotify() ? Notification.permission : null)
+
+  useEffect(() => {
+    let alive = true
+    getNotifications()
+      .then((answer) => alive && setSystem(answer.system))
+      .catch(() => alive && setSystem(null))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function allow() {
+    setPermission(await Notification.requestPermission())
+  }
+
+  // Without the icon, the page shows them: say whether this browser lets it.
+  const viaBrowser = here && system === false
+  return (
+    <section aria-labelledby="notifications-title">
+      <h3 id="notifications-title" className="panel-label">
+        Notifications
+      </h3>
+      <SettingSwitch
+        id="notifications"
+        setting="notifications"
+        title="Tell me when downloads finish"
+        sub="One notification on this computer once the Downloads list has finished, and when a watched channel or playlist has something new."
+        here={here}
+        extra={(on) => {
+          if (!on || !viaBrowser) return null
+          if (permission === null) {
+            return <p className="note">This browser cannot show notifications. Start FrostByte with its icon to get them.</p>
+          }
+          if (permission === 'denied') {
+            return (
+              <p className="note tone-warn">
+                This browser is blocking FrostByte’s notifications. Allow them in the browser’s settings for this page.
+              </p>
+            )
+          }
+          if (permission === 'default') {
+            return (
+              <div className="field-row">
+                <button type="button" className="button button-secondary" onClick={() => void allow()}>
+                  Allow notifications in this browser
+                </button>
+              </div>
+            )
+          }
+          return <p className="note">They show in this browser while FrostByte is open in it.</p>
+        }}
+      />
+    </section>
   )
 }

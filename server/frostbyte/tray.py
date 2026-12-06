@@ -2,7 +2,8 @@
 
 The packaged app has no window of its own: the screens are in the browser.
 This icon shows that FrostByte is running, opens it, shows the address for
-phones when they are allowed, and quits it.
+phones when they are allowed, and quits it. Notifications (see notify.py)
+show through it.
 
 pystray and Pillow are only installed for the packaged app (the "package"
 dependency group), so they are imported here and nowhere else.
@@ -20,8 +21,13 @@ def run(
     image_path: Path,
     phone_address: Callable[[], str | None],
     first_time: bool,
+    on_ready: Callable[[Callable[[str, str], None]], None] | None = None,
 ) -> None:
-    """Show the icon until "Quit FrostByte" is chosen. Blocks until then."""
+    """Show the icon until "Quit FrostByte" is chosen. Blocks until then.
+
+    Once the icon shows, `on_ready` gets a way to post notifications through it:
+    (message, title).
+    """
     import pystray
     from PIL import Image
 
@@ -49,6 +55,8 @@ def run(
 
     def setup(icon) -> None:
         icon.visible = True
+        if on_ready is not None:
+            on_ready(lambda message, title: icon.notify(message, title))
         if first_time:
             icon.notify(
                 "FrostByte is running. Its icon is here, next to the clock: click it to open FrostByte, "

@@ -63,6 +63,7 @@ const SETTINGS: Settings = {
   signin_browser: null,
   check_updates: true,
   auto_update_tools: true,
+  notifications: true,
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
     { key: 'chrome', name: 'Chrome', found: true, easy: false },
@@ -76,6 +77,8 @@ const SETTINGS: Settings = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 interface ServerOptions {
+  /** What /api/notifications answers. No icon next to the clock and nothing sent, when left out. */
+  notifications?: () => { system: boolean; latest: number; events: { id: number; title: string; message: string }[] }
   /** What the server remembers. A fresh first start when left out. */
   memory?: FakeMemory
   settings?: Settings
@@ -222,6 +225,9 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       return (options.onCommand ?? (() => json({ command: 'yt-dlp -- https://example.com', videos: 1 })))(
         JSON.parse(String(init?.body)) as DownloadPlan,
       )
+    }
+    if (path.startsWith('/api/notifications')) {
+      return json(options.notifications?.() ?? { system: false, latest: 0, events: [] })
     }
     if (path === '/api/downloads') return json({ downloads })
     if (path === '/api/downloads/clear') {
@@ -2052,5 +2058,83 @@ describe('updating the helper tools', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Wait for the download to finish, then update the helper tools.',
     )
+  })
+})
+
+describe('notifications', () => {
+  /** A stand-in for the browser's Notification, which jsdom does not have. */
+  function fakeNotification(permission: NotificationPermission, answer: NotificationPermission = 'granted') {
+    const shown: { title: string; body?: string }[] = []
+    const Fake = vi.fn(function (this: unknown, title: string, options?: NotificationOptions) {
+      shown.push({ title, body: options?.body })
+    }) as unknown as typeof Notification & { permission: NotificationPermission }
+    Object.assign(Fake, {
+      permission,
+      requestPermission: vi.fn(async () => {
+        Fake.permission = answer
+        return answer
+      }),
+    })
+    vi.stubGlobal('Notification', Fake)
+    return { Fake, shown }
+  }
+
+  it('are on at first, and can be turned off', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Tell me when downloads finish' })
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    await user.click(toggle)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"notifications":false}' }))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('asks this browser to allow them, when there is no icon next to the clock', async () => {
+    const { Fake } = fakeNotification('default')
+    serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Allow notifications in this browser' }))
+    expect(Fake.requestPermission).toHaveBeenCalled()
+    expect(await screen.findByText('They show in this browser while FrostByte is open in it.')).toBeTruthy()
+  })
+
+  it('says when this browser blocks them', async () => {
+    fakeNotification('denied')
+    serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText(/This browser is blocking FrostByte’s notifications/)).toBeTruthy()
+  })
+
+  it('needs nothing from the browser when the icon next to the clock shows them', async () => {
+    fakeNotification('default')
+    serverAnswers(READY, { notifications: () => ({ system: true, latest: 0, events: [] }) })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await screen.findByRole('switch', { name: 'Tell me when downloads finish' })
+    expect(screen.queryByRole('button', { name: 'Allow notifications in this browser' })).toBeNull()
+  })
+
+  it('shows new ones in this browser, but not ones sent before the page opened', async () => {
+    const { shown } = fakeNotification('granted')
+    let answer = { system: false, latest: 3, events: [{ id: 3, title: 'Download finished', message: 'Old is saved.' }] }
+    const fetchMock = serverAnswers(READY, { notifications: () => answer })
+    const asked = () => fetchMock.mock.calls.filter(([path]) => String(path).startsWith('/api/notifications')).length
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<App />)
+      await waitFor(() => expect(asked()).toBe(1))
+      answer = { system: false, latest: 4, events: [{ id: 4, title: 'Download finished', message: 'New is saved.' }] }
+      await vi.advanceTimersByTimeAsync(10_000)
+      await waitFor(() => expect(shown).toEqual([{ title: 'Download finished', body: 'New is saved.' }]))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

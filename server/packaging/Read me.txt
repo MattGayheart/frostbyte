@@ -19,6 +19,9 @@ The first time:
 Keep this folder together: FrostByte.exe needs the _internal folder next to
 it. You can put the folder anywhere, for example in Documents.
 
+When the downloads finish, FrostByte says so in a Windows notification from
+its icon. You can turn that off in Settings.
+
 When a new FrostByte is out, it says so at the top of its page. To update,
 download the new zip, quit FrostByte from its icon, then put the new folder
 in place of this one. Your settings and files are kept.

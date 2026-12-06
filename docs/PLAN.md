@@ -64,6 +64,8 @@ So FrostByte does **not** bundle yt-dlp into its own program. Instead:
 
 FrostByte itself is different: a running program cannot replace its own files, so it only says when a newer one is out (`releases.py`). It asks where `github.com/MattGayheart/frostbyte/releases/latest` redirects, when it starts and then once a day, unless `check_updates` is off in Settings. `/api/health` carries `app.update` (the version, its release page, and whether the person said "Not now" to it, kept as `update_dismissed`) and `app.packaged`, so the notice can say to download the new app or to get the newest code. Updating stays by hand: quit, put the new folder in place, start again. The settings and tools live in the data folder, so nothing is lost.
 
+Notifications (`notify.py`) come once the queue has nothing waiting or running: the queue collects each download that ends done or failed and hands the batch to `Queue.on_settled`, which sends one summary through the `Notifier`. With the icon next to the clock, `tray.run` attaches `icon.notify`, so the operating system shows it. Without one, the `Notifier` keeps the last 50 and the page on the computer asks `/api/notifications?after=N` every 10 seconds; when it says `system: false` and the browser has allowed it, the page shows them with the browser's `Notification`. The first answer only sets where to start, so opening the page never repeats old ones. `notifications` in Settings turns them off; phones cannot change it or ask for them.
+
 All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
 
 ### The browser builds the plan, the server carries it out
@@ -159,6 +161,7 @@ frostbyte/
       folders.py      Show in folder, and the folder browser for save locations
       browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
       releases.py     whether a newer FrostByte is out, from its GitHub releases
+      notify.py       notifications: one summary when the downloads finish, and what the page asks for
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)

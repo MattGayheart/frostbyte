@@ -136,11 +136,12 @@ def test_with_the_tray_the_server_runs_behind_the_icon_until_quit(monkeypatch):
     monkeypatch.delenv(entry.PORT_ENV, raising=False)
 
     assert entry.main(["--tray", "--no-browser"]) == 0
-    url, image, phone_address, first_time = shown[0]
+    url, image, phone_address, first_time, on_ready = shown[0]
     assert url == "http://localhost:8787"
     assert image.name == "icon-192.png"
     assert first_time is True
     assert phone_address() is None  # phones are not allowed
+    assert callable(on_ready)  # notifications show through the icon once it is up
     assert FakeServer.last.ran and FakeServer.last.should_exit
     # The welcome note is shown only the first time.
     entry.main(["--tray", "--no-browser"])

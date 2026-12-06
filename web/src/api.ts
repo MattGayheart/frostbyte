@@ -112,11 +112,32 @@ export interface Settings {
   check_updates: boolean
   /** Fetch newer helper tools by themselves, while nothing is downloading. */
   auto_update_tools: boolean
+  /** Say when downloads finish, and when watched channels have something new. */
+  notifications: boolean
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
   min_port: number
   max_port: number
+}
+
+/** A notification FrostByte sent, for the page to show when there is no icon next to the clock to. */
+export interface NotificationEvent {
+  id: number
+  title: string
+  message: string
+}
+
+export interface Notifications {
+  /** True when the icon next to the clock shows them, so the page need not. */
+  system: boolean
+  /** The number of the newest one sent, or 0. */
+  latest: number
+  events: NotificationEvent[]
+}
+
+export function getNotifications(after = 0): Promise<Notifications> {
+  return send<Notifications>(`/api/notifications?after=${after}`)
 }
 
 export function getSettings(): Promise<Settings> {
@@ -130,6 +151,7 @@ export function saveSettings(change: {
   signin_browser?: string | null
   check_updates?: boolean
   auto_update_tools?: boolean
+  notifications?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string
 }): Promise<Settings> {

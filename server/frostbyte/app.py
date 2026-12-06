@@ -27,6 +27,7 @@ from . import (
     library,
     memory,
     network,
+    notify,
     paths,
     plan,
     releases,
@@ -141,6 +142,8 @@ class SettingsChange(BaseModel):
     check_updates: bool | None = None
     # Fetch newer helper tools by itself, while nothing is downloading.
     auto_update_tools: bool | None = None
+    # Say when downloads finish, and when watched channels have something new.
+    notifications: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
     dismiss_update: str | None = None
 
@@ -203,6 +206,7 @@ def settings_report(running_port: int) -> dict:
         "signin_browser": settings["signin_browser"],
         "check_updates": settings["check_updates"],
         "auto_update_tools": settings["auto_update_tools"],
+        "notifications": settings["notifications"],
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
@@ -221,6 +225,7 @@ def create_app(
     tries: network.Tries | None = None,
     windows_firewall: firewall.Firewall | None = None,
     update_check: releases.UpdateCheck | None = None,
+    notifier: notify.Notifier | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -238,6 +243,9 @@ def create_app(
     app.state.update_check = update_check or releases.UpdateCheck()
     # No download starts while a helper tool is being replaced.
     app.state.queue.held = lambda: app.state.fetcher.running
+    app.state.notifier = notifier or notify.Notifier()
+    # One notification once the Downloads list has finished everything it was given.
+    app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
 
     def _health(request: Request) -> dict:
         settings = store.load_settings()
@@ -300,6 +308,12 @@ def create_app(
         if not app.state.fetcher.update():
             raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
         return _health(request)
+
+    @app.get("/api/notifications")
+    def notifications(after: int = 0) -> dict:
+        """Notifications sent after the one numbered `after`, for the page to show when there is no icon to."""
+        notifier = app.state.notifier
+        return {"system": notifier.system, "latest": notifier.latest, "events": notifier.since(after)}
 
     @app.post("/api/lookup")
     def look_up(request: LookupRequest):
@@ -488,6 +502,10 @@ def create_app(
             if change.signin_browser is not None and change.signin_browser not in browsers.KEYS:
                 raise HTTPException(status_code=422, detail="FrostByte cannot sign in through that browser.")
             store.save_settings({"signin_browser": change.signin_browser})
+        if change.notifications is not None:
+            # They show on the computer, so only it decides.
+            _only_here(request)
+            store.save_settings({"notifications": change.notifications})
         if change.auto_update_tools is not None:
             _only_here(request)
             store.save_settings({"auto_update_tools": change.auto_update_tools})

@@ -119,6 +119,10 @@ class Queue:
         self._rest_until = 0.0  # the short rest between downloads
         # While this says so, no download starts: a helper tool is being replaced.
         self.held: Callable[[], bool] = lambda: False
+        # Called once the list has nothing left to do, with what finished since
+        # last time (title, state, problem), for one notification about them all.
+        self.on_settled: Callable[[list[dict]], None] | None = None
+        self._settled: list[dict] = []
         self.version = 0
         self._load()
         self._thread: threading.Thread | None = None
@@ -418,6 +422,18 @@ class Queue:
                 job.state, job.problem, job.retry_at = "failed", problem.as_dict(), None
             self._current_id = None
             self._changed(save=True)
+            if job.state in ("done", "failed"):
+                self._settled.append(
+                    {"title": job.title, "state": job.state, "problem": problem.what if problem else None}
+                )
+            settled: list[dict] = []
+            if self._settled and not any(other.state in ("waiting", *ACTIVE) for other in self._jobs):
+                settled, self._settled = self._settled, []
+        if settled and self.on_settled is not None:
+            try:
+                self.on_settled(settled)
+            except Exception:  # noqa: BLE001 - telling about it must never stop the queue
+                pass
 
     def shutdown(self) -> None:
         """Stop the running download, if any. Called when FrostByte exits."""

@@ -15,7 +15,7 @@ interface SettingsPanelProps {
 
 /**
  * The Settings panel, opened from the header: where files are saved,
- * Appearance, phones and tablets, what is remembered, the port and the helper tools.
+ * Appearance, phones and tablets, the port and the helper tools.
  */
 export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
@@ -46,36 +46,9 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
         ))}
       </div>
       <PhoneAccess computer={health ? health.saving_to.computer : null} />
-      <Remembered />
       <PortSetting />
       {health && <HelperTools health={health} onUpdate={onUpdate} />}
     </section>
-  )
-}
-
-/** What FrostByte keeps between visits, and what starts fresh. */
-function Remembered() {
-  return (
-    <div className="remembered">
-      <div className="remembered-list">
-        <h3 className="remembered-title">Remembered between visits</h3>
-        <ul>
-          <li>Your last settings: format, extras, splitting, folder and file layout, clean-ups, find and replace, and whether the details go inside the file</li>
-          <li>Your save locations</li>
-          <li>The theme and these settings</li>
-          <li>The Downloads list, including anything that failed</li>
-        </ul>
-      </div>
-      <div className="remembered-list">
-        <h3 className="remembered-title">Starts fresh each time</h3>
-        <ul>
-          <li>The link you pasted</li>
-          <li>Which videos you ticked</li>
-          <li>Names and details you typed by hand for one download</li>
-          <li>An exact format picked from the full list</li>
-        </ul>
-      </div>
-    </div>
   )
 }
 

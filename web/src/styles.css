@@ -1865,7 +1865,7 @@ body.is-dragging * {
   }
 }
 
-/* ---------- Settings lists: save locations, what is remembered ---------- */
+/* ---------- Settings lists: save locations ---------- */
 
 .button-outline {
   border: 1.5px solid var(--accent);
@@ -2029,35 +2029,10 @@ body.is-dragging * {
   color: var(--text-soft);
 }
 
-.remembered {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 28px;
-  padding: 14px;
-  border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-
-.remembered-list {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
 .remembered-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-}
-
-.remembered-list ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  color: var(--text-soft);
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 /* On a phone the form's buttons fill the width. */

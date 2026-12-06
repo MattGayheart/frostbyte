@@ -108,7 +108,6 @@ Opened from the header.
   - **On Windows, FrostByte asks first.** Turning the switch on explains that Windows will ask permission to let phones through its firewall, on the home network only; Continue, then Yes in the Windows window. Windows' own firewall window, where Cancel blocks FrostByte for good, never comes up.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
-- **What is remembered**, shown as two plain lists (see below).
 
 ## Save locations
 

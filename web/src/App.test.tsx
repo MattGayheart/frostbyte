@@ -1047,15 +1047,15 @@ describe('what is remembered', () => {
     await waitFor(() => expect(memory.setup.extras.details).toBe(false))
   })
 
-  it('says in Settings what is remembered, with no preset manager', async () => {
+  it('keeps Settings to what can be changed: no preset manager and no lists of what is remembered', async () => {
     serverAnswers(READY)
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('textbox', { name: 'Video or playlist link' })
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Save locations' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Presets' })).toBeNull()
-    expect(screen.getByText(/^Your last settings:/)).toBeTruthy()
-    expect(screen.getByText('Starts fresh each time')).toBeTruthy()
+    expect(screen.queryByText('Starts fresh each time')).toBeNull()
   })
 })
 

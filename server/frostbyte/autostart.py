@@ -16,8 +16,10 @@ only puts the icon next to the clock.
 
 from __future__ import annotations
 
+import ntpath
 import os
 import plistlib
+import posixpath
 import shlex
 import sys
 from dataclasses import dataclass
@@ -75,7 +77,9 @@ def _program_in(command: str) -> str | None:
 
 
 def _same(a: str | Path, b: str | Path) -> bool:
-    return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+    """The same program? Windows paths ignore case; Mac and Linux ones do not."""
+    rules = ntpath if sys.platform == "win32" else posixpath
+    return rules.normcase(rules.normpath(str(a))) == rules.normcase(rules.normpath(str(b)))
 
 
 # --- Windows ------------------------------------------------------------------

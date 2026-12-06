@@ -344,17 +344,17 @@ export function YourFiles({ prepared, naming, onNaming, saveFolder, labels, deta
           )}
         </div>
       ) : (
-        <p className="note">Pick at least one video to see the names.</p>
+        <p className="note">Pick at least one {context.item.one} to see the names.</p>
       )}
 
       {reading && (
         <p className="note" role="status">
-          Reading the videos: {reading.done} of {reading.of}
+          Reading the {context.item.many}: {reading.done} of {reading.of}
         </p>
       )}
       {failed > 0 && (
         <p className="note tone-bad">
-          FrostByte could not read {failed === 1 ? "one video's" : `${failed} videos'`} details, so{' '}
+          FrostByte could not read {failed === 1 ? `one ${context.item.one}'s` : `${failed} ${context.item.many}'`} details, so{' '}
           {failed === 1 ? 'it is' : 'they are'} named from the playlist instead.
         </p>
       )}

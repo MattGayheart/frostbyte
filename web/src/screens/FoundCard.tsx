@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Found } from '../api.ts'
-import { facts } from '../lookup/words.ts'
+import { facts, itemWords } from '../lookup/words.ts'
 
 /** What the lookup found: thumbnail, title, channel and short facts. */
 export function FoundCard({ found }: { found: Found }) {
@@ -27,7 +27,7 @@ export function FoundCard({ found }: { found: Found }) {
         )}
       </div>
       <div className="found-text">
-        <div className="eyebrow tone-ok">{found.kind === 'playlist' ? 'Found a playlist' : 'Found a video'}</div>
+        <div className="eyebrow tone-ok">{found.kind === 'playlist' ? 'Found a playlist' : `Found a ${itemWords(found.media).one}`}</div>
         <h2 id="found-title" className="found-title">
           {found.title}
         </h2>

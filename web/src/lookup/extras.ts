@@ -2,7 +2,7 @@
 
 import type { ExtrasPlan, Found } from '../api.ts'
 import type { Choice } from './choice.ts'
-import { languageName } from './words.ts'
+import { itemWords, languageName } from './words.ts'
 
 export type ExtraId = 'details' | 'cover' | 'subtitles' | 'chapters' | 'sponsors'
 
@@ -71,7 +71,7 @@ export function isHidden(id: ExtraId, found: Found, choice: Choice): boolean {
 export function whyOff(id: ExtraId, found: Found, choice: Choice, split = false): string | null {
   if (id === 'cover') {
     if (choice.kind === 'video' && choice.container === 'webm') return 'Not available for WebM files. Pick MP4 or MKV to use it.'
-    if (found.kind === 'video' && !found.thumbnail) return 'This video has no picture to use.'
+    if (found.kind === 'video' && !found.thumbnail) return `This ${itemWords(found.media).one} has no picture to use.`
   }
   if (id === 'subtitles') {
     if (choice.kind === 'audio') return 'Only for video files.'
@@ -83,7 +83,7 @@ export function whyOff(id: ExtraId, found: Found, choice: Choice, split = false)
     if (split) return 'Each chapter is already its own file (step 3).'
     // The same test as "One file per chapter" in step 3, so the two always agree.
     const none = found.details ? found.details.chapters.length === 0 : found.chapters === 0
-    if (found.kind === 'video' && none) return 'This video has no chapters.'
+    if (found.kind === 'video' && none) return `This ${itemWords(found.media).one} has no chapters.`
   }
   if (id === 'sponsors' && !isYouTube(found)) return 'Only for YouTube videos.'
   return null

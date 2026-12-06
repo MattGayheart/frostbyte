@@ -15,6 +15,7 @@ import {
   type RowKey,
   type Separator,
 } from '../naming/naming.ts'
+import { capital } from '../lookup/words.ts'
 import { LayoutBuilder } from './LayoutBuilder.tsx'
 import { YourFiles } from './YourFiles.tsx'
 
@@ -45,6 +46,7 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
   const layout = prepared.layout
   const labels = pieceLabels(context.kind, layout.split)
   const isAudio = context.kind === 'audio'
+  const item = context.item
   // A remembered "One file per chapter" shows as one file per video on a link
   // without chapters (see usableLayout). Changing the layout here keeps what is
   // shown, so the rows edited are the rows saved.
@@ -61,8 +63,8 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
   const splits = [
     {
       split: false,
-      title: 'One file per video',
-      sub: isAudio ? 'Each video becomes one sound file' : 'Each video stays whole',
+      title: `One file per ${item.one}`,
+      sub: isAudio ? `Each ${item.one} becomes one sound file` : `Each ${item.one} stays whole`,
       offered: true,
     },
     {
@@ -71,7 +73,7 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
       sub: !splitOffered
         ? 'Not available: this link has no chapters'
         : found.kind === 'playlist'
-          ? `Each chapter becomes its own file${isAudio ? ', like one song per file' : ''}. Videos without chapters stay whole.`
+          ? `Each chapter becomes its own file${isAudio ? ', like one song per file' : ''}. ${capital(item.many)} without chapters stay whole.`
           : `Each chapter becomes its own file${isAudio ? ', like one song per file' : ''}`,
       offered: splitOffered,
     },
@@ -87,7 +89,7 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
   const sources = [
     {
       id: 'title' as const,
-      title: 'From the video title',
+      title: `From the ${item.one} title`,
       sub: parsed ? `"${first?.video.title}" gives ${parsed.artist} and ${parsed.title}` : 'A title like "Artist - Album" is split in two',
     },
     {

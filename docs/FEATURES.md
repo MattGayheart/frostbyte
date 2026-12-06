@@ -25,6 +25,7 @@ One screen and a single Download button: paste a link, choose what to save (step
 
 - Thumbnail, title, channel, and facts such as length, upload date, number of chapters and subtitle languages.
 - For a playlist: a checklist of its videos with "Pick all" and "Clear all".
+- **Tracks, not videos, for a link with sound only** (SoundCloud, say): "Found a track", "Which tracks?", "One file per track", "From the track title" and so on, everywhere the screens would say video. A link with sound only has no picture quality to choose; for a playlist this is read from its first item, like the formats.
 
 ### Step 1: Choose what to save
 

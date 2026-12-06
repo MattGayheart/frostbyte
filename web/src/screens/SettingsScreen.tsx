@@ -3,7 +3,7 @@ import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, lookUpDetails, type Foun
 import { fitChoice, type Choice } from '../lookup/choice.ts'
 import type { Extras } from '../lookup/extras.ts'
 import { prepare, type DetailsCache, type Naming } from '../lookup/plan.ts'
-import { cleanLink, sizeScale } from '../lookup/words.ts'
+import { cleanLink, itemWords, sizeScale } from '../lookup/words.ts'
 import type { Edits, TagEdits } from '../naming/naming.ts'
 import type { Memory } from '../useMemory.ts'
 import { ChooseCard } from './ChooseCard.tsx'
@@ -185,7 +185,7 @@ export function SettingsScreen({
             <div className="flow-main">
               <FoundCard found={found} />
               {found.kind === 'playlist' && found.entries.length > 0 && (
-                <PlaylistCard entries={found.entries} picked={picked} onPicked={setPicked} />
+                <PlaylistCard entries={found.entries} picked={picked} onPicked={setPicked} item={itemWords(found.media)} />
               )}
               <ChooseCard
                 key={found.url}

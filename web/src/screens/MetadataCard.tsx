@@ -103,7 +103,7 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
       {!on ? (
         <p className="note">Off: only the folder and file names are saved. Your player will show the file name and little else.</p>
       ) : files.length === 0 ? (
-        <p className="note">Pick at least one video to see the details.</p>
+        <p className="note">Pick at least one {context.item.one} to see the details.</p>
       ) : (
         <>
           <p className="note">
@@ -132,7 +132,7 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
                   </span>
                   <span className="video-card-toggle">{open ? 'Close' : 'Open'}</span>
                 </button>
-                {open && entry?.state === 'loading' && <p className="note">Reading this video…</p>}
+                {open && entry?.state === 'loading' && <p className="note">Reading this {context.item.one}…</p>}
                 {open && !split && (
                   <div className="name-fields">
                     {field(first.title, 'Title', own[0])}

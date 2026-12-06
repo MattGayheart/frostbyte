@@ -94,10 +94,11 @@ export function useDownload(
   else if (started) status = 'Waiting to start…'
 
   const nothing = files === 0
+  const item = prepared?.context.item ?? { one: 'video', many: 'videos' }
   const [label, shortLabel] = nothing
-    ? ['Pick at least one video', 'Pick a video']
+    ? [`Pick at least one ${item.one}`, `Pick a ${item.one}`]
     : reading
-      ? [`Reading the videos… ${reading.done} of ${reading.of}`, 'Reading…']
+      ? [`Reading the ${item.many}… ${reading.done} of ${reading.of}`, 'Reading…']
       : clashing
         ? ['Two files would get the same name', 'Names clash']
         : starting
@@ -145,7 +146,7 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
         <p className="note">You changed something since adding them. Download again to save a copy with the changes.</p>
       )}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      {!nothing && <CommandDetails plan={prepared.plan} />}
+      {!nothing && <CommandDetails plan={prepared.plan} item={prepared.context.item.one} />}
     </section>
   )
 }
@@ -168,7 +169,7 @@ export function SummaryRows({ found, picked, choice, prepared, saveFolder }: Row
 }
 
 /** "Show the yt-dlp command", for the curious. */
-export function CommandDetails({ plan }: { plan: DownloadPlan }) {
+export function CommandDetails({ plan, item = 'video' }: { plan: DownloadPlan; item?: string }) {
   const [showCommand, setShowCommand] = useState(false)
   const [command, setCommand] = useState<{ text: string; split: boolean } | null>(null)
   const [commandProblem, setCommandProblem] = useState<Problem | null>(null)
@@ -219,7 +220,7 @@ export function CommandDetails({ plan }: { plan: DownloadPlan }) {
           {commandProblem && <ProblemBox problem={commandProblem} />}
           {command && !commandProblem && (command.split || plan.items.length > 1) && (
             <p className="note">
-              {plan.items.length > 1 ? 'This is the command for the first video. The others run the same way. ' : ''}
+              {plan.items.length > 1 ? `This is the command for the first ${item}. The others run the same way. ` : ''}
               {command.split ? 'FrostByte then cuts the file into one file per chapter with ffmpeg, and writes the tags.' : ''}
             </p>
           )}
@@ -240,7 +241,7 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
       label="Your first file"
       count={nothing ? '' : fileCount(files.length, context.kind, layout.split)}
       folder={first ? [folderName(saveFolder), ...first.folders].join(separator) : 'Nothing picked yet'}
-      file={first ? first.name + (context.extension ? `.${context.extension}` : '') : 'Pick at least one video'}
+      file={first ? first.name + (context.extension ? `.${context.extension}` : '') : `Pick at least one ${context.item.one}`}
       sheetTitle="Ready to go"
       sheetButton="See details"
       primary={{ label: download.shortLabel, onClick: download.start, disabled: download.disabled }}
@@ -263,7 +264,7 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
     >
       {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      <CommandDetails plan={plan} />
+      <CommandDetails plan={plan} item={context.item.one} />
     </PhoneBar>
   )
 }

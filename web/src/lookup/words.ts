@@ -1,6 +1,27 @@
 // Plain-language wording for what a lookup found. Pure functions, so they are easy to test.
 
-import type { AudioOptions, Found, QualityOption, SoundChoice } from '../api.ts'
+import type { AudioOptions, Found, MediaOptions, QualityOption, SoundChoice } from '../api.ts'
+
+/** What one item of a link is called: "video", or "track" for a link with sound only. */
+export interface ItemWords {
+  one: string
+  many: string
+}
+
+const VIDEO_WORDS: ItemWords = { one: 'video', many: 'videos' }
+const TRACK_WORDS: ItemWords = { one: 'track', many: 'tracks' }
+
+/**
+ * A link with sound only (SoundCloud, say) is made of tracks, not videos.
+ * Read from its formats: no picture quality at all, but sound. For a playlist,
+ * from its first item, like the formats.
+ */
+export function itemWords(media: MediaOptions | null): ItemWords {
+  return media && media.qualities.length === 0 && media.audio !== null ? TRACK_WORDS : VIDEO_WORDS
+}
+
+/** "Video", "Tracks": the word with a capital first letter. */
+export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
 /**
  * The link to look up, or null if the text is not a web address.
@@ -82,7 +103,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function facts(found: Found): string[] {
   const out: string[] = []
   if (found.kind === 'playlist') {
-    out.push(plural(found.entries.length, 'video', 'videos'))
+    const item = itemWords(found.media)
+    out.push(plural(found.entries.length, item.one, item.many))
     const known = found.entries.filter((e) => e.duration !== null)
     if (known.length > 0) {
       const total = known.reduce((sum, e) => sum + (e.duration ?? 0), 0)

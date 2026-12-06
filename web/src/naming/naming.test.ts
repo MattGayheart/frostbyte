@@ -35,6 +35,7 @@ const AUDIO_PLAYLIST: NamingContext = {
   playlistSize: 4,
   quality: '',
   extension: 'mp3',
+  item: { one: 'video', many: 'videos' },
 }
 
 const ALBUM: NamingVideo = {

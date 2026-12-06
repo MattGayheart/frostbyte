@@ -742,6 +742,48 @@ async function rename(user: ReturnType<typeof userEvent.setup>, label: string, f
   await user.type(box, `${to}{Enter}`)
 }
 
+/** A link with sound only, like SoundCloud: no picture quality, only sound. */
+const SOUND_ONLY = {
+  ...MEDIA,
+  qualities: [],
+  formats: MEDIA.formats.filter((f) => f.kind === 'audio'),
+  subtitles: [],
+} satisfies Found['media']
+
+const FOUND_TRACK: Found = {
+  ...FOUND_VIDEO,
+  url: 'https://soundcloud.com/forss/flickermood',
+  site: 'Soundcloud',
+  title: 'Flickermood',
+  channel: 'Forss',
+  subtitles: [],
+  media: SOUND_ONLY,
+  details: { ...FOUND_VIDEO.details!, url: 'https://soundcloud.com/forss/flickermood', title: 'Flickermood', channel: 'Forss' },
+}
+
+describe('links with sound only', () => {
+  it('calls a sound-only link a track, not a video', async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_TRACK) })
+    await lookUpLink(FOUND_TRACK.url)
+    expect(await screen.findByText('Found a track')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Video/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^One file per track/ }).textContent).toContain('Each track becomes one sound file')
+    expect(screen.getByRole('button', { name: /^From the track title/ })).toBeTruthy()
+    expect(screen.getByText('This track has no chapters.')).toBeTruthy()
+    expect(screen.queryByText(/\bvideos?\b/i, { selector: 'h2, h3, .choice-title, .extra-sub, .eyebrow' })).toBeNull()
+  })
+
+  it('calls the items of a sound-only playlist tracks', async () => {
+    serverAnswers(READY, { onLookup: () => json({ ...FOUND_PLAYLIST, media: SOUND_ONLY, site: 'Soundcloud' }), onDetails: () => json(FOUND_TRACK.details) })
+    await lookUpLink('https://soundcloud.com/forss/sets/demo')
+    expect(await screen.findByText('Found a playlist')).toBeTruthy()
+    expect(screen.getByText('3 tracks')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /^Which tracks\?/ })).toBeTruthy()
+    expect(screen.getByText('Tracks without chapters are saved without them.')).toBeTruthy()
+    await waitFor(() => expect(summaryValue('Saving')).toBe('2 tracks · Audio · MP3'))
+  })
+})
+
 describe('splitting and naming', () => {
   it('turns an album playlist into Artist / Album / 01 - Song with tags', async () => {
     const plans: DownloadPlan[] = []

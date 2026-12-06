@@ -1,14 +1,16 @@
 import type { PlaylistEntry } from '../api.ts'
-import { formatClock } from '../lookup/words.ts'
+import { formatClock, type ItemWords } from '../lookup/words.ts'
 
 interface PlaylistCardProps {
   entries: PlaylistEntry[]
   picked: boolean[]
   onPicked: (picked: boolean[]) => void
+  /** "videos", or "tracks" for a link with sound only. */
+  item: ItemWords
 }
 
-/** "Which videos?": a checklist of a playlist's videos, with Pick all and Clear all. */
-export function PlaylistCard({ entries, picked, onPicked }: PlaylistCardProps) {
+/** "Which videos?" (or tracks): a checklist of a playlist's videos, with Pick all and Clear all. */
+export function PlaylistCard({ entries, picked, onPicked, item }: PlaylistCardProps) {
   const available = entries.map((e) => e.available)
   const count = picked.filter((on, i) => on && available[i]).length
   const pickable = available.filter(Boolean).length
@@ -19,7 +21,7 @@ export function PlaylistCard({ entries, picked, onPicked }: PlaylistCardProps) {
     <section className="card" aria-labelledby="which-title">
       <div className="panel-head">
         <h2 id="which-title" className="which-title">
-          Which videos?{' '}
+          Which {item.many}?{' '}
           <span className="which-count">
             {count} of {pickable} picked
           </span>

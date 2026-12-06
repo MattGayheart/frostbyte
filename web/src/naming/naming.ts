@@ -62,6 +62,8 @@ export interface NamingContext {
   playlistTitle: string
   /** How many videos the playlist has, for the width of "Number in playlist". */
   playlistSize: number
+  /** What one item is called on screen: "video", or "track" for a link with sound only. */
+  item: { one: string; many: string }
   /** "1080p", for the Quality piece. */
   quality: string
   /** The file extension, when it is known in advance. */

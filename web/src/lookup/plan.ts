@@ -21,7 +21,7 @@ import {
 import { safeName } from '../naming/safe.ts'
 import type { Choice } from './choice.ts'
 import { extrasPlan, isYouTube, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
-import { aboutSize, qualityWords, scaled, sizeScale } from './words.ts'
+import { aboutSize, itemWords, qualityWords, scaled, sizeScale } from './words.ts'
 
 export { safeName }
 
@@ -88,6 +88,7 @@ export function namingContext(found: Found, choice: Choice): NamingContext {
     canSplit: found.kind === 'playlist' || (found.details?.chapters.length ?? 0) > 0,
     playlistTitle: found.kind === 'playlist' ? found.title : '',
     playlistSize: found.entries.length,
+    item: itemWords(found.media),
     quality,
     extension: extensionFor(choice),
   }
@@ -183,6 +184,7 @@ export function summaryRows(
   const { plan, files } = prepared
   const media = found.media
   const count = plan.items.length
+  const item = prepared.context.item
   const scale = sizeScale(found, picked)
 
   let what: string
@@ -213,13 +215,13 @@ export function summaryRows(
   const firstPath = first ? [saveFolder, ...filePath(first, prepared.context.extension)].join(separator) : 'Nothing picked yet'
 
   return [
-    { label: 'Saving', value: (found.kind === 'playlist' ? `${count} ${count === 1 ? 'video' : 'videos'} · ` : '') + what },
+    { label: 'Saving', value: (found.kind === 'playlist' ? `${count} ${count === 1 ? item.one : item.many} · ` : '') + what },
     {
       label: 'Files',
       // Chapters are counted once each video's details are read.
       value:
         prepared.layout.split && prepared.videos.some((v) => v.video.chapters === null)
-          ? `${count} ${count === 1 ? 'video' : 'videos'}, one file per chapter`
+          ? `${count} ${count === 1 ? item.one : item.many}, one file per chapter`
           : fileCount(files.length, plan.kind, prepared.layout.split),
     },
     { label: 'Extras', value: extras.length ? extras.join(', ') : 'none' },

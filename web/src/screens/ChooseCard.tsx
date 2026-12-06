@@ -3,6 +3,7 @@ import type { MediaOptions } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
 import {
   CONTAINERS,
+  itemWords,
   aboutSize,
   formatSize,
   qualityWords,
@@ -165,7 +166,7 @@ export function ChooseCard({ media, isPlaylist, scale, choice, onChoice }: Choos
                 {isAudio
                   ? 'These are the original sound formats. Nothing is converted. Pick one to use it instead of a Sound format above.'
                   : 'These are the original video formats. Nothing is converted. Pick one to use it instead of a Picture quality above. Sound is added automatically.'}
-                {isPlaylist && ' They are read from the first video in the playlist.'}
+                {isPlaylist && ` They are read from the first ${itemWords(media).one} in the playlist.`}
               </p>
               <div className="formats-scroll">
                 <div className="formats" role="group" aria-label={isAudio ? 'Audio formats' : 'Video formats'}>

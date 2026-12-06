@@ -12,6 +12,7 @@ import {
   type ExtraId,
   type Extras,
 } from '../lookup/extras.ts'
+import { capital, itemWords } from '../lookup/words.ts'
 
 /** How many subtitle languages show before "Show all". */
 const FEW_LANGUAGES = 8
@@ -133,7 +134,7 @@ export function ExtrasCard({ found, choice, split, extras, onExtras }: ExtrasCar
             )}
 
             {id === 'chapters' && on && found.kind === 'playlist' && (
-              <p className="note">Videos without chapters are saved without them.</p>
+              <p className="note">{capital(itemWords(found.media).many)} without chapters are saved without them.</p>
             )}
 
             {id === 'sponsors' && on && (

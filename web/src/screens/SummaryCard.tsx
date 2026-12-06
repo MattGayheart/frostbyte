@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Job, type Problem } from '../api.ts'
 import { PathText } from '../components/PathText.tsx'
 import type { Choice } from '../lookup/choice.ts'
-import { estimatedBytes, fileCount, summaryRows, type Prepared } from '../lookup/plan.ts'
+import { estimatedBytes, fileCount, summaryRows, type Prepared, type Reading } from '../lookup/plan.ts'
 import { planFileCount } from '../lookup/conflicts.ts'
 import { clashTitle } from '../naming/naming.ts'
 import type { FileChecks } from '../useFileChecks.ts'
@@ -37,6 +37,8 @@ export interface Download {
   shortLabel: string
   /** A line under the button: added, downloading, saved. */
   status: string | null
+  /** Why Download waits a while, when many videos are read first. */
+  slow: string | null
   problem: Problem | null
   /** True when these names are already in the Downloads list. */
   sent: boolean
@@ -45,15 +47,15 @@ export interface Download {
 
 /**
  * Starts the download of what steps 1 to 4 set up. Blocked while a playlist's
- * videos are still read (their chapters and years go into the names), when two
- * files would get the same name, and once these exact names were sent.
+ * videos are still read (when their chapters, dates or years go into the names),
+ * when two files would get the same name, and once these exact names were sent.
  */
 export function useDownload(
   prepared: Prepared | null,
   /** Files already there, and what the person chose for each. Its plan is the one sent. */
   checks: FileChecks,
-  /** While a playlist's videos are read: how many are done, of how many. */
-  reading: { done: number; of: number } | null,
+  /** While a playlist's videos are read: how many are done, of how many, and why it takes a while. */
+  reading: Reading | null,
   downloads: Job[] | null,
   saveFolder: string,
   onStarted: () => void,
@@ -137,6 +139,7 @@ export function useDownload(
     label,
     shortLabel,
     status,
+    slow: reading?.slow ?? null,
     problem,
     sent,
     started: started !== null,
@@ -155,6 +158,7 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
       <button type="button" className="button button-primary button-big" disabled={download.disabled} onClick={download.start}>
         {download.label}
       </button>
+      {download.slow && <p className="note tone-warn">{download.slow}</p>}
       <AlreadyThere checks={checks} />
       {!nothing && (
         <RoomWarning room={checks.room} bytes={estimatedBytes(found, picked, choice)} onCheckAgain={() => void checks.checkNow()} />
@@ -292,6 +296,7 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
       }
     >
       {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
+      {download.slow && <p className="note tone-warn">{download.slow}</p>}
       <AlreadyThere checks={checks} />
       {!nothing && (
         <RoomWarning room={checks.room} bytes={estimatedBytes(found, picked, choice)} onCheckAgain={() => void checks.checkNow()} />

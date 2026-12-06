@@ -100,7 +100,7 @@ interface ServerOptions {
   onCommand?: (plan: DownloadPlan) => Response
   /** Files already there. Left out, nothing is. */
   onCheck?: (plan: DownloadPlan) => Response
-  onDetails?: (body: { url: string }) => Response
+  onDetails?: (body: { url: string }) => Response | Promise<Response>
   /** Phones on the network. Left out, this is the computer itself with phones not allowed. */
   network?: FakeNetwork
   /** What FrostByte keeps, for "Clear what FrostByte keeps". Clearing records what was asked in cleared. */
@@ -923,7 +923,12 @@ describe('extras, the summary and downloading', () => {
 
   it('warns when files would get the same name, fixes it, and needs at least one video', async () => {
     const plans: DownloadPlan[] = []
+    const read: string[] = []
     serverAnswers(READY, {
+      onDetails: ({ url }) => {
+        read.push(url)
+        return json({ detail: { what: 'No details prepared', todo: '', details: '', retry: false } }, 502)
+      },
       onLookup: () =>
         json({
           ...FOUND_PLAYLIST,
@@ -948,11 +953,12 @@ describe('extras, the summary and downloading', () => {
     await user.click(screen.getByRole('button', { name: 'Fix it for me' }))
     expect(screen.queryByText('Two files would get the same name')).toBeNull()
 
-    // Both videos' details fail to load here, so they are named from the playlist.
+    // The names use only what the playlist's list gives, so no video is read first.
     await user.click(await screen.findByRole('button', { name: 'Download 2 files' }))
     await screen.findByText('Added to the Downloads list.')
     expect(plans[0].items.map((i) => i.name)).toEqual(['01 - Live Part 1', '02 - Live Part 1'])
-    expect(screen.getByText(/could not read 2 videos' details/)).toBeTruthy()
+    expect(read).toEqual([])
+    expect(screen.queryByText(/could not read/)).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }))
     const button = screen.getByRole('button', { name: 'Pick at least one video' }) as HTMLButtonElement
@@ -1189,6 +1195,81 @@ describe('splitting and naming', () => {
     expect(screen.getByRole('button', { name: /^Chapter number in Folder 3/ })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /^One file per video/ }))
     expect(treeText()).toEqual(['C:\\Users\\me\\Downloads', 'Restoring a 1968 Wooden Sailboat.mp4'])
+  })
+
+  it("names a playlist from its list, and reads each video only while the names need it", async () => {
+    const read: string[] = []
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(ALBUMS),
+      onDetails: ({ url }) => {
+        read.push(url)
+        return json(ALBUM_DETAILS[url])
+      },
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [] }, 202)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    await screen.findByText('Found a playlist')
+
+    // Titles and places come with the playlist: nothing is read, and Download is ready at once.
+    expect((screen.getByRole('button', { name: 'Download 2 files' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText(/Reading the videos/)).toBeNull()
+    expect(read).toEqual([])
+
+    // A year in the names is not in the list: each video is read for it before Download.
+    await user.click(screen.getByRole('button', { name: '+ Add a folder' }))
+    await user.click(screen.getByRole('button', { name: /^\+ Year/ }))
+    await waitFor(() => expect(treeText()).toContain('2021'))
+    expect(read).toEqual(['a', 'b'])
+    expect(treeText()).toContain('2024')
+    await user.click(screen.getByRole('button', { name: 'Download 2 files' }))
+    await screen.findByText('Added to the Downloads list.')
+    expect(plans[0].items.map((i) => i.folders)).toEqual([['2024'], ['2021']])
+  })
+
+  it('says plainly why reading many videos takes a while, and stops once the names no longer need it', async () => {
+    const read: string[] = []
+    const entries = Array.from({ length: 60 }, (_, i) => ({
+      index: i + 1,
+      title: `Episode ${i + 1}`,
+      channel: null,
+      duration: 100,
+      url: `v${i + 1}`,
+      available: true,
+    }))
+    serverAnswers(READY, {
+      onLookup: () => json({ ...FOUND_PLAYLIST, entries }),
+      // The site is slow to answer: no video is read yet.
+      onDetails: ({ url }) => {
+        read.push(url)
+        return new Promise<Response>(() => {})
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    await screen.findByText('Found a playlist')
+    expect((screen.getByRole('button', { name: 'Download 60 files' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText(/takes a while/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: '+ Add a folder' }))
+    await user.click(screen.getByRole('button', { name: /^\+ Year/ }))
+    const button = screen.getByRole('button', { name: 'Reading the videos… 0 of 60' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(screen.getByText('Reading the videos: 0 of 60')).toBeTruthy()
+    // Said in step 3 and in "Ready to go".
+    const notes = screen.getAllByText(/^Your names use each video's year, which the playlist's list leaves out/)
+    expect(notes).toHaveLength(2)
+    expect(notes[0].textContent).toContain('looks up all 60 videos on the site first, 3 at a time. That takes a while')
+    expect(notes[0].textContent).toContain('take the year out of the names in step 3')
+    expect(read).toEqual(['v1', 'v2', 'v3'])
+
+    // Without the year, the videos still waiting are not read, and Download is ready again.
+    await user.click(screen.getByRole('button', { name: 'Remove Year from Folder 1' }))
+    expect((screen.getByRole('button', { name: 'Download 60 files' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText(/takes a while/)).toBeNull()
+    expect(read).toEqual(['v1', 'v2', 'v3'])
   })
 
   it('offers no chapter split for a video without chapters', async () => {

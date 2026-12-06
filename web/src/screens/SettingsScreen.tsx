@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, lookUpDetails, type Found, type Job, type Problem } from '../api.ts'
 import { fitChoice, type Choice } from '../lookup/choice.ts'
 import type { Extras } from '../lookup/extras.ts'
-import { prepare, type DetailsCache, type Naming } from '../lookup/plan.ts'
+import { prepare, READ_AT_ONCE, slowReading, type DetailsCache, type Naming, type Reading } from '../lookup/plan.ts'
 import { cleanLink, itemWords, sizeScale } from '../lookup/words.ts'
-import type { Edits, TagEdits } from '../naming/naming.ts'
+import { needsDetails, type Edits, type TagEdits } from '../naming/naming.ts'
 import type { Memory } from '../useMemory.ts'
 import { ChooseCard } from './ChooseCard.tsx'
 import { DownloadsCard } from './DownloadsCard.tsx'
@@ -44,9 +44,6 @@ interface SettingsScreenProps {
 
 const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
   a.kind === b.kind && a.quality === b.quality && a.container === b.container && a.sound === b.sound
-
-/** How many of a playlist's videos are read at once. */
-const READ_AT_ONCE = 3
 
 /**
  * The settings flow: paste a link, see what was found, choose what to save,
@@ -105,7 +102,7 @@ export function SettingsScreen({
   // Only the newest lookup may update the screen.
   const latest = useRef(0)
 
-  // --- reading a playlist's videos one by one, a few at a time ---
+  // --- reading a playlist's videos one by one, a few at a time, only while the names need them ---
   const requested = useRef(new Set<string>())
   const waiting = useRef<string[]>([])
   const running = useRef(0)
@@ -127,13 +124,24 @@ export function SettingsScreen({
         })
     }
   }, [])
+  /** The videos to read now, first to last. Those still waiting that are no longer wanted are not read. */
   const want = useCallback(
     (urls: string[]) => {
+      const wanted = new Set(urls)
+      const dropped = waiting.current.filter((url) => !wanted.has(url))
+      waiting.current = waiting.current.filter((url) => wanted.has(url))
+      dropped.forEach((url) => requested.current.delete(url))
       const fresh = urls.filter((url) => !requested.current.has(url))
-      if (!fresh.length) return
       fresh.forEach((url) => requested.current.add(url))
       waiting.current.push(...fresh)
-      setDetails((cache) => ({ ...cache, ...Object.fromEntries(fresh.map((url) => [url, { state: 'loading' as const }])) }))
+      if (dropped.length || fresh.length) {
+        setDetails((cache) => {
+          const next = { ...cache }
+          dropped.forEach((url) => delete next[url])
+          fresh.forEach((url) => (next[url] = { state: 'loading' }))
+          return next
+        })
+      }
       pump()
     },
     [pump],
@@ -185,14 +193,20 @@ export function SettingsScreen({
   const pickedUrls = prepared ? prepared.videos.map((v) => v.video.url) : []
   const isPlaylist = found?.kind === 'playlist'
 
-  // A playlist's videos are read one by one, first to last: their chapters,
-  // dates and years go into the names and the details inside the files.
-  const readUrls = isPlaylist ? pickedUrls.join(' ') : ''
+  // A playlist's list gives each video's title, channel and place, which is all
+  // most names use. Only when the names use chapters, dates or years is each
+  // video read, one by one, first to last: a channel can have thousands, and
+  // every one is a lookup on the site.
+  const namesNeedDetails = isPlaylist && prepared !== null && needsDetails(prepared.layout)
+  const readUrls = namesNeedDetails ? pickedUrls.join(' ') : ''
   useEffect(() => {
-    if (readUrls) want(readUrls.split(' '))
+    want(readUrls ? readUrls.split(' ') : [])
   }, [readUrls, want])
   const readDone = pickedUrls.filter((url) => details[url] && details[url].state !== 'loading').length
-  const reading = isPlaylist && readDone < pickedUrls.length ? { done: readDone, of: pickedUrls.length } : null
+  const reading: Reading | null =
+    namesNeedDetails && readDone < pickedUrls.length
+      ? { done: readDone, of: pickedUrls.length, slow: slowReading(prepared.layout, pickedUrls.length, prepared.context.item) }
+      : null
 
   const checks = useFileChecks(prepared?.plan ?? null, reading !== null, found?.url ?? '', found)
   const download = useDownload(prepared, checks, reading, downloads, saveFolder, onStarted, found ? `${lookups}` : '')

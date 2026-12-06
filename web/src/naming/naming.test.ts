@@ -6,6 +6,7 @@ import {
   artistSpellings,
   cleanName,
   clashes,
+  detailsNeeded,
   fixClashes,
   layoutLabel,
   pieceLabels,
@@ -14,6 +15,7 @@ import {
   fileLines,
   moveFolder,
   movePiece,
+  needsDetails,
   partText,
   tagKey,
   usableLayout,
@@ -240,6 +242,25 @@ describe('details inside the file', () => {
 
 // The server names a watched channel's new videos itself (server/frostbyte/naming.py).
 // Both check these cases, so the two name files the same way.
+describe("what names need from each video's details", () => {
+  it('needs nothing for names the playlist list gives', () => {
+    expect(detailsNeeded(DEFAULT_LAYOUT)).toEqual([])
+    expect(needsDetails({ ...DEFAULT_LAYOUT, folders: [['artist'], ['playlist']], file: ['plnum', 'title', 'quality'] })).toBe(false)
+  })
+
+  it('needs the chapters for one file per chapter, and the year or date when a name uses one', () => {
+    expect(detailsNeeded({ ...DEFAULT_LAYOUT, split: true, ...SPLIT_LAYOUT })).toEqual(['chapters'])
+    expect(detailsNeeded({ ...DEFAULT_LAYOUT, folders: [['year']] })).toEqual(['year'])
+    expect(detailsNeeded({ ...DEFAULT_LAYOUT, file: ['movie'] })).toEqual(['year'])
+    expect(detailsNeeded({ ...DEFAULT_LAYOUT, split: true, folders: [['date']], file: ['movie', 'song'] })).toEqual([
+      'chapters',
+      'year',
+      'date',
+    ])
+    expect(needsDetails({ ...DEFAULT_LAYOUT, file: ['date', 'title'] })).toBe(true)
+  })
+})
+
 describe('the cases the server shares', () => {
   for (const c of cases.cases) {
     it(c.name, () => {

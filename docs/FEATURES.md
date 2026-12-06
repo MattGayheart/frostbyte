@@ -76,14 +76,14 @@ The rule: a switch that can never apply to what is being saved or to the site is
     - *Two (or some) files would get the same name,* naming up to three of them, with a "Fix it for me" button.
     - *One artist, two spellings:* when the same artist appears with different capitalisation, which would create two folders, with a one-tap fix.
     - *Check the year:* when the layout uses a year. The year comes from the upload date, which is often not the release year. If the title contains a year in brackets, it is offered.
-  - For a playlist, each picked video is read for its chapters, dates and year, three at a time, with "Reading the videos: 3 of 7" until done. A video that cannot be read is named from the playlist, and the list says so.
+  - For a playlist, the names come from the playlist's list (each video's title, channel and place), so Download is ready straight away, even for a channel with thousands of videos. Only when the names need what the list leaves out (one file per chapter, or a Year, Date or Title (Year) piece) is each picked video read for its chapters, dates and year, three at a time, with "Reading the videos: 3 of 7" until done. Taking those pieces out again stops the reading. With more than 50 videos to read, step 3 and "Ready to go" say plainly that it takes a while, why (each one is a lookup on the site, and so many in a row can make the site ask FrostByte to prove it is not a robot), and what to take out to download straight away. A video that cannot be read is named from the playlist, and the list says so.
 
 ### Step 4: Details inside the file (metadata)
 
 - **A switch** at the top. Off, only the folder and file names are saved.
 - The title, artist, album, track number and year a music or video player shows. They are filled in from the names in step 3 and **follow them** ("Same as the name").
 - Typing over one changes only what the player shows, never a file name: it then says "Only inside the file. The name says …" with **Use the name** to follow the name again. Typing the name's own value joins it back too.
-- One block per video, the first one open. A whole video has Title, Artist and Year. A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
+- One block per video, the first one open. A whole video has Title, Artist and Year. For a playlist whose names use no year, the videos are not read, so Year starts empty (with the switch on, yt-dlp still writes each video's upload date). A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
 - **What your player will show:** the details of the file whose field was used last, and its file name, with the video's picture as the cover while Cover picture is on (for a single video). Characters Windows does not allow are dropped from file names but kept in the details.
 
 ### Ready to go

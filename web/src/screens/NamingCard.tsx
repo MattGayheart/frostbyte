@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Found } from '../api.ts'
 import { GripIcon } from '../components/icons.tsx'
-import type { DetailsCache, Naming, Prepared } from '../lookup/plan.ts'
+import type { DetailsCache, Naming, Prepared, Reading } from '../lookup/plan.ts'
 import {
   DEFAULT_LAYOUT,
   SPLIT_LAYOUT,
@@ -26,8 +26,8 @@ interface NamingCardProps {
   onNaming: (naming: Naming) => void
   saveFolder: string
   details: DetailsCache
-  /** While a playlist's videos are read: how many are done, of how many. */
-  reading: { done: number; of: number } | null
+  /** While a playlist's videos are read: how many are done, of how many, and why it takes a while. */
+  reading: Reading | null
 }
 
 const SEPARATORS: { value: Separator; label: string; example: string }[] = [

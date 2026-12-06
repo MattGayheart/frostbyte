@@ -87,6 +87,9 @@ class Job:
     # yt-dlp has started on it, so a file with its name is its own: when it goes
     # on after a pause, yt-dlp carries on from what it has instead of it being in the way.
     started: bool = False
+    # Its size in bytes: about, from Ready to go, until yt-dlp says the real one.
+    estimate: float | None = None
+    size: float | None = None
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -105,6 +108,9 @@ class Job:
             "retry_at": self.retry_at,
             "retries": self.retries,
             "held": self.held,
+            # Bytes, or None when neither Ready to go nor yt-dlp knew; `exact` once yt-dlp said.
+            "size": round(self.size or self.estimate) if (self.size or self.estimate) else None,
+            "size_exact": bool(self.size),
         }
 
     def saved(self) -> dict:
@@ -114,6 +120,14 @@ class Job:
 
 
 Runner = Callable[[list[str]], ytdlp.Download]
+
+
+def _bytes_on_disk(files: list[Path]) -> float | None:
+    """The saved files' size together, or None when one cannot be read."""
+    try:
+        return float(sum(file.stat().st_size for file in files))
+    except OSError:
+        return None
 
 
 class Queue:
@@ -195,6 +209,7 @@ class Queue:
                 plan=settings,
                 tags=item.tags,
                 replace=item.replace,
+                estimate=item.size,
                 chapters=[
                     {"start": c.start, "end": c.end, "target": str(c.target), "tags": c.tags, "replace": c.replace}
                     for c in item.chapters
@@ -448,6 +463,8 @@ class Queue:
             with self._lock:
                 job.state = "finishing" if progress.phase == "finishing" else "downloading"
                 job.percent, job.speed, job.eta, job.step = progress.percent, progress.speed, progress.eta, progress.step
+                if progress.size:
+                    job.size = progress.size
                 self._changed()
 
         result = download.run(report)
@@ -488,7 +505,7 @@ class Queue:
         except (sqlite3.Error, OSError):
             # The files are saved. A record that could not be written must not say otherwise.
             pass
-        self._finish(job, str(files[0]), None, count=len(files))
+        self._finish(job, str(files[0]), None, count=len(files), size=_bytes_on_disk(files))
 
     def _step(self, job: Job, step: str) -> None:
         with self._lock:
@@ -517,7 +534,9 @@ class Queue:
 
         return media.split(ffmpeg, saved, parts, on_part)
 
-    def _finish(self, job: Job, file: str | None, problem: errors.Problem | None, count: int = 1) -> None:
+    def _finish(
+        self, job: Job, file: str | None, problem: errors.Problem | None, count: int = 1, size: float | None = None
+    ) -> None:
         with self._lock:
             if self._find(job.id) is None:
                 return
@@ -528,6 +547,10 @@ class Queue:
             if problem is None:
                 job.state, job.percent, job.file, job.problem = "done", 100.0, file, None
                 job.files, job.retries, job.retry_at = count, 0, None
+                if size:
+                    # What was saved, which can differ from what yt-dlp said it would
+                    # download: sound taken out of a video, or a site's wrong size.
+                    job.size = size
             elif job.retries < len(waits):
                 # Pause and try again by itself. The problem stays on show as the reason.
                 job.state, job.percent, job.problem = "waiting", 0.0, problem.as_dict()

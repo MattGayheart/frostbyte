@@ -220,13 +220,13 @@ def test_readable_command_quotes_what_needs_it():
 
 # Real yt-dlp output for Sintel at 480p with subtitles, trimmed.
 SINTEL_OUTPUT = """\
-FBDL downloading|1024|NA|NA|NA|NA|NA|NA
-FBDL finished|1480|1480|NA|17628.3|NA|NA|NA
+FBDL downloading|1024|NA|NA|NA|NA|NA|NA|vtt
+FBDL finished|1480|1480|NA|17628.3|NA|NA|NA|vtt
 FBSIZE 48936589
-FBDL downloading|17281512|34563025|NA|28333614.5|1|avc1.4D401E|none
-FBDL finished|34563025|34563025|NA|28333614.5|NA|avc1.4D401E|none
-FBDL downloading|7186782|14373564|NA|27100647.1|0|none|mp4a.40.2
-FBDL finished|14373564|14373564|NA|27100647.1|NA|none|mp4a.40.2
+FBDL downloading|17281512|34563025|NA|28333614.5|1|avc1.4D401E|none|mp4
+FBDL finished|34563025|34563025|NA|28333614.5|NA|avc1.4D401E|none|mp4
+FBDL downloading|7186782|14373564|NA|27100647.1|0|none|mp4a.40.2|m4a
+FBDL finished|14373564|14373564|NA|27100647.1|NA|none|mp4a.40.2|m4a
 FBPP started|Merger
 FBPP finished|Merger
 FBPP started|EmbedThumbnail
@@ -242,15 +242,31 @@ def test_progress_reader_follows_both_streams():
         if reader.feed(line):
             p = reader.progress
             seen.append((p.phase, round(p.percent), p.step))
+    # yt-dlp says the size of picture and sound together before it starts.
+    assert seen[0] == ("starting", 0, None)
+    assert reader.progress.size == 48936589
     # The subtitle download does not move the bar. The picture is about 71% of
     # the total, so halfway through it is about 35%.
-    assert seen[0] == ("downloading", 35, None)
-    assert seen[1] == ("downloading", 71, None)
-    assert seen[2] == ("downloading", 85, None)
-    assert seen[3] == ("downloading", 99, None)  # never 100 until the file is finished
+    assert seen[1] == ("downloading", 35, None)
+    assert seen[2] == ("downloading", 71, None)
+    assert seen[3] == ("downloading", 85, None)
+    assert seen[4] == ("downloading", 99, None)  # never 100 until the file is finished
     assert ("finishing", 99, "Merger") in seen
     assert reader.progress.file == "C:\\Users\\me\\Downloads\\Sintel.mp4"
     assert reader.progress.errors == []
+
+
+def test_progress_reader_follows_a_video_with_no_codec():
+    # The Internet Archive gives no codec for its videos; the file type says it is one.
+    reader = ytdlp.ProgressReader()
+    reader.feed("FBSIZE 332243668")
+    assert reader.feed("FBDL downloading|125462478|332243668|NA|17350443.9|12|NA|NA|avi") is True
+    assert (reader.progress.phase, round(reader.progress.percent)) == ("downloading", 38)
+    assert reader.progress.speed == 17350443.9
+    # A line with nothing to go by, as older yt-dlp lines were, is still left out.
+    assert reader.feed("FBDL downloading|1024|NA|NA|NA|NA|NA|NA") is False
+    assert reader.feed("FBDL downloading|1024|NA|NA|NA|NA|NA|NA|NA") is False
+    assert reader.feed("FBDL downloading|1024|2048|NA|NA|NA|NA|NA|srt") is False
 
 
 def test_progress_reader_treats_steps_before_downloading_as_starting():
@@ -347,6 +363,50 @@ def test_a_download_runs_and_is_saved_to_the_list(tmp_path: Path, fake_downloads
     assert done["file"] == str(tmp_path / "Sintel.mp4")
     assert FakeDownload.commands[0][-1] == VIDEO
     assert store.load_downloads()[0]["state"] == "done"
+
+
+def test_a_download_shows_its_size_about_then_exact(tmp_path: Path, fake_downloads):
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    added = queued(tmp_path, queue, items=[{"url": VIDEO, "title": "Sintel", "name": "Sintel", "size": 52_000_000}])
+    assert (added[0]["size"], added[0]["size_exact"]) == (52_000_000, False)
+
+    sizes = []
+
+    class Sized(FakeDownload):
+        def run(self, on_progress) -> ytdlp.Progress:
+            progress = ytdlp.Progress(phase="starting", size=48_936_589)
+            on_progress(progress)
+            sizes.append(queue.snapshot()[0]["size"])
+            return super().run(on_progress)
+
+    queue._runner = Sized
+    queue.run_one(queue._jobs[0])
+    done = queue.snapshot()[0]
+    assert sizes == [48_936_589]
+    assert (done["size"], done["size_exact"]) == (48_936_589, True)
+    assert store.load_downloads()[0]["size"] == 48_936_589
+
+    # A download with nothing to go by says so.
+    unknown = queued(tmp_path, queue, items=[{"url": VIDEO, "title": "Other", "name": "Other"}])
+    assert (unknown[0]["size"], unknown[0]["size_exact"]) == (None, False)
+
+
+def test_a_saved_download_shows_the_size_of_what_was_saved(tmp_path: Path, fake_downloads):
+    # yt-dlp said 332 MB for the video, but only its sound was kept.
+    FakeDownload.outcome = {"file": str(tmp_path / "Sintel.mp3"), "write": b"x" * 1234}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    queued(tmp_path, queue, items=[{"url": VIDEO, "title": "Sintel", "name": "Sintel", "size": 14_000_000}])
+
+    class Sized(FakeDownload):
+        def run(self, on_progress) -> ytdlp.Progress:
+            on_progress(ytdlp.Progress(phase="starting", size=332_243_668))
+            return super().run(on_progress)
+
+    queue._runner = Sized
+    queue.run_one(queue._jobs[0])
+    done = queue.snapshot()[0]
+    assert done["state"] == "done"
+    assert (done["size"], done["size_exact"]) == (1234, True)
 
 
 def test_downloads_sign_in_through_the_chosen_browser(tmp_path: Path, fake_downloads):

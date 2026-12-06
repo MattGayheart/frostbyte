@@ -95,6 +95,8 @@ The rule: a switch that can never apply to what is being saved or to the site is
 ### Downloads list
 
 - Each download shows its title, what it is, a progress bar and its status.
+- **Its size.** "About 350 MB" from the lookup until yt-dlp says the real size, then "350 MB"; while it downloads, "120 MB of 350 MB" and its speed. Once saved, it is the size of what was saved, which is smaller when only the sound was kept. A playlist's videos are worked out from the first one, by how long each is.
+- **The whole list at once.** With two or more downloads, a box above the list says how many are saved ("3 of 7 saved"), what they come to in all, how far along they are, and about how long is left at the speed they are going now. Failed downloads are left out. The percentage goes by size, so a long video counts for more than a short one, and one whose size is not known yet counts as the average of the others. Finishing steps such as joining picture and sound come after the time shown.
 - **In the order they go.** Running downloads come first, then waiting ones in the order they will start, then saved and failed ones, newest first.
 - **Pause all** stops what is running and starts nothing new until **Resume all**; a note says the downloads are paused. Paused downloads keep what they have, and yt-dlp carries on from there.
 - **Pause** on one waiting or running download does the same for just that one: it keeps its place, shows "Paused", and the next one goes instead until **Resume**. One that is being finished (cut or tagged) is all but done, so it is left to finish. Pausing lasts until FrostByte closes.

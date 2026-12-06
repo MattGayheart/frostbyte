@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { LookupFailed, NOT_ANSWERING, downloadFileUrl, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
-import { jobLine, jobPercent, jobStatus, pausedWords } from '../lookup/progress.ts'
+import { jobLine, jobPercent, jobStatus, listTotals, pausedWords, timeLeft } from '../lookup/progress.ts'
+import { formatSize } from '../lookup/words.ts'
 
 interface DownloadsCardProps {
   /** Oldest first. */
@@ -132,6 +133,7 @@ export function DownloadsCard({
         </p>
       )}
       {ordered.length === 0 && <p className="note">Nothing yet. Downloads show here with their progress.</p>}
+      <ListSummary downloads={downloads} paused={paused} />
       {chips && (
         <div className="chip-picks chip-picks-small downloads-filter" role="group" aria-label="Show">
           {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
@@ -179,6 +181,40 @@ export function DownloadsCard({
         </div>
       )}
     </section>
+  )
+}
+
+/** A list of two or more: how many are saved, what they come to, how far along, and about how long is left. */
+function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean }) {
+  const totals = listTotals(downloads)
+  if (totals.count < 2) return null
+  const finished = totals.saved === totals.count
+  const percent = Math.floor(totals.percent)
+  let size = 'Sizes not known yet'
+  if (totals.size !== null) {
+    size = totals.exact ? `${formatSize(totals.size)} in all` : `About ${formatSize(totals.size)} in all`
+    if (totals.unknown > 0) size += `, and ${totals.unknown} not known yet`
+  }
+  let left = ''
+  if (!finished) {
+    if (totals.secondsLeft !== null) left = totals.secondsLeft < 1 ? 'Almost done' : `About ${timeLeft(totals.secondsLeft)}`
+    else if (paused) left = 'Paused'
+  }
+  return (
+    <div className="downloads-total" role="group" aria-label="All downloads">
+      <div className="download-top">
+        <div className="download-text">
+          <div className="downloads-total-title">
+            {totals.saved} of {totals.count} saved
+          </div>
+          <div className="downloads-total-line">{size}</div>
+        </div>
+        <span className={`download-status tone-${finished ? 'ok' : 'accent'}`}>{left ? `${percent}% · ${left}` : `${percent}%`}</span>
+      </div>
+      <div className="progress" role="progressbar" aria-label="All downloads" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className={`progress-fill progress-${finished ? 'ok' : 'accent'}`} style={{ width: `${totals.percent}%` }} />
+      </div>
+    </div>
   )
 }
 

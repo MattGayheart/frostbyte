@@ -876,6 +876,8 @@ const job = (over: Partial<Job>): Job => ({
   retries: 0,
   problem: null,
   held: false,
+  size: null,
+  size_exact: false,
   ...over,
 })
 
@@ -995,6 +997,7 @@ describe('extras, the summary and downloading', () => {
           name: 'Restoring a 1968 Wooden Sailboat',
           tags: { title: 'Restoring a 1968 Wooden Sailboat', artist: 'Harbor Light Workshop', album: '', track: null, year: '2026' },
           chapters: [],
+          size: 58_000_000, // the MP3's size, for the Downloads list until yt-dlp says
         },
       ],
     })
@@ -1990,7 +1993,7 @@ describe('the Downloads list', () => {
       'Saved 8',
     ])
     await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
-    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    const list = () => within(document.querySelector('.download-list') as HTMLElement).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
     expect(list()).toEqual(['Broken one'])
     await user.click(within(filters).getByRole('button', { name: 'In progress 2' }))
     expect(list()).toEqual(['Waiting one', 'Another waiting one']) // in the order they go
@@ -2003,6 +2006,33 @@ describe('the Downloads list', () => {
     expect(screen.getByRole('button', { name: 'Show all 10 downloads' })).toBeTruthy()
   })
 
+  it('sums up a list of two or more: saved, size, percent and time left', async () => {
+    const downloads = [
+      job({ id: 'd1', title: 'Saved one', state: 'done', percent: 100, size: 100_000_000, size_exact: true, file: 'C:\\a.mp4' }),
+      job({ id: 'r1', title: 'Going one', state: 'downloading', percent: 50, speed: 2_000_000, size: 300_000_000 }),
+      job({ id: 'w1', title: 'Waiting one', size: 100_000_000 }),
+      job({ id: 'f1', title: 'Broken one', state: 'failed', size: 900_000_000, problem: { what: 'The site said no', todo: 'Try again later.', details: '', retry: true } }),
+    ]
+    serverAnswers(READY, { downloads })
+    render(<App />)
+    const total = await screen.findByRole('group', { name: 'All downloads' })
+    // The failed one is left out; the rest come to 500 MB, half of it here.
+    expect(within(total).getByText('1 of 3 saved')).toBeTruthy()
+    expect(within(total).getByText('About 500 MB in all')).toBeTruthy()
+    expect(within(total).getByText('50% · About 2 min left')).toBeTruthy()
+    expect(within(total).getByRole('progressbar', { name: 'All downloads' }).getAttribute('aria-valuenow')).toBe('50')
+    // Each download says its own size.
+    expect(screen.getByText('Video · Best quality · MP4 · 150 MB of about 300 MB · 2 MB/s')).toBeTruthy()
+    expect(screen.getByText('Video · Best quality · MP4 · about 100 MB')).toBeTruthy()
+  })
+
+  it('leaves the summary off for a single download', async () => {
+    serverAnswers(READY, { downloads: [job({ id: 'w1', title: 'Waiting one', size: 100_000_000 })] })
+    render(<App />)
+    await screen.findByRole('progressbar', { name: 'Waiting one' })
+    expect(screen.queryByRole('group', { name: 'All downloads' })).toBeNull()
+  })
+
   it('shows the first 5 of a long list, then all of them on request', async () => {
     const downloads = [
       job({ id: 'r1', title: 'Running one', state: 'downloading', percent: 40 }),
@@ -2012,7 +2042,7 @@ describe('the Downloads list', () => {
     const user = userEvent.setup()
     render(<App />)
     const more = await screen.findByRole('button', { name: 'Show all 14 downloads' })
-    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    const list = () => within(document.querySelector('.download-list') as HTMLElement).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
     // The running one and the next to go come first.
     expect(list()).toEqual(['Running one', 'Waiting 1', 'Waiting 2', 'Waiting 3', 'Waiting 4'])
     await user.click(more)

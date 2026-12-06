@@ -418,6 +418,8 @@ export interface PlanItem {
   chapters: ChapterFile[]
   /** The person chose Replace for a file that is already there. */
   replace?: boolean
+  /** About how many bytes, for the Downloads list until yt-dlp says. */
+  size?: number | null
 }
 
 /** A file FrostByte saved before. */
@@ -486,6 +488,9 @@ export interface Job {
   problem: Problem | null
   /** Paused by the person: it keeps its place and does not start until resumed. */
   held: boolean
+  /** Bytes: about, from Ready to go, until yt-dlp says (`size_exact`). Null when neither knew. */
+  size: number | null
+  size_exact: boolean
 }
 
 /** The Downloads list, and whether "Pause all" is on. */

@@ -238,7 +238,7 @@ def saved(search: str = "", kind: str | None = None, fmt: str | None = None, off
         everything = connection.execute("SELECT path, what FROM saved").fetchall()
         matching = connection.execute(f"SELECT COUNT(*) FROM saved{clause}", args).fetchone()[0]  # noqa: S608
         rows = connection.execute(
-            f"SELECT path, source, chapter, title, what, saved_at FROM saved{clause}"  # noqa: S608
+            f"SELECT rowid, path, source, chapter, title, what, saved_at FROM saved{clause}"  # noqa: S608
             " ORDER BY saved_at DESC, path LIMIT ? OFFSET ?",
             [*args, max(1, min(limit, 200)), max(0, offset)],
         ).fetchall()
@@ -246,6 +246,7 @@ def saved(search: str = "", kind: str | None = None, fmt: str | None = None, off
     kinds = sorted({what.split(" ")[0].lower() for _, what in everything} & {"video", "audio"})
     files = [
         {
+            "id": rowid,
             "path": path,
             "name": Path(path).name,
             "folder": str(Path(path).parent),
@@ -257,7 +258,7 @@ def saved(search: str = "", kind: str | None = None, fmt: str | None = None, off
             "saved_at": saved_at,
             "there": Path(path).is_file(),
         }
-        for path, source, chapter, title, what, saved_at in rows
+        for rowid, path, source, chapter, title, what, saved_at in rows
     ]
     return {"total": len(everything), "matching": matching, "files": files, "formats": formats, "kinds": kinds}
 
@@ -268,6 +269,15 @@ def is_recorded(path: str) -> bool:
         return False
     with closing(_connect()) as connection:
         return connection.execute("SELECT 1 FROM saved WHERE path = ?", (path,)).fetchone() is not None
+
+
+def path_of(file_id: int) -> str | None:
+    """The path of the saved file with this id (its row in the record), for opening it from a link."""
+    if not db_path().exists():
+        return None
+    with closing(_connect()) as connection:
+        row = connection.execute("SELECT path FROM saved WHERE rowid = ?", (file_id,)).fetchone()
+    return row[0] if row else None
 
 
 def forget() -> None:

@@ -624,7 +624,8 @@ a.button {
   margin: -6px 0 -10px;
 }
 
-.download-show {
+/* Open, Show in folder, Pause, Move up and the rest, under each download. */
+.download-actions .link-button {
   font-size: 13px;
 }
 

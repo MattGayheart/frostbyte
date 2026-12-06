@@ -1,5 +1,6 @@
-"""The computer's folders: show a saved file in the file manager, and list
-folders for the folder browser under Save locations.
+"""The computer's folders: show a saved file in the file manager, open it in
+the app the computer uses for it, and list folders for the folder browser
+under Save locations.
 
 Both are for the computer FrostByte runs on only. The app refuses them to
 phones, so nobody else on the Wi-Fi can look through the computer's folders.
@@ -39,6 +40,18 @@ def show(file: Path) -> None:
         _open(file.parent, select=False)
     else:
         raise FolderProblem("That file is not there any more. It may have been moved or deleted.", 404)
+
+
+def open_file(file: Path) -> None:
+    """Open a saved file in the app the computer uses for its kind, such as the video player."""
+    if not file.is_file():
+        raise FolderProblem("That file is not there any more. It may have been moved or deleted.", 404)
+    if sys.platform == "win32":
+        os.startfile(file)  # type: ignore[attr-defined]  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(file)])  # noqa: S603, S607
+    else:
+        subprocess.Popen(["xdg-open", str(file)])  # noqa: S603, S607
 
 
 def _open(target: Path, select: bool) -> None:

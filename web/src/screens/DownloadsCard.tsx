@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LookupFailed, NOT_ANSWERING, type Job, type MoveTo, type Problem } from '../api.ts'
+import { LookupFailed, NOT_ANSWERING, downloadFileUrl, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
 import { jobLine, jobPercent, jobStatus, pausedWords } from '../lookup/progress.ts'
@@ -13,6 +13,8 @@ interface DownloadsCardProps {
   onClearFinished: () => Promise<void>
   /** Open the file manager at a saved file. Left out where that cannot be done, such as on a phone. */
   onShow?: (id: string) => Promise<void>
+  /** Open a saved file in the computer's own app. Left out on a phone, where Open is a link to the file. */
+  onOpen?: (id: string) => Promise<void>
   /** "Pause all" is on. */
   paused: boolean
   onPauseAll: (paused: boolean) => Promise<void>
@@ -59,6 +61,7 @@ export function DownloadsCard({
   onRemove,
   onClearFinished,
   onShow,
+  onOpen,
   paused,
   onPauseAll,
   onHold,
@@ -147,6 +150,7 @@ export function DownloadsCard({
             onRetry={() => void act(() => onRetry(job.id))}
             onRemove={() => void act(() => onRemove(job.id))}
             onShow={onShow && (() => onShow(job.id))}
+            onOpen={onOpen && (() => onOpen(job.id))}
             onHold={(held) => void act(() => onHold(job.id, held))}
             onMove={(where) => void act(() => onMove(job.id, where))}
             place={job.state === 'waiting' ? { at: waiting.indexOf(job), of: waiting.length } : null}
@@ -162,13 +166,14 @@ interface DownloadRowProps {
   onRetry: () => void
   onRemove: () => void
   onShow?: () => Promise<void>
+  onOpen?: () => Promise<void>
   onHold: (held: boolean) => void
   onMove: (where: MoveTo) => void
   /** Where a waiting one is among those waiting, counting from 0. */
   place: { at: number; of: number } | null
 }
 
-function DownloadRow({ job, onRetry, onRemove, onShow, onHold, onMove, place }: DownloadRowProps) {
+function DownloadRow({ job, onRetry, onRemove, onShow, onOpen, onHold, onMove, place }: DownloadRowProps) {
   const [showDetails, setShowDetails] = useState(false)
   const [showProblem, setShowProblem] = useState<string | null>(null)
   const failed = job.state === 'failed'
@@ -177,6 +182,8 @@ function DownloadRow({ job, onRetry, onRemove, onShow, onHold, onMove, place }: 
   const percent = jobPercent(job)
   const tone = failed ? 'bad' : job.state === 'done' ? 'ok' : paused || job.held ? 'warn' : 'accent'
   const canHold = job.state === 'waiting' || job.state === 'downloading'
+  // One file to open: a video split into chapters has its files in a folder instead.
+  const canOpen = job.state === 'done' && !!job.file && job.files === 1
 
   return (
     <li className="download">
@@ -289,6 +296,26 @@ function DownloadRow({ job, onRetry, onRemove, onShow, onHold, onMove, place }: 
               {job.held ? 'Resume' : 'Pause'}
             </button>
           )}
+          {canOpen &&
+            (onOpen ? (
+              <button
+                type="button"
+                className="link-button"
+                aria-label={`Open: ${job.title}`}
+                onClick={() => {
+                  setShowProblem(null)
+                  onOpen().catch((error: unknown) =>
+                    setShowProblem(error instanceof LookupFailed ? error.problem.what : NOT_ANSWERING.what),
+                  )
+                }}
+              >
+                Open
+              </button>
+            ) : (
+              <a className="link-button" href={downloadFileUrl(job.id)} target="_blank" rel="noreferrer" aria-label={`Open: ${job.title}`}>
+                Open
+              </a>
+            ))}
           {onShow && job.state === 'done' && job.file && (
             <button
               type="button"

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { showDownload } from './api.ts'
+import { openDownload, showDownload } from './api.ts'
 import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
@@ -62,6 +62,10 @@ function Main() {
     await showDownload(id)
   }
 
+  async function openFile(id: string) {
+    await openDownload(id)
+  }
+
   function showDownloads() {
     scrollTo('downloads')
   }
@@ -122,6 +126,7 @@ function Main() {
                 onClearFinished={clearFinished}
                 queue={queue}
                 onShowFile={health.here ? showFile : undefined}
+                onOpenFile={health.here ? openFile : undefined}
                 onStarted={refresh}
                 onShowDownloads={showDownloads}
                 onShowWatching={showWatching}

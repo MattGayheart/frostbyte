@@ -121,3 +121,49 @@ def test_phones_see_saved_files_but_cannot_open_folders(app, tmp_path: Path, ope
     assert phone(app).get("/api/saved").json()["total"] == 3
     assert phone(app).post("/api/saved/show", json={"path": str(files["film"])}).status_code == 403
     assert opened == []
+
+
+# --- Open, and the file itself ---------------------------------------------
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """What the computer was asked to open in its own app, instead of opening it."""
+    calls: list[Path] = []
+    monkeypatch.setattr(folders.os, "startfile", lambda file: calls.append(Path(file)), raising=False)
+    monkeypatch.setattr(folders.subprocess, "Popen", lambda command: calls.append(Path(command[-1])))
+    return calls
+
+
+def ids(app) -> dict[str, int]:
+    return {f["name"]: f["id"] for f in computer(app).get("/api/saved").json()["files"]}
+
+
+def test_open_starts_a_saved_file_in_the_computers_own_app(app, tmp_path: Path, started):
+    files = saved_files(tmp_path)
+    found = ids(app)
+    client = computer(app)
+    assert client.post(f"/api/saved/{found['Big Buck Bunny.mp4']}/open").json() == {"opened": True}
+    assert started == [files["film"]]
+    gone = client.post(f"/api/saved/{found['02 - Salt and Brass.mp3']}/open")
+    assert gone.status_code == 404 and "not there any more" in gone.json()["detail"]
+    assert client.post("/api/saved/999/open").status_code == 404
+    assert len(started) == 1
+
+
+def test_a_phone_gets_the_file_itself_through_its_link(app, tmp_path: Path, started):
+    saved_files(tmp_path)
+    found = ids(app)
+    allow(app)
+    film = phone(app).get(f"/api/saved/{found['Big Buck Bunny.mp4']}/file")
+    assert film.status_code == 200 and film.content == b"film"
+    assert film.headers["content-type"] == "video/mp4"
+    assert film.headers["content-disposition"].startswith("inline;")
+    # Part of it, as a video player asks for while seeking.
+    part = phone(app).get(f"/api/saved/{found['Big Buck Bunny.mp4']}/file", headers={"Range": "bytes=1-2"})
+    assert part.status_code == 206 and part.content == b"il"
+    assert phone(app).get(f"/api/saved/{found['02 - Salt and Brass.mp3']}/file").status_code == 404
+    assert phone(app).get("/api/saved/999/file").status_code == 404
+    # Opening in the computer's own app is for the computer only.
+    assert phone(app).post(f"/api/saved/{found['Big Buck Bunny.mp4']}/open").status_code == 403
+    assert started == []

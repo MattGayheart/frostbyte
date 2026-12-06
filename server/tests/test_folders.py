@@ -121,3 +121,29 @@ def test_the_top_of_a_drive_has_no_parent(app):
 def test_phones_cannot_browse_the_computers_folders(app):
     allow(app)
     assert phone(app).get("/api/folders").status_code == 403
+
+
+# --- Open, and the file itself ---------------------------------------------
+
+
+def test_open_starts_a_saved_download_in_the_computers_own_app(app, queue, tmp_path: Path, monkeypatch):
+    started: list[Path] = []
+    monkeypatch.setattr(folders.os, "startfile", lambda file: started.append(Path(file)), raising=False)
+    monkeypatch.setattr(folders.subprocess, "Popen", lambda command: started.append(Path(command[-1])))
+    job_id = saved_download(queue, tmp_path)
+    assert computer(app).post(f"/api/downloads/{job_id}/open").json() == {"opened": True}
+    assert started == [tmp_path / "Sintel.mp4"]
+    assert computer(app).post("/api/downloads/nothing/open").status_code == 404
+    (tmp_path / "Sintel.mp4").unlink()
+    assert computer(app).post(f"/api/downloads/{job_id}/open").status_code == 404
+    assert len(started) == 1
+
+
+def test_a_saved_download_can_be_fetched_through_its_link(app, queue, tmp_path: Path):
+    job_id = saved_download(queue, tmp_path)
+    allow(app)
+    answer = phone(app).get(f"/api/downloads/{job_id}/file")
+    assert answer.status_code == 200 and answer.content == b"video"
+    assert 'filename="Sintel.mp4"' in answer.headers["content-disposition"]
+    assert phone(app).post(f"/api/downloads/{job_id}/open").status_code == 403
+    assert phone(app).get("/api/downloads/nothing/file").status_code == 404

@@ -565,9 +565,19 @@ export function showDownload(id: string): Promise<{ shown: boolean }> {
   return call(`/api/downloads/${encodeURIComponent(id)}/show`, { method: 'POST' })
 }
 
+/** Open a saved download in the computer's own app for it. Only on the computer FrostByte runs on. */
+export function openDownload(id: string): Promise<{ opened: boolean }> {
+  return call(`/api/downloads/${encodeURIComponent(id)}/open`, { method: 'POST' })
+}
+
+/** The saved download itself, for a phone to play or keep. */
+export const downloadFileUrl = (id: string) => `/api/downloads/${encodeURIComponent(id)}/file`
+
 // --- The Saved files page. Mirrors library.saved in server/frostbyte/library.py. ---
 
 export interface SavedFile {
+  /** Its row in the record, for opening it. */
+  id: number
   path: string
   name: string
   folder: string
@@ -620,6 +630,14 @@ export function listSaved(query: SavedQuery = {}): Promise<SavedList> {
 export function showSaved(path: string): Promise<{ shown: boolean }> {
   return call('/api/saved/show', asJson({ path }))
 }
+
+/** Open a saved file in the computer's own app for it. Only on the computer FrostByte runs on. */
+export function openSaved(id: number): Promise<{ opened: boolean }> {
+  return call(`/api/saved/${id}/open`, { method: 'POST' })
+}
+
+/** The saved file itself, for a phone to play or keep. */
+export const savedFileUrl = (id: number) => `/api/saved/${id}/file`
 
 // --- The folder browser. Mirrors server/frostbyte/folders.py. ---
 

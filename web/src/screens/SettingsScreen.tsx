@@ -36,6 +36,8 @@ interface SettingsScreenProps {
   queue: Pick<DownloadsState, 'paused' | 'pauseAll' | 'hold' | 'move'>
   /** Open the file manager at a saved file. Only on the computer FrostByte runs on. */
   onShowFile?: (id: string) => Promise<void>
+  /** Open a saved file in the computer's own app. Only on the computer FrostByte runs on. */
+  onOpenFile?: (id: string) => Promise<void>
   /** A link to put in the link box and look up, such as from Saved files' "Download again". A new key asks again. */
   asked?: { link: string; key: number } | null
   /** Called when videos were added to the queue. */
@@ -63,6 +65,7 @@ export function SettingsScreen({
   onClearFinished,
   queue,
   onShowFile,
+  onOpenFile,
   onStarted,
   onShowDownloads,
   onShowWatching,
@@ -297,6 +300,7 @@ export function SettingsScreen({
                 onRemove={onRemove}
                 onClearFinished={onClearFinished}
                 onShow={onShowFile}
+                onOpen={onOpenFile}
                 paused={queue.paused}
                 onPauseAll={queue.pauseAll}
                 onHold={queue.hold}

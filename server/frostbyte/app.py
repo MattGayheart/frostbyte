@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
@@ -527,6 +527,46 @@ def create_app(
         except OSError as failed:
             raise HTTPException(status_code=500, detail="FrostByte could not open the folder.") from failed
         return {"shown": True}
+
+    def _open_here(request: Request, file: str | None, missing: str) -> dict:
+        """Open a saved file in the computer's own app for it. Only on the computer FrostByte runs on."""
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Files open on a phone through their link instead.")
+        if file is None:
+            raise HTTPException(status_code=404, detail=missing)
+        try:
+            folders.open_file(Path(file))
+        except folders.FolderProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message) from problem
+        except OSError as failed:
+            raise HTTPException(status_code=500, detail="FrostByte could not open the file.") from failed
+        return {"opened": True}
+
+    def _send_file(file: str | None, missing: str) -> FileResponse:
+        """A saved file itself, for a phone (or any browser) to play or keep. Only files FrostByte saved."""
+        if file is None:
+            raise HTTPException(status_code=404, detail=missing)
+        path = Path(file)
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="That file is not there any more. It may have been moved or deleted.")
+        # Inline, so a phone plays a video or song where it can, and offers to keep anything else.
+        return FileResponse(path, filename=path.name, content_disposition_type="inline")
+
+    @app.post("/api/downloads/{job_id}/open")
+    def open_download(job_id: str, request: Request) -> dict:
+        return _open_here(request, app.state.queue.saved_file(job_id), "There is no saved download with that id.")
+
+    @app.get("/api/downloads/{job_id}/file")
+    def download_file(job_id: str) -> FileResponse:
+        return _send_file(app.state.queue.saved_file(job_id), "There is no saved download with that id.")
+
+    @app.post("/api/saved/{file_id}/open")
+    def open_saved(file_id: int, request: Request) -> dict:
+        return _open_here(request, library.path_of(file_id), "FrostByte has no record of saving that file.")
+
+    @app.get("/api/saved/{file_id}/file")
+    def saved_file(file_id: int) -> FileResponse:
+        return _send_file(library.path_of(file_id), "FrostByte has no record of saving that file.")
 
     @app.get("/api/saved")
     def saved_files(

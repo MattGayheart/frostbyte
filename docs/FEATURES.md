@@ -107,6 +107,7 @@ The rule: a switch that can never apply to what is being saved or to the site is
 - **Paused, trying again by itself.** When a site says FrostByte is asking too often, or cannot be reached, the download pauses and tries again by itself: after 2, 10 and 30 minutes for a site that asked to slow down, and after 30 seconds, 2 and 10 minutes when the connection dropped. It keeps its place, and the downloads after it wait too. It shows why, when it goes on and which try it is, with **Try now**, **Cancel** and Details. After the third try it fails with Try again.
 - **Waiting for room.** Before each download FrostByte looks at the drive again. With less than 500 MB free it pauses instead of filling the drive: "Waiting for room on C:", how to make room, and that it carries on by itself; it looks again every minute. A drive that fills up during a download waits the same way. One notification says the downloads are paused.
 - Downloads rest a few seconds between each other, so a long list does not look like a flood of requests.
+- **Open** on a saved download opens the file in the app the computer uses for it, such as the video player. On a phone, Open is a link to the file itself, so the phone can play it or keep it. A video split into chapters has no one file to open, so only Show in folder is there.
 - **Show in folder** on a saved download opens File Explorer (or Finder) on the computer with the file selected, or its folder when the file has been moved. Only on the computer itself: a phone does not see it.
 - **Filters for a long list.** Past 10 downloads, chips above the list show one kind at a time: All, In progress (waiting, running or paused), Failed and Saved, each with how many. A kind with none is left out, and once the chosen kind runs out or the list is short again, it shows them all.
 - **Clear finished** takes saved downloads off the list. The files stay where they are, and failed downloads stay so they can be tried again. The list keeps the 200 most recent finished ones by itself.
@@ -120,7 +121,7 @@ Opened from the header. Everything FrostByte has saved, from the record of saved
 
 - **Search** by file name, folder or the link's title, and filter by **Video or Audio** and by **file type** (MP3, MP4, FLAC...), each offered only when there is more than one. It says how many match, out of how many in all, with "Show them all" when nothing matches.
 - Each file shows its name, what it is, the day it was saved, the link's title when that says more than the name ("From: Harbor Lights (Full Album)"), and its folder. A file that was moved or deleted since says so.
-- **Show in folder** opens File Explorer at it (only on the computer itself), and **Download again** puts its link in the link box and looks it up, with "Files already there" taking it from there.
+- **Open** opens it in the computer's own app for it, or on a phone plays or keeps it through its link, while it is still there. **Show in folder** opens File Explorer at it (only on the computer itself), and **Download again** puts its link in the link box and looks it up, with "Files already there" taking it from there.
 - 50 at a time, with "Show more". The list catches up when a download is saved while it is open.
 
 ## Watching

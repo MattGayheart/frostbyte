@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LookupFailed, NOT_ANSWERING, listSaved, showSaved, type SavedFile, type SavedList } from '../api.ts'
+import { LookupFailed, NOT_ANSWERING, listSaved, openSaved, savedFileUrl, showSaved, type SavedFile, type SavedList } from '../api.ts'
 import { PathText } from '../components/PathText.tsx'
 import { dayWords } from './AlreadyThere.tsx'
 
@@ -75,9 +75,11 @@ export function SavedFiles({ here, onDownloadAgain, onDone, refresh = 0 }: Saved
     }
   }
 
-  function show(file: SavedFile) {
+  /** Show in folder, or Open in the computer's own app. */
+  function show(file: SavedFile, how: 'show' | 'open' = 'show') {
     setShowProblems(({ [file.path]: _old, ...rest }) => rest)
-    showSaved(file.path).catch((error: unknown) =>
+    const asked = how === 'open' ? openSaved(file.id) : showSaved(file.path)
+    asked.catch((error: unknown) =>
       setShowProblems((old) => ({
         ...old,
         [file.path]: error instanceof LookupFailed ? error.problem.what : NOT_ANSWERING.what,
@@ -190,6 +192,16 @@ export function SavedFiles({ here, onDownloadAgain, onDone, refresh = 0 }: Saved
                 </div>
                 {!file.there && <div className="saved-gone tone-warn">Not there any more: moved or deleted.</div>}
                 <div className="saved-actions">
+                  {file.there &&
+                    (here ? (
+                      <button type="button" className="link-button" aria-label={`Open: ${file.name}`} onClick={() => show(file, 'open')}>
+                        Open
+                      </button>
+                    ) : (
+                      <a className="link-button" href={savedFileUrl(file.id)} target="_blank" rel="noreferrer" aria-label={`Open: ${file.name}`}>
+                        Open
+                      </a>
+                    ))}
                   {here && (
                     <button type="button" className="link-button" aria-label={`Show in folder: ${file.name}`} onClick={() => show(file)}>
                       Show in folder

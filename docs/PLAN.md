@@ -136,7 +136,7 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 - **The access check** (`network.py`, and the middleware in `app.py`) answers only to "localhost", 127.0.0.1 and ::1, plus, with phones allowed, an IP address or the computer's own name. A made-up address gets an error, which keeps other websites from reaching FrostByte through DNS tricks. Other devices are turned away with a plain page while the switch is off.
 - An optional PIN (4 to 8 digits) protects it from other people on the same Wi-Fi. Only a salted hash is stored. A phone that gives the right PIN gets a long-lived, HttpOnly cookie, so it is asked once; a new PIN makes old cookies useless. Five wrong PINs from one device mean a minute's wait. The page itself loads without the PIN, since it holds no data; every API call needs it.
 - The server only ever writes inside the save locations the user added.
-- Looking at the computer's folders is for the computer only. The folder browser (`GET /api/folders`) and Show in folder (`POST /api/downloads/{id}/show` for a finished download, `POST /api/saved/show` for a file in the record of saved files; either opens only a file FrostByte saved, never any path the page sends) refuse any other device.
+- Looking at the computer's folders is for the computer only. The folder browser (`GET /api/folders`) and Show in folder (`POST /api/downloads/{id}/show` for a finished download, `POST /api/saved/show` for a file in the record of saved files; either opens only a file FrostByte saved, never any path the page sends) refuse any other device. So does Open (`POST /api/downloads/{id}/open`, `POST /api/saved/{id}/open`, by the file's row in the record), which starts the file in the computer's own app for it. A phone opens a saved file through its link instead (`GET /api/downloads/{id}/file`, `GET /api/saved/{id}/file`): FrostByte sends the file itself, inline and with ranges so a video can be played and skipped through, but only a file it saved, by id, never a path.
 - The README will say plainly not to forward a port to it. Tailscale is the suggested way to reach it from outside the house.
 
 ### On a phone
@@ -163,7 +163,7 @@ frostbyte/
       plan.py         checks a download plan before it runs
       store.py        settings (port, theme, sign-in browser, phones, PIN hash) and the Downloads list (JSON files)
       library.py      the record of saved files (SQLite), and files already in the way
-      folders.py      Show in folder, and the folder browser for save locations
+      folders.py      Show in folder, Open, and the folder browser for save locations
       browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
       releases.py     whether a newer FrostByte is out, from its GitHub releases
       notify.py       notifications: one summary when the downloads finish, and what the page asks for

@@ -304,6 +304,11 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       for (const d of done) downloads.splice(downloads.indexOf(d), 1)
       return json({ cleared: done.length, downloads })
     }
+    const openSaved = /^\/api\/saved\/(\d+)\/open$/.exec(path)
+    if (openSaved) {
+      options.savedShown?.push(`open ${openSaved[1]}`)
+      return json({ opened: true })
+    }
     if (path === '/api/saved/show') {
       const { path: file } = JSON.parse(String(init?.body)) as { path: string }
       options.savedShown?.push(file)
@@ -333,13 +338,17 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       const listing = options.folders?.[asked]
       return listing ? json(listing) : json({ detail: 'That folder is not there.' }, 404)
     }
-    const action = /^\/api\/downloads\/([^/]+)(\/retry|\/show)?$/.exec(path)
+    const action = /^\/api\/downloads\/([^/]+)(\/retry|\/show|\/open)?$/.exec(path)
     if (action) {
       const job = downloads.find((d) => d.id === action[1])
       if (!job) return json({ detail: 'There is no download with that id.' }, 404)
       if (action[2] === '/show') {
         options.shown?.push(job.id)
         return json({ shown: true })
+      }
+      if (action[2] === '/open') {
+        options.shown?.push(`open ${job.id}`)
+        return json({ opened: true })
       }
       if (action[2]) Object.assign(job, { state: 'waiting', percent: 0, problem: null, retry_at: null })
       else downloads.splice(downloads.indexOf(job), 1)
@@ -1767,12 +1776,26 @@ describe('the Downloads list', () => {
     await waitFor(() => expect(shown).toEqual(['a']))
     // Only a saved download has a file to show.
     expect(screen.queryByRole('button', { name: 'Show in folder: Next one' })).toBeNull()
+    // Open starts it in the computer's own app.
+    await user.click(screen.getByRole('button', { name: 'Open: Done one' }))
+    await waitFor(() => expect(shown).toEqual(['a', 'open a']))
+    expect(screen.queryByRole('button', { name: 'Open: Next one' })).toBeNull()
     first.unmount()
 
     serverAnswers({ ...READY, here: false }, { downloads })
     render(<App />)
     await screen.findByText('Done one')
     expect(screen.queryByRole('button', { name: /^Show in folder/ })).toBeNull()
+    // On a phone, Open is a link to the file itself, to play or keep.
+    expect(screen.getByRole('link', { name: 'Open: Done one' }).getAttribute('href')).toBe('/api/downloads/a/file')
+  })
+
+  it('leaves Open out for a video split into several files', async () => {
+    const downloads = [job({ id: 'a', title: 'Album', state: 'done', percent: 100, file: 'C:\\Music\\Album\\01.mp3', files: 8 })]
+    serverAnswers(READY, { downloads })
+    render(<App />)
+    await screen.findByRole('button', { name: 'Show in folder: Album' })
+    expect(screen.queryByRole('button', { name: 'Open: Album' })).toBeNull()
   })
 
   it('filters a long list by what is in progress, failed or saved', async () => {
@@ -1809,6 +1832,7 @@ describe('the Downloads list', () => {
 
 const SAVED: SavedFile[] = [
   {
+    id: 1,
     path: 'C:\\Music\\Harbor Lights\\01 - Low Tide.mp3',
     name: '01 - Low Tide.mp3',
     folder: 'C:\\Music\\Harbor Lights',
@@ -1821,6 +1845,7 @@ const SAVED: SavedFile[] = [
     there: false,
   },
   {
+    id: 2,
     path: 'C:\\Films\\Big Buck Bunny.mp4',
     name: 'Big Buck Bunny.mp4',
     folder: 'C:\\Films',
@@ -1873,6 +1898,10 @@ describe('saved files', () => {
 
     await user.click(within(page).getByRole('button', { name: 'Show in folder: Big Buck Bunny.mp4' }))
     await waitFor(() => expect(savedShown).toEqual(['C:\\Films\\Big Buck Bunny.mp4']))
+    await user.click(within(page).getByRole('button', { name: 'Open: Big Buck Bunny.mp4' }))
+    await waitFor(() => expect(savedShown.at(-1)).toBe('open 2'))
+    // A file that has gone cannot be opened.
+    expect(within(page).queryByRole('button', { name: 'Open: 01 - Low Tide.mp3' })).toBeNull()
 
     await user.click(within(page).getByRole('button', { name: 'Download again: Big Buck Bunny.mp4' }))
     expect(await screen.findByText('Found a video')).toBeTruthy()
@@ -1898,6 +1927,7 @@ describe('saved files', () => {
     expect(await screen.findByText('2 files')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Download again: Big Buck Bunny.mp4' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Show in folder/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Open: Big Buck Bunny.mp4' }).getAttribute('href')).toBe('/api/saved/2/file')
   })
 })
 

@@ -82,12 +82,11 @@ def waiting_for_room(folder: Path) -> errors.Problem:
 
 
 def report(folder: Path) -> dict:
-    """For Ready to go: the drive's name, how much is free, and how to make room."""
+    """For Ready to go: the drive's name and how much is free."""
     free = free_bytes(folder)
     return {
         "drive": drive_name(folder),
         "free": free,
         "low": free is not None and free < LOW,
-        "make_room": make_room_words(),
         "low_bytes": LOW,
     }

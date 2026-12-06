@@ -504,8 +504,6 @@ export interface Room {
   /** Below low_bytes free, downloads wait for room. */
   low: boolean
   low_bytes: number
-  /** "Empty the Recycle Bin, or move or delete files you no longer need", in the computer's words. */
-  make_room: string
 }
 
 export function checkFiles(plan: DownloadPlan): Promise<{ files: FileCheck[]; room?: Room }> {

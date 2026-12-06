@@ -2318,7 +2318,6 @@ describe('room on the drive', () => {
     free,
     low: free < 500 * 1024 * 1024,
     low_bytes: 500 * 1024 * 1024,
-    make_room: 'Empty the Recycle Bin, or move or delete files you no longer need',
   })
 
   it('says kindly when the files will not fit', async () => {
@@ -2333,7 +2332,7 @@ describe('room on the drive', () => {
     const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
     const warning = await screen.findByRole('group', { name: 'There isn’t enough room on C:' })
     expect(warning.textContent).toMatch(/This download needs about [\d.]+ (MB|GB), and C: has 300 MB free\./)
-    expect(warning.textContent).toContain('To make room, empty the Recycle Bin, or move or delete files you no longer need.')
+    expect(warning.textContent).not.toContain('Recycle Bin')
     expect(warning.textContent).toContain('pauses when the drive is full and carries on once there is room')
     // Sizes are estimates, so downloading is still allowed.
     expect((screen.getByRole('button', { name: /^Download/ }) as HTMLButtonElement).disabled).toBe(false)

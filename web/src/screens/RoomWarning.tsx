@@ -40,10 +40,7 @@ export function RoomWarning({ room, bytes, onCheckAgain }: RoomWarningProps) {
         <div id="room-title" className="alert-title">
           {title}
         </div>
-        <div className="alert-todo">
-          {said} To make room, {room.make_room.charAt(0).toLowerCase() + room.make_room.slice(1)}. Or choose a save location on another drive in
-          Settings.
-        </div>
+        <div className="alert-todo">{said}</div>
         <div className="alert-todo">If you download anyway, FrostByte pauses when the drive is full and carries on once there is room.</div>
         <div className="alert-actions">
           <button type="button" className="button button-quiet" onClick={onCheckAgain}>

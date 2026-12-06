@@ -19,7 +19,6 @@ def test_the_report_says_how_much_room_there_is(tmp_path: Path):
     assert isinstance(found["free"], int) and found["free"] > 0
     assert found["low"] == (found["free"] < space.LOW)
     assert found["drive"]
-    assert "move or delete files you no longer need" in found["make_room"]
     assert found["low_bytes"] == space.LOW
 
 

@@ -7,7 +7,7 @@ import { UpdateNotice } from './components/UpdateNotice.tsx'
 import { SavedFiles } from './screens/SavedFiles.tsx'
 import { Watching } from './screens/Watching.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
-import { SettingsScreen } from './screens/SettingsScreen.tsx'
+import { SettingsScreen, type Asked } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
 import { useDownloads } from './useDownloads.ts'
 import { useBrowserNotifications } from './useBrowserNotifications.ts'
@@ -33,8 +33,8 @@ function Main() {
   const { health, error, checking, fetching, check, refresh: refreshHealth, getTools, update } = useHealth()
   // Settings, Saved files and Watching open at the top, one at a time.
   const [panel, setPanel] = useState<'settings' | 'saved' | 'watching' | null>(null)
-  // A link from Saved files' "Download again", for the link box.
-  const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
+  // A link from Saved files' "Download again" or Watching's Add, for the link box.
+  const [asked, setAsked] = useState<Asked | null>(null)
   const ready = !!health?.ready
   useBrowserNotifications(!!health?.here)
   const { downloads, refresh, retry, remove, clearFinished, ...queue } = useDownloads(ready)
@@ -81,6 +81,13 @@ function Main() {
     scrollTo('link-title')
   }
 
+  /** Add on the Watching page: look the link up, set up to be watched. */
+  function addWatch(link: string, again: boolean) {
+    setPanel(null)
+    setAsked((old) => ({ link, key: (old?.key ?? 0) + 1, watch: { again } }))
+    scrollTo('link-title')
+  }
+
   return (
     <div className="app">
       <div className="page">
@@ -112,7 +119,15 @@ function Main() {
             refresh={savedCount}
           />
         )}
-        {panel === 'watching' && <Watching onDone={() => setPanel(null)} onShowDownloads={showDownloads} />}
+        {panel === 'watching' && (
+          <Watching
+            places={memory.places}
+            canAdd={ready}
+            onAdd={addWatch}
+            onDone={() => setPanel(null)}
+            onShowDownloads={showDownloads}
+          />
+        )}
         <main className="main">
           {health?.ready ? (
             memory.loaded && (

@@ -125,7 +125,10 @@ Opened from the header. Everything FrostByte has saved, from the record of saved
 
 Opened from the header. Each channel and playlist being watched: how often it checks, whether it downloads new videos or only says so, what it saves and where, when it was last checked and is next checked, and when it last found something new. FrostByte checks while it is running; one that was due while it was closed is checked a minute after it starts.
 
-- **Check now**, **Pause** (Resume), **Change how often** (and what to do with new videos), and **Stop watching**, which asks first and leaves saved videos alone.
+- **Add a channel or playlist** from a link. If it is already watched, it says so, shows how, and asks before going on (watching it twice makes sense with other choices, such as once as video and once as audio). The link is then looked up in the link box, with "Keep watching for new videos" already on, so new videos are set up in the same steps as a download. Ready to go asks the same way when the link turns out to be watched already.
+- **Check now**, and **Pause** (Resume), which keeps it on the list without checking it.
+- **Edit**: its name, how often, whether it downloads new videos or only says so, video or audio, the quality and file type or sound format, and the save location. Names keep the layout and clean-ups it was set up with.
+- **Delete** asks first, takes it off the list and forgets which videos it has seen. Saved videos stay where they are.
 - **New videos waiting**, with "Only tell me", or ones that could not be downloaded (two would get the same name, or the save location was removed), with **Download them** and **Not these**. More than 50 new videos at once wait here too, since that is more likely a site that changed its links than a channel that posted them all.
 - A check that fails says why and tries again within the hour.
 - One notification per check that finds something: "New from Late Night Jazz: 2 new videos: Blue Hour and Last Call. They are downloading."

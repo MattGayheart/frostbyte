@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agoWords, everyProblem, everySeconds, everyWords, untilWords } from './watching.ts'
+import { agoWords, everyProblem, everySeconds, everyWords, untilWords, watchLink } from './watching.ts'
 
 describe('how often a watch checks', () => {
   it('reads plainly', () => {
@@ -30,5 +30,24 @@ describe('how often a watch checks', () => {
     expect(untilWords(5 * 3600 + 100)).toBe('in 5 hours')
     expect(untilWords(-20)).toBe('any moment now')
     expect(untilWords(8 * 86400)).toBe('in 1 week')
+  })
+})
+
+describe('watchLink', () => {
+  it('watches a YouTube channel through its Videos tab', () => {
+    expect(watchLink('https://www.youtube.com/@Wanderer')).toBe('https://www.youtube.com/@Wanderer/videos')
+    expect(watchLink('https://youtube.com/@wanderer/')).toBe('https://youtube.com/@wanderer/videos')
+    expect(watchLink('https://m.youtube.com/channel/UC123')).toBe('https://m.youtube.com/channel/UC123/videos')
+  })
+
+  it('leaves tabs, playlists and other sites alone', () => {
+    for (const url of [
+      'https://www.youtube.com/@wanderer/streams',
+      'https://www.youtube.com/@wanderer/videos',
+      'https://www.youtube.com/playlist?list=PLabc',
+      'https://example.com/@wanderer',
+    ]) {
+      expect(watchLink(url)).toBe(url)
+    }
   })
 })

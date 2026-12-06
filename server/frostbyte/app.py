@@ -438,9 +438,17 @@ def create_app(
         except watch.WatchProblem as problem:
             raise _watch_problem(problem) from problem
 
+    @app.post("/api/watches/same")
+    def same_watches(link: watch.SameLink) -> dict:
+        """The watches of this link already, so the Watching page can ask before adding it again."""
+        try:
+            return {"watches": app.state.watcher.same(link.url)}
+        except watch.WatchProblem as problem:
+            raise _watch_problem(problem) from problem
+
     @app.put("/api/watches/{watch_id}")
     def change_watch(watch_id: str, change: watch.WatchChange) -> dict:
-        """How often to check, what to do with new videos, and Pause."""
+        """Edit (its name, how often, what new videos become and where they go), and Pause."""
         try:
             return _watch_or_404(app.state.watcher.change(watch_id, change))
         except watch.WatchProblem as problem:

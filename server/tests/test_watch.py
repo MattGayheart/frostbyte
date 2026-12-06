@@ -245,13 +245,84 @@ def test_how_often_has_limits(place: str, sent: list, every: dict, ok: bool):
             watcher.add(new_watch(place, site, every=every))
 
 
-def test_the_same_link_is_watched_once(place: str, sent: list):
+def test_the_same_link_is_watched_once_unless_asked_again(place: str, sent: list):
     site, clock = Site([]), Clock()
     watcher, _ = make_watcher(site, clock, sent)
-    watcher.add(new_watch(place, site))
+    first = watcher.add(new_watch(place, site))
     with pytest.raises(watch.WatchProblem) as refused:
-        watcher.add(new_watch(place, site))
+        watcher.add(new_watch(place, site, url="https://example.com/@wanderer/videos/"))
     assert refused.value.status == 409
+    again = watcher.add(new_watch(place, site, again=True))
+    assert again["id"] != first["id"]
+    assert [w["id"] for w in watcher.same("example.com/@wanderer/videos")] == [first["id"], again["id"]]
+    assert watcher.same("https://example.com/@someone-else") == []
+    with pytest.raises(watch.WatchProblem):
+        watcher.same("not a link")
+
+
+@pytest.mark.parametrize(
+    "one, other, same",
+    [
+        ("https://www.youtube.com/@Wanderer", "youtube.com/@wanderer/videos/", True),
+        ("https://m.youtube.com/@wanderer/featured", "https://youtube.com/@wanderer", True),
+        ("https://youtube.com/@wanderer/streams", "https://youtube.com/@wanderer", False),
+        ("https://youtube.com/playlist?list=PLabc", "https://www.youtube.com/playlist?list=PLabc", True),
+        ("https://youtube.com/playlist?list=PLabc", "https://youtube.com/playlist?list=PLABC", False),
+        ("https://example.com/Road-Trips", "https://example.com/road-trips", False),
+    ],
+)
+def test_links_to_the_same_channel_or_playlist(one: str, other: str, same: bool):
+    assert (watch.same_link(one) == watch.same_link(other)) is same
+
+
+def test_edit_changes_the_name_choices_and_save_location(tmp_path: Path, place: str, sent: list):
+    site, clock = Site(["One"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site))
+    assert added["choices"] == {"kind": "video", "quality": "1080", "container": "mp4", "sound": "mp3", "place": place}
+    music = memory.add_place("Music", str(tmp_path / "music"))["added"]
+
+    changed = watcher.change(
+        added["id"], watch.WatchChange(title="  Trips  ", kind="audio", sound="m4a", place=music, mode="tell")
+    )
+    assert changed["title"] == "Trips"
+    assert changed["what"] == "Audio · M4A"
+    assert changed["place"] == "Music"
+    assert changed["mode"] == "tell"
+    assert changed["choices"]["place"] == music
+
+    changed = watcher.change(added["id"], watch.WatchChange(kind="video", quality="720", container="mkv"))
+    assert changed["what"] == "Video · 720p · MKV"
+    assert watcher._watches[0]["setup"]["quality_label"] == "720p"
+    assert watcher.change(added["id"], watch.WatchChange(quality="best"))["what"] == "Video · Best quality · MKV"
+    assert watcher._watches[0]["setup"]["quality_label"] == ""
+
+    with pytest.raises(watch.WatchProblem):
+        watcher.change(added["id"], watch.WatchChange(title="   "))
+    with pytest.raises(watch.WatchProblem):
+        watcher.change(added["id"], watch.WatchChange(place="no-such-place"))
+    assert watcher.get(added["id"])["title"] == "Trips"
+
+    # New videos are saved the way it now says.
+    watcher.change(added["id"], watch.WatchChange(mode="download"))
+    site.titles.append("Two")
+    watcher.check(added["id"])
+    assert [j["title"] for j in queue.snapshot()] == ["Two"]
+    job = queue._jobs[0]
+    assert Path(job.target).is_relative_to(tmp_path / "music")
+    assert (job.plan["kind"], job.plan["quality"], job.plan["container"]) == ("video", "best", "mkv")
+
+
+def test_pause_keeps_the_watch_and_skips_its_checks(place: str, sent: list):
+    site, clock = Site(["One"]), Clock()
+    watcher, _ = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site))
+    watcher.change(added["id"], watch.WatchChange(paused=True))
+    clock.now += 7 * 3600
+    assert watcher.due() == []
+    assert [w["paused"] for w in watcher.snapshot()] == [True]
+    watcher.change(added["id"], watch.WatchChange(paused=False))
+    assert watcher.due() == [added["id"]]
 
 
 def test_watches_are_kept_after_frostbyte_restarts(place: str, sent: list):
@@ -286,6 +357,9 @@ def test_the_watching_api(place: str):
     assert made.status_code == 201
     watch_id = made.json()["id"]
     assert client.post("/api/watches", json=body).status_code == 409
+    same = client.post("/api/watches/same", json={"url": "example.com/@wanderer/videos/"}).json()
+    assert [w["id"] for w in same["watches"]] == [watch_id]
+    assert client.post("/api/watches/same", json={"url": "nope"}).status_code == 422
     too_often = {**body, "url": "https://example.com/other", "every": {"count": 5, "unit": "minutes"}}
     assert "15 minutes" in client.post("/api/watches", json=too_often).json()["detail"]
 
@@ -295,6 +369,9 @@ def test_the_watching_api(place: str):
 
     paused = client.put(f"/api/watches/{watch_id}", json={"paused": True}).json()
     assert paused["paused"]
+    renamed = client.put(f"/api/watches/{watch_id}", json={"title": "Trips", "kind": "audio"}).json()
+    assert (renamed["title"], renamed["what"], renamed["paused"]) == ("Trips", "Audio · MP3", True)
+    assert client.put(f"/api/watches/{watch_id}", json={"title": ""}).status_code == 422
     assert client.post(f"/api/watches/{watch_id}/check").json()["checking"]
     assert client.post(f"/api/watches/{watch_id}/download").status_code == 409  # nothing waiting
     assert client.post(f"/api/watches/{watch_id}/dismiss").json()["waiting"] == []

@@ -26,6 +26,7 @@ import time
 import uuid
 from collections.abc import Callable
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -89,12 +90,27 @@ class NewWatch(BaseModel):
     known: list[str] = Field(default_factory=list, max_length=MAX_KNOWN)
     playlist_size: int = Field(default=0, ge=0)
     setup: Setup
+    # The person was told this is already watched and chose to watch it again,
+    # with other choices, say: once as video and once as audio.
+    again: bool = False
 
 
 class WatchChange(BaseModel):
+    """What Edit on the Watching page can change. Left out, it stays as it is."""
+
+    title: str | None = Field(default=None, max_length=500)
     every: Every | None = None
     mode: Mode | None = None
     paused: bool | None = None
+    place: str | None = Field(default=None, max_length=40)
+    kind: Literal["video", "audio"] | None = None
+    quality: Literal["best", "1080", "720", "480"] | None = None
+    container: Literal["mp4", "mkv", "webm"] | None = None
+    sound: Literal["mp3", "m4a", "opus", "flac"] | None = None
+
+
+class SameLink(BaseModel):
+    url: str = Field(max_length=ytdlp.MAX_LINK_LENGTH)
 
 
 class WatchProblem(Exception):
@@ -112,6 +128,30 @@ def every_problem(every: Every) -> str | None:
     if every.seconds > LONGEST:
         return "Check at least once every 10 years."
     return None
+
+
+_SAME_LISTS = ("/videos", "/featured")  # a channel's own page lists the same videos
+
+
+def same_link(url: str) -> str:
+    """What two links to the same channel or playlist have in common.
+
+    youtube.com/@Wanderer, https://www.youtube.com/@wanderer/videos/ and
+    m.youtube.com/@wanderer all come out the same. The rest of a link is kept as
+    it is, since a playlist's id tells upper and lower case apart.
+    """
+    parts = urlsplit(url.strip() if "://" in url else "https://" + url.strip())
+    host = parts.netloc.lower()
+    for prefix in ("www.", "m."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    path = parts.path.rstrip("/")
+    if host == "youtube.com":
+        path = path.casefold()  # handles are the same in any case
+        for tail in _SAME_LISTS:
+            if path.startswith("/@") and path.endswith(tail):
+                path = path[: -len(tail)]
+    return f"{host}{path}?{parts.query}" if parts.query else f"{host}{path}"
 
 
 def watches_path():
@@ -197,6 +237,14 @@ class Watcher:
             "last_new": watch.get("last_new"),
             "what": what,
             "place": place_name,
+            # For Edit: what new videos become, and the save location's id.
+            "choices": {
+                "kind": setup.kind,
+                "quality": setup.quality,
+                "container": setup.container,
+                "sound": setup.sound,
+                "place": setup.place if place_name else None,
+            },
         }
 
     def snapshot(self) -> list[dict]:
@@ -225,8 +273,8 @@ class Watcher:
         with self._lock:
             if len(self._watches) >= MAX_WATCHES:
                 raise WatchProblem(f"FrostByte can watch {MAX_WATCHES} channels and playlists at once. Stop watching one first.")
-            if any(w["url"] == url for w in self._watches):
-                raise WatchProblem("FrostByte is already watching this. Change how often it checks on the Watching page.", 409)
+            if not new.again and any(same_link(w["url"]) == same_link(url) for w in self._watches):
+                raise WatchProblem("FrostByte is already watching this.", 409)
             watch = {
                 "id": uuid.uuid4().hex[:12],
                 "url": url,
@@ -250,11 +298,42 @@ class Watcher:
             self._save()
             return self._public(watch)
 
+    def same(self, url: str) -> list[dict]:
+        """The watches of this channel or playlist, however the link was written."""
+        try:
+            key = same_link(ytdlp.clean_link(url))
+        except ytdlp.LinkProblem as failure:
+            raise WatchProblem(failure.problem.what) from failure
+        with self._lock:
+            return [self._public(w) for w in self._watches if same_link(w["url"]) == key]
+
     def change(self, watch_id: str, change: WatchChange) -> dict | None:
+        place_id = None
+        if change.place is not None:
+            try:
+                place_id, _, _ = memory.find_place(change.place)
+            except memory.MemoryProblem as failure:
+                raise WatchProblem(failure.message) from failure
+        if change.title is not None and not change.title.strip():
+            raise WatchProblem("Type a name for it.")
         with self._lock:
             watch = self._find(watch_id)
             if watch is None:
                 return None
+            if change.title is not None:
+                watch["title"] = change.title.strip()
+            setup = dict(watch["setup"])
+            if place_id is not None:
+                setup["place"] = place_id
+            for field in ("kind", "container", "sound"):
+                value = getattr(change, field)
+                if value is not None:
+                    setup[field] = value
+            if change.quality is not None and change.quality != setup["quality"]:
+                setup["quality"] = change.quality
+                # For the Quality piece. How high "best" is depends on each video, so it says nothing.
+                setup["quality_label"] = "" if change.quality == "best" else f"{change.quality}p"
+            watch["setup"] = Setup(**setup).model_dump()
             if change.every is not None:
                 problem = every_problem(change.every)
                 if problem:

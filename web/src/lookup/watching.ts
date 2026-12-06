@@ -49,6 +49,16 @@ export function everyProblem(count: string, unit: EveryUnit): string | null {
   return null
 }
 
+/**
+ * The link to watch. A YouTube channel's own address lists its tabs (Videos,
+ * Live, Shorts) rather than its videos, and those never change, so nothing new
+ * would ever turn up. Its Videos tab is watched instead.
+ */
+export function watchLink(url: string): string {
+  const match = /^(https?:\/\/(?:(?:www|m)\.)?youtube\.com\/(?:@[^/?#]+|channel\/[^/?#]+|c\/[^/?#]+|user\/[^/?#]+))\/?$/i.exec(url)
+  return match ? `${match[1]}/videos` : url
+}
+
 /** "in 5 hours", "in 3 minutes", "any moment now". */
 export function untilWords(seconds: number): string {
   if (seconds < 60) return 'any moment now'

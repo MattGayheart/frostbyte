@@ -1,10 +1,14 @@
 """Watching channels and playlists for new videos.
 
-"Keep watching for new videos" in Ready to go starts a watch: FrostByte looks
-the channel or playlist up again every so often (every 15 minutes at the most
-often), and anything it has not seen before is new. Everything listed when the
-watch starts counts as seen, whether it was downloaded or not, so only videos
-added later are new.
+A watch is started from a link on the Watching page, or with "Keep watching
+for new videos" in Ready to go. FrostByte looks the channel or playlist up again
+every so often (every 15 minutes at the most often, from a set time of day if
+one was chosen), and anything it has not seen before is new. Everything listed
+when the watch starts counts as seen, so only videos added later are new.
+
+A YouTube channel's Videos tab lists the newest first, so only its newest
+videos are listed, however many thousands it has: what is new is what sits
+above the newest video seen before. Other lists are read in full each time.
 
 What happens to new videos is chosen per watch:
 
@@ -26,6 +30,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -52,6 +57,9 @@ MAX_WAITING = 500  # new videos kept for "Download them" on the Watching page
 # More new videos than this at once is more likely a site that changed its links
 # than a channel that posted them. They wait on the Watching page instead.
 MOST_AT_ONCE = 50
+# How many of a channel's newest videos each check lists. More new videos than
+# this between two checks is more than a channel posts.
+NEWEST = 30
 
 Unit = Literal["minutes", "hours", "days", "weeks", "months", "years"]
 Mode = Literal["download", "tell"]
@@ -96,11 +104,34 @@ class NewWatch(BaseModel):
     again: bool = False
 
 
+class LinkWatch(BaseModel):
+    """Add on the Watching page: a link, how often and from when, and what new videos are saved as.
+
+    The extras and name clean-ups come from the setup saved last. Each new video
+    is saved in a folder named after the watch.
+    """
+
+    url: str = Field(max_length=ytdlp.MAX_LINK_LENGTH)
+    title: str = Field(default="", max_length=500)
+    every: Every
+    # The first check, in seconds since 1970, then every so often from it. None: one "every" from now.
+    start: float | None = Field(default=None, ge=0)
+    mode: Mode = "download"
+    kind: Literal["video", "audio"] = "video"
+    quality: Literal["best", "1080", "720", "480"] = "best"
+    container: Literal["mp4", "mkv", "webm"] = "mp4"
+    sound: Literal["mp3", "m4a", "opus", "flac"] = "mp3"
+    place: str | None = Field(default=None, max_length=40)
+    again: bool = False
+
+
 class WatchChange(BaseModel):
     """What Edit on the Watching page can change. Left out, it stays as it is."""
 
     title: str | None = Field(default=None, max_length=500)
     every: Every | None = None
+    # A set time to check from, in seconds since 1970; 0 takes it away.
+    start: float | None = Field(default=None, ge=0)
     mode: Mode | None = None
     paused: bool | None = None
     place: str | None = Field(default=None, max_length=40)
@@ -110,7 +141,7 @@ class WatchChange(BaseModel):
     sound: Literal["mp3", "m4a", "opus", "flac"] | None = None
 
 
-class SameLink(BaseModel):
+class JustALink(BaseModel):
     url: str = Field(max_length=ytdlp.MAX_LINK_LENGTH)
 
 
@@ -135,6 +166,62 @@ _SAME_LISTS = ("/videos", "/featured")  # a channel's own page lists the same vi
 _CHANNEL_HOME = re.compile(
     r"^(https?://(?:(?:www|m)\.)?youtube\.com/(?:@[^/?#]+|channel/[^/?#]+|c/[^/?#]+|user/[^/?#]+))/?$", re.IGNORECASE
 )
+
+
+_NEWEST_FIRST = re.compile(
+    r"^https?://(?:(?:www|m)\.)?youtube\.com/(?:@[^/?#]+|channel/[^/?#]+|c/[^/?#]+|user/[^/?#]+)/(?:videos|shorts|streams)/?$",
+    re.IGNORECASE,
+)
+
+
+def newest_first(url: str) -> bool:
+    """A channel's Videos, Shorts or Live tab: newest first, so only the top needs listing."""
+    return bool(_NEWEST_FIRST.match(url.strip()))
+
+
+def next_check(start: float, every: Every, now: float) -> float:
+    """The first time after ``now`` that is ``start`` plus some number of ``every``.
+
+    A day or longer keeps the time of day on the clock, so "every day at 6 PM"
+    stays at 6 PM when the clocks change.
+    """
+    if start > now:
+        return start
+    if every.unit in ("minutes", "hours"):
+        steps = int((now - start) // every.seconds) + 1
+        return start + steps * every.seconds
+    days = every.seconds // UNITS["days"]
+    first = datetime.fromtimestamp(start)  # the clock on the wall, so whole days keep the time
+
+    def at(steps: int) -> float:
+        return (first + timedelta(days=days * steps)).timestamp()
+
+    steps = int((now - start) // every.seconds)  # off by at most a clock change
+    while steps > 0 and at(steps) > now:
+        steps -= 1
+    while at(steps) <= now:
+        steps += 1
+    return at(steps)
+
+
+def link_setup(new: LinkWatch) -> Setup:
+    """What new videos from a watch added by link are saved as: the choices on the form,
+    with the extras and clean-ups saved last, in a folder named after the watch."""
+    saved = memory.remembered()["setup"]
+    extras = dict(saved["extras"])
+    if extras.get("subtitle_languages") is None:
+        extras["subtitle_languages"] = ["en"]  # "the usual"
+    return Setup(
+        kind=new.kind,
+        quality=new.quality,
+        container=new.container,
+        sound=new.sound,
+        extras=plan.Extras(**extras),
+        place=new.place,
+        layout=naming.Layout(folders=[["playlist"]], file=["title"]),
+        cleanups=naming.Cleanups(**saved["cleanups"]),
+        quality_label="" if new.quality == "best" else f"{new.quality}p",
+    )
 
 
 def videos_tab(url: str) -> str:
@@ -203,6 +290,7 @@ def _to_videos_tab(watch: dict) -> None:
 
 
 LookUp = Callable[[str], dict]
+ListVideos = Callable[[str, int | None], dict]
 
 
 class Watcher:
@@ -210,7 +298,7 @@ class Watcher:
         self,
         queue: jobs.Queue,
         notifier: notify.Notifier,
-        look_up: LookUp = ytdlp.look_up,
+        look_up: ListVideos = ytdlp.list_videos,
         details: LookUp = ytdlp.details,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -250,6 +338,7 @@ class Watcher:
             "channel": watch.get("channel"),
             "thumbnail": watch.get("thumbnail"),
             "every": watch["every"],
+            "start": watch.get("start"),
             "mode": watch["mode"],
             "paused": watch["paused"],
             "created": watch["created"],
@@ -280,7 +369,69 @@ class Watcher:
             watch = self._find(watch_id)
             return self._public(watch) if watch else None
 
-    def add(self, new: NewWatch) -> dict:
+    def _listing(self, url: str) -> dict:
+        """What the link lists now: the newest few on a channel's tab, otherwise all of it."""
+        return self._look_up(url, NEWEST if newest_first(url) else None)
+
+    def preview(self, url: str) -> dict:
+        """Add, before anything is set: what the link is, its newest video, and any watch of it already."""
+        try:
+            link = videos_tab(ytdlp.clean_link(url))
+        except ytdlp.LinkProblem as failure:
+            raise WatchProblem(failure.problem.what) from failure
+        try:
+            found = self._look_up(link, 5)
+        except ytdlp.LinkProblem as failure:
+            raise WatchProblem(f"{failure.problem.what}. {failure.problem.todo}".strip(), 502) from failure
+        if found.get("kind") != "playlist":
+            raise WatchProblem("This link is one video. Watch a channel or a playlist for its new videos.")
+        latest = next((e for e in _usable(found) if not e.get("upcoming")), None)
+        return {
+            "url": link,
+            "title": found.get("title") or link,
+            "channel": found.get("channel"),
+            "thumbnail": found.get("thumbnail"),
+            "newest_first": newest_first(link),
+            "latest": {"title": latest["title"], "url": latest["url"]} if latest and newest_first(link) else None,
+            "same": self.same(link),
+        }
+
+    def add_link(self, new: LinkWatch) -> dict:
+        """Add on the Watching page: list what is there now, which all counts as seen, and watch it."""
+        problem = every_problem(new.every)
+        if problem:
+            raise WatchProblem(problem)
+        try:
+            link = videos_tab(ytdlp.clean_link(new.url))
+        except ytdlp.LinkProblem as failure:
+            raise WatchProblem(failure.problem.what) from failure
+        if not new.again and self.same(link):
+            raise WatchProblem("FrostByte is already watching this.", 409)
+        try:
+            found = self._listing(link)
+        except ytdlp.LinkProblem as failure:
+            raise WatchProblem(f"{failure.problem.what}. {failure.problem.todo}".strip(), 502) from failure
+        if found.get("kind") != "playlist":
+            raise WatchProblem("This link is one video. Watch a channel or a playlist for its new videos.")
+        # A premiere that has not started is not seen yet: it is new once it can be saved.
+        known = [e["url"] for e in _usable(found) if not e.get("upcoming")]
+        return self.add(
+            NewWatch(
+                url=link,
+                title=new.title.strip() or found.get("title") or link,
+                channel=found.get("channel"),
+                thumbnail=found.get("thumbnail"),
+                every=new.every,
+                mode=new.mode,
+                known=known[-MAX_KNOWN:],
+                playlist_size=len(found.get("entries") or []),
+                setup=link_setup(new),
+                again=new.again,
+            ),
+            start=new.start,
+        )
+
+    def add(self, new: NewWatch, start: float | None = None) -> dict:
         problem = every_problem(new.every)
         if problem:
             raise WatchProblem(problem)
@@ -313,7 +464,8 @@ class Watcher:
                 "playlist_size": new.playlist_size or len(new.known),
                 "created": now,
                 "last_checked": now,  # the page just looked it up
-                "next_check": now + new.every.seconds,
+                "next_check": next_check(start, new.every, now) if start else now + new.every.seconds,
+                "start": start,
                 "problem": None,
                 "waiting": [],
                 "last_new": None,
@@ -364,7 +516,14 @@ class Watcher:
                 if problem:
                     raise WatchProblem(problem)
                 watch["every"] = change.every.model_dump()
-                watch["next_check"] = (watch.get("last_checked") or self._clock()) + change.every.seconds
+            if change.start is not None:
+                watch["start"] = change.start or None
+            if change.every is not None or change.start is not None:
+                every = Every(**watch["every"])
+                if watch.get("start"):
+                    watch["next_check"] = next_check(watch["start"], every, self._clock())
+                else:
+                    watch["next_check"] = (watch.get("last_checked") or self._clock()) + every.seconds
             if change.mode is not None:
                 watch["mode"] = change.mode
             if change.paused is not None:
@@ -493,7 +652,7 @@ class Watcher:
             self._checking.add(watch_id)
             url = watch["url"]
         try:
-            found = self._look_up(url)
+            found = self._listing(url)
             if found.get("kind") != "playlist":
                 raise ytdlp.LinkProblem(
                     errors.Problem(
@@ -508,7 +667,8 @@ class Watcher:
             self._checked(watch_id, problem=errors.Problem("FrostByte could not check this", "It tries again later.", str(failure)).as_dict())
             return
 
-        entries = [e for e in found.get("entries") or [] if e.get("available") and e.get("url")]
+        # A premiere that has not started is left for a later check, when it can be saved.
+        entries = [e for e in _usable(found) if not e.get("upcoming")]
         with self._lock:
             watch = self._find(watch_id)
             if watch is None:
@@ -519,7 +679,17 @@ class Watcher:
                 # its Videos tab lists now counts as seen, as if the watch had started with it.
                 watch["known"] = list(dict.fromkeys(e["url"] for e in entries))[-MAX_KNOWN:]
             known = set(watch["known"])
-            new = [e for e in entries if e["url"] not in known]
+            if newest_first(url):
+                # Newest first: what is new sits above the newest video seen before. One taken
+                # down further along does not make an older video look new.
+                above: list[dict] = []
+                for entry in entries:
+                    if entry["url"] in known:
+                        break
+                    above.append(entry)
+                new = list(reversed(above))  # oldest first, the order they were posted
+            else:
+                new = [e for e in entries if e["url"] not in known]
             new = list({e["url"]: e for e in new}.values())
             watch["known"] = [*watch["known"], *(e["url"] for e in new)][-MAX_KNOWN:]
             watch["playlist_size"] = len(found.get("entries") or [])
@@ -557,9 +727,14 @@ class Watcher:
             watch = self._find(watch_id)
             if watch is None:
                 return
-            every = Every(**watch["every"]).seconds
+            every = Every(**watch["every"])
             watch["last_checked"] = now
-            watch["next_check"] = now + (min(every, RETRY_AFTER_PROBLEM) if problem else every)
+            if problem:
+                watch["next_check"] = now + min(every.seconds, RETRY_AFTER_PROBLEM)
+            elif watch.get("start"):
+                watch["next_check"] = next_check(watch["start"], every, now)
+            else:
+                watch["next_check"] = now + every.seconds
             watch["problem"] = problem
             watch.pop("checking_asked", None)
             if waiting:
@@ -578,7 +753,8 @@ class Watcher:
             return [], videos, failure.message
         context = naming.Context(
             kind=setup.kind,
-            playlist_title=watch.get("playlist_title") or watch["title"],
+            # The watch's own name, which Edit can change: "Markiplier" rather than "Markiplier - Videos".
+            playlist_title=watch["title"],
             playlist_size=watch.get("playlist_size") or len(videos),
             quality=setup.quality_label,
         )
@@ -636,6 +812,10 @@ class Watcher:
             release_year=found.get("release_year"),
             chapters=tuple(found.get("chapters") or ()),
         )
+
+
+def _usable(found: dict) -> list[dict]:
+    return [e for e in found.get("entries") or [] if e.get("available") and e.get("url")]
 
 
 def _problem(message: str, some: bool) -> dict:

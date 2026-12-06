@@ -91,10 +91,6 @@ interface WatchSettingProps {
   choice: Choice
   prepared: Prepared
   cleanups: Cleanups
-  /** Set when the link came from Add on the Watching page: the switch starts on. */
-  adding?: { again: boolean } | null
-  /** Called once the watch has started. */
-  onWatching?: () => void
   onShowWatching: () => void
 }
 
@@ -103,8 +99,8 @@ interface WatchSettingProps {
  * Watching starts with its own button, apart from Download, so a channel can
  * be watched without downloading what it has now.
  */
-export function WatchSetting({ found, choice, prepared, cleanups, adding = null, onWatching, onShowWatching }: WatchSettingProps) {
-  const [on, setOn] = useState(adding !== null)
+export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching }: WatchSettingProps) {
+  const [on, setOn] = useState(false)
   const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
   const [mode, setMode] = useState<WatchMode>('download')
   const [starting, setStarting] = useState(false)
@@ -118,23 +114,13 @@ export function WatchSetting({ found, choice, prepared, cleanups, adding = null,
 
   // A new link starts afresh.
   useEffect(() => {
-    setOn(adding !== null)
+    setOn(false)
     setWatching(null)
     setProblem(null)
     setAlready(false)
-    // Only for a new link: `adding` is cleared once watching starts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found.url])
 
-  // Add on the Watching page, for the link already shown: start over, switched on.
-  useEffect(() => {
-    if (!adding) return
-    setOn(true)
-    setWatching(null)
-    setAlready(false)
-  }, [adding])
-
-  async function start(again = adding?.again ?? false) {
+  async function start(again = false) {
     if (!every) return
     setStarting(true)
     setProblem(null)
@@ -144,7 +130,6 @@ export function WatchSetting({ found, choice, prepared, cleanups, adding = null,
       const source = viaTab ? await lookUp(tab) : found
       await startWatching({ ...newWatch(source, choice, prepared, cleanups, every, mode), again })
       setWatching(every)
-      onWatching?.()
     } catch (error) {
       if (error instanceof ServerSaid && error.status === 409) setAlready(true)
       else setProblem(error instanceof Error ? error.message : 'FrostByte could not start watching this.')

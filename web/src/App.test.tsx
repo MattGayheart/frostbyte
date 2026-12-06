@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
@@ -13,11 +13,13 @@ import type {
   Found,
   Health,
   Job,
+  LinkWatch,
   NetworkState,
   NewWatch,
   SavedFile,
   Settings,
   Watch,
+  WatchPreview,
 } from './api.ts'
 import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
@@ -86,6 +88,10 @@ interface FakeWatching {
   watches: Watch[]
   made: NewWatch[]
   asked: { path: string; method: string; body: unknown }[]
+  /** What Add finds at a link; a single video when left out. */
+  preview?: (url: string) => WatchPreview
+  /** Watches added by link. */
+  linked?: LinkWatch[]
 }
 
 interface ServerOptions {
@@ -255,9 +261,38 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       const method = init?.method ?? 'GET'
       const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : null
       if (path === '/api/watches' && method === 'GET') return json({ watches: watching.watches, shortest_minutes: 15 })
-      if (path === '/api/watches/same') {
+      if (path === '/api/watches/preview') {
         const { url } = body as { url: string }
-        return json({ watches: watching.watches.filter((w) => w.url === url) })
+        const found = watching.preview?.(url)
+        return found ? json(found) : json({ detail: 'This link is one video. Watch a channel or a playlist for its new videos.' }, 422)
+      }
+      if (path === '/api/watches/link') {
+        const made = body as LinkWatch
+        ;(watching.linked ??= []).push(made)
+        const now = Date.now() / 1000
+        const watch: Watch = {
+          id: `linked${watching.linked.length}`,
+          url: made.url,
+          title: made.title,
+          channel: null,
+          thumbnail: null,
+          every: made.every,
+          start: made.start,
+          mode: made.mode,
+          paused: false,
+          created: now,
+          last_checked: now,
+          next_check: made.start ?? now + 86400,
+          checking: false,
+          problem: null,
+          waiting: [],
+          last_new: null,
+          what: made.kind === 'audio' ? `Audio · ${made.sound.toUpperCase()}` : 'Video · Best quality · MP4',
+          place: 'Downloads',
+          choices: { kind: made.kind, quality: made.quality, container: made.container, sound: made.sound, place: made.place },
+        }
+        watching.watches.push(watch)
+        return json(watch, 201)
       }
       if (path === '/api/watches' && method === 'POST') {
         const made = body as NewWatch
@@ -2635,6 +2670,7 @@ describe('watching a channel or playlist', () => {
     channel: 'Harbor Light Workshop',
     thumbnail: null,
     every: { count: 6, unit: 'hours' },
+    start: null,
     mode: 'download',
     paused: false,
     created: Date.now() / 1000 - 86400,
@@ -2791,68 +2827,142 @@ describe('watching a channel or playlist', () => {
     expect(await screen.findByRole('listitem', { name: 'Jazz' })).toBeTruthy()
   })
 
-  it('adds one from a link, set up in the same steps as a download', async () => {
-    const watching = fresh([WATCH])
-    serverAnswers(READY, { onLookup: () => json({ ...FOUND_PLAYLIST, url: 'https://www.youtube.com/@harbor' }), watching })
+  const MARKIPLIER: WatchPreview = {
+    url: 'https://youtube.com/@markiplier/videos',
+    title: 'Markiplier - Videos',
+    channel: 'Markiplier',
+    thumbnail: null,
+    newest_first: true,
+    latest: { title: '3 SCARY GAMES #118', url: 'https://www.youtube.com/watch?v=BdKOLRl1RZ0' },
+    same: [],
+  }
+
+  async function openAdd(watching: FakeWatching, memory = freshMemory()) {
+    const fetchMock = serverAnswers(READY, { watching, memory })
     const user = userEvent.setup()
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Watching' }))
     await user.click(await screen.findByRole('button', { name: 'Add a channel or playlist' }))
+    return { user, fetchMock }
+  }
+
+  it('adds a channel from its link, for what is posted from now on, without looking up the rest', async () => {
+    const watching = { ...fresh(), preview: () => MARKIPLIER }
+    const memory = freshMemory()
+    memory.places.push({ id: 'music', name: 'Music', path: 'E:\\Music' })
+    const { user, fetchMock } = await openAdd(watching, memory)
+
     const box = screen.getByRole('textbox', { name: 'Channel or playlist link' })
     await user.type(box, 'not a link')
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('alert').textContent).toContain('That does not look like a link')
-
     await user.clear(box)
-    await user.type(box, 'youtube.com/@harbor')
+    await user.type(box, 'youtube.com/@markiplier')
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
-    // Not watched yet: it is looked up, and Ready to go is set to start watching.
-    expect(await screen.findByRole('group', { name: 'Adding a watch' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Watching' })).toBeNull()
-    // A channel is watched through its Videos tab.
-    expect((screen.getByRole('textbox', { name: 'Video or playlist link' }) as HTMLInputElement).value).toBe(
-      'https://youtube.com/@harbor/videos',
-    )
-    const toggle = await screen.findByRole('switch', { name: 'Keep watching for new videos' })
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
-    await user.click(screen.getByRole('button', { name: 'Start watching' }))
-    expect(await screen.findByText('Watching. FrostByte checks every day.')).toBeTruthy()
-    expect(watching.made).toHaveLength(1)
-    expect(watching.made[0].url).toBe('https://www.youtube.com/@harbor')
-    expect(watching.made[0].again).toBe(false)
-    expect(screen.queryByRole('group', { name: 'Adding a watch' })).toBeNull()
+    const form = await screen.findByRole('form', { name: 'Add a watch' })
+    expect(within(form).getByText('Newest video now: 3 SCARY GAMES #118. Only videos posted after it are new.')).toBeTruthy()
+    // The channel's name rather than its tab's.
+    expect((within(form).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Markiplier')
+    expect(within(form).getByText('New videos are saved in a folder with this name.')).toBeTruthy()
+
+    const count = within(form).getByRole('textbox', { name: 'Check every' })
+    await user.clear(count)
+    await user.type(count, '6')
+    await user.selectOptions(within(form).getByRole('combobox', { name: /^Minutes, hours/ }), 'hours')
+    await user.click(within(form).getByRole('switch', { name: 'At a set time' }))
+    fireEvent.change(within(form).getByLabelText('Check at'), { target: { value: '18:30' } })
+    expect(within(form).getByText(/^First at 6:30\sPM, then every 6 hours from 6:30\sPM\.$/)).toBeTruthy()
+    await user.click(within(form).getByRole('button', { name: 'Only tell me' }))
+    await user.click(within(form).getByRole('button', { name: 'Audio only' }))
+    await user.click(within(form).getByRole('button', { name: 'FLAC' }))
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Save to' }), 'music')
+    await user.click(within(form).getByRole('button', { name: 'Start watching' }))
+
+    expect(await screen.findByText('Watching Markiplier. Only videos posted from now on are new.')).toBeTruthy()
+    const item = screen.getByRole('listitem', { name: 'Markiplier' })
+    expect(within(item).getByText(/^Checks every 6 hours from 6:30\sPM · Only tells you$/)).toBeTruthy()
+    const [made] = watching.linked ?? []
+    expect(made).toMatchObject({
+      url: 'https://youtube.com/@markiplier/videos',
+      title: 'Markiplier',
+      every: { count: 6, unit: 'hours' },
+      mode: 'tell',
+      kind: 'audio',
+      sound: 'flac',
+      place: 'music',
+      again: false,
+    })
+    const start = new Date((made.start ?? 0) * 1000)
+    expect([start.getHours(), start.getMinutes()]).toEqual([18, 30])
+    expect(start.getTime()).toBeGreaterThan(Date.now())
+    // Nothing went through the download steps.
+    expect(fetchMock.mock.calls.some(([path]) => path === '/api/lookup')).toBe(false)
+    expect(screen.queryByRole('heading', { name: 'Ready to go' })).toBeNull()
   })
 
   it('says when the link is already watched, and goes on only if asked to', async () => {
-    const watching = fresh([WATCH])
-    serverAnswers(READY, { onLookup: () => json(FOUND_PLAYLIST), watching })
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole('button', { name: 'Watching' }))
+    const watching = { ...fresh([WATCH]), preview: () => ({ ...MARKIPLIER, same: [WATCH] }) }
+    const { user } = await openAdd(watching)
 
-    async function addLink() {
-      await user.click(await screen.findByRole('button', { name: 'Add a channel or playlist' }))
-      await user.type(screen.getByRole('textbox', { name: 'Channel or playlist link' }), WATCH.url)
+    async function next() {
+      await user.type(screen.getByRole('textbox', { name: 'Channel or playlist link' }), 'youtube.com/@markiplier')
       await user.click(screen.getByRole('button', { name: 'Next' }))
       return screen.findByRole('group', { name: 'Already watched' })
     }
 
-    let already = await addLink()
+    let already = await next()
     expect(already.textContent).toContain('FrostByte already watches this.')
     expect(already.textContent).toContain('Checks every 6 hours · Video · 1080p · MP4 · Saving to Downloads')
     await user.click(within(already).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('group', { name: 'Already watched' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Watching' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Add a channel or playlist' }))
 
-    already = await addLink()
+    already = await next()
     await user.click(within(already).getByRole('button', { name: 'Continue' }))
-    await user.click(await screen.findByRole('button', { name: /^Audio only/ }))
     await user.click(await screen.findByRole('button', { name: 'Start watching' }))
-    expect(await screen.findByText('Watching. FrostByte checks every day.')).toBeTruthy()
-    expect(watching.made).toHaveLength(1)
-    expect(watching.made[0].again).toBe(true)
-    expect(watching.made[0].setup.kind).toBe('audio')
+    await screen.findByText('Watching Markiplier. Only videos posted from now on are new.')
+    expect(watching.linked?.map((w) => [w.again, w.start])).toEqual([[true, null]])
+  })
+
+  it('says when the link is one video, and a playlist counts what is in it as seen', async () => {
+    const watching = fresh()
+    const { user } = await openAdd(watching)
+    const box = screen.getByRole('textbox', { name: 'Channel or playlist link' })
+    await user.type(box, 'https://www.youtube.com/watch?v=abc')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('This link is one video')
+
+    watching.preview = () => ({ ...MARKIPLIER, url: 'https://www.youtube.com/playlist?list=xyz', title: 'Jazz', newest_first: false, latest: null })
+    await user.clear(box)
+    await user.type(box, 'https://www.youtube.com/playlist?list=xyz')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    const form = await screen.findByRole('form', { name: 'Add a watch' })
+    expect(within(form).getByText('Everything in it now counts as seen. Only videos added from now on are new.')).toBeTruthy()
+    expect((within(form).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Jazz')
+  })
+
+  it('changes or takes away the set time in Edit', async () => {
+    const six = new Date()
+    six.setHours(18, 0, 0, 0)
+    const watching = fresh([{ ...WATCH, every: { count: 1, unit: 'days' }, start: six.getTime() / 1000 }])
+    serverAnswers(READY, { watching })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Watching' }))
+    const item = await screen.findByRole('listitem', { name: 'Late Night Jazz Albums' })
+    expect(within(item).getByText(/^Checks every day at 6:00\sPM · Downloads new videos$/)).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Edit' }))
+    expect((within(item).getByLabelText('Check at') as HTMLInputElement).value).toBe('18:00')
+    await user.click(within(item).getByRole('button', { name: 'Save' }))
+    // Unchanged, so the time it keeps to is left alone.
+    expect(watching.asked.at(-1)?.body).not.toHaveProperty('start')
+
+    await user.click(await within(item).findByRole('button', { name: 'Edit' }))
+    await user.click(within(item).getByRole('switch', { name: 'At a set time' }))
+    await user.click(within(item).getByRole('button', { name: 'Save' }))
+    expect(watching.asked.at(-1)?.body).toMatchObject({ start: 0 })
   })
 
   it('watches a channel through its Videos tab when started from Ready to go', async () => {

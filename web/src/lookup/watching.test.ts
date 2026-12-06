@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agoWords, everyProblem, everySeconds, everyWords, untilWords, watchLink } from './watching.ts'
+import { agoWords, checkWords, everyProblem, everySeconds, everyWords, nextAt, timeOfDay, untilWords, watchLink } from './watching.ts'
 
 describe('how often a watch checks', () => {
   it('reads plainly', () => {
@@ -49,5 +49,22 @@ describe('watchLink', () => {
     ]) {
       expect(watchLink(url)).toBe(url)
     }
+  })
+})
+
+describe('a set time to check', () => {
+  it('is the next time the clock says it', () => {
+    const morning = new Date(2026, 5, 1, 9, 0).getTime()
+    expect(nextAt('18:30', morning)).toBe(new Date(2026, 5, 1, 18, 30).getTime() / 1000)
+    expect(nextAt('08:00', morning)).toBe(new Date(2026, 5, 2, 8, 0).getTime() / 1000)
+    expect(nextAt('09:00', morning)).toBe(new Date(2026, 5, 2, 9, 0).getTime() / 1000)
+    expect(timeOfDay(new Date(2026, 5, 1, 7, 5).getTime() / 1000)).toBe('07:05')
+  })
+
+  it('is said with how often', () => {
+    const six = new Date(2026, 5, 1, 18, 0).getTime() / 1000
+    expect(checkWords({ count: 1, unit: 'days' }, null)).toBe('every day')
+    expect(checkWords({ count: 1, unit: 'days' }, six)).toMatch(/^every day at 6:00\s?PM$/i)
+    expect(checkWords({ count: 2, unit: 'hours' }, six)).toMatch(/^every 2 hours from 6:00\s?PM$/i)
   })
 })

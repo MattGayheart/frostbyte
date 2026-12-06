@@ -6,16 +6,20 @@ import {
   dismissWaiting,
   downloadWaiting,
   listWatches,
-  sameWatches,
+  previewWatch,
   stopWatching,
+  watchFromLink,
   type Every,
   type Place,
   type SoundChoice,
   type Watch,
+  type WatchChange,
   type WatchMode,
+  type WatchPreview,
 } from '../api.ts'
-import { agoWords, everyWords, untilWords, watchLink } from '../lookup/watching.ts'
+import { DEFAULT_EVERY, agoWords, checkWords, nextAt, timeOfDay, timeWords, untilWords } from '../lookup/watching.ts'
 import { CONTAINERS, cleanLink } from '../lookup/words.ts'
+import type { Setup } from '../setup.ts'
 import { EveryPicker, ModePicker, modeNote } from './WatchSetting.tsx'
 
 /** How often the page looks again: often while a check runs, otherwise to keep "in 5 hours" right. */
@@ -37,22 +41,32 @@ const SOUNDS: { id: SoundChoice; title: string }[] = [
   { id: 'flac', title: 'FLAC' },
 ]
 
+/** What new videos are saved as, and where. */
+interface SaveAs {
+  kind: 'video' | 'audio'
+  quality: string
+  container: string
+  sound: SoundChoice
+  /** The save location's id, or '' while none is picked. */
+  place: string
+}
+
 interface WatchingProps {
-  /** The save locations, for Edit. */
+  /** The save locations, for Add and Edit. */
   places: Place[]
-  /** Add needs the link box, which is there once the helper tools are ready. */
+  /** The setup saved last: what Add starts from. */
+  setup: Setup
+  /** Add looks links up, which needs the helper tools. */
   canAdd: boolean
-  /** Look the link up and set it up to be watched. `again`: it is already watched, and the person chose to go on. */
-  onAdd: (link: string, again: boolean) => void
   onDone: () => void
   onShowDownloads: () => void
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'FrostByte is not answering.')
 
-/** "Checks every 6 hours · Video · 1080p · MP4 · Saving to Downloads". */
+/** "Checks every day at 6:00 PM · Video · 1080p · MP4 · Saving to Downloads". */
 function watchSummary(watch: Watch): string {
-  const parts = [`Checks ${everyWords(watch.every)}`, watch.what]
+  const parts = [`Checks ${checkWords(watch.every, watch.start)}`, watch.what]
   if (watch.place) parts.push(`Saving to ${watch.place}`)
   if (watch.paused) parts.push('Paused')
   return parts.join(' · ')
@@ -61,13 +75,14 @@ function watchSummary(watch: Watch): string {
 /**
  * The Watching page, opened from the header: each channel and playlist being
  * watched, when it was last checked and is next checked, and Check now, Pause,
- * Edit and Delete. Add starts a new one from a link. New videos that wait (with
+ * Edit and Delete. Add watches a link from now on. New videos that wait (with
  * "Only tell me", or ones that could not be downloaded) can be downloaded from here.
  */
-export function Watching({ places, canAdd, onAdd, onDone, onShowDownloads }: WatchingProps) {
+export function Watching({ places, setup, canAdd, onDone, onShowDownloads }: WatchingProps) {
   const [watches, setWatches] = useState<Watch[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -106,12 +121,33 @@ export function Watching({ places, canAdd, onAdd, onDone, onShowDownloads }: Wat
       </p>
       {canAdd &&
         (adding ? (
-          <AddWatch onAdd={onAdd} onCancel={() => setAdding(false)} />
+          <AddWatch
+            places={places}
+            setup={setup}
+            onAdded={(watch) => {
+              setWatches((old) => [...(old ?? []), watch])
+              setAdded(watch.title)
+              setAdding(false)
+            }}
+            onCancel={() => setAdding(false)}
+          />
         ) : (
-          <button type="button" className="button button-secondary watch-add-button" onClick={() => setAdding(true)}>
+          <button
+            type="button"
+            className="button button-secondary watch-add-button"
+            onClick={() => {
+              setAdding(true)
+              setAdded(null)
+            }}
+          >
             Add a channel or playlist
           </button>
         ))}
+      {added && !adding && (
+        <p className="note tone-ok" role="status">
+          Watching {added}. Only videos posted from now on are new.
+        </p>
+      )}
       {problem && (
         <p className="field-problem" role="alert">
           {problem}
@@ -143,50 +179,54 @@ export function Watching({ places, canAdd, onAdd, onDone, onShowDownloads }: Wat
 }
 
 interface AddWatchProps {
-  onAdd: (link: string, again: boolean) => void
+  places: Place[]
+  setup: Setup
+  onAdded: (watch: Watch) => void
   onCancel: () => void
 }
 
 /**
- * Add: the link first. If it is already watched, say so and ask before going
- * on, since watching it twice only makes sense with other choices.
+ * Add: the link, then how often and from when, and what new videos are saved
+ * as. Nothing already on the channel or playlist is downloaded: what is there
+ * now counts as seen. If it is already watched, it says so and asks first.
  */
-function AddWatch({ onAdd, onCancel }: AddWatchProps) {
+function AddWatch({ places, setup, onAdded, onCancel }: AddWatchProps) {
   const [link, setLink] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [same, setSame] = useState<{ url: string; watches: Watch[] } | null>(null)
+  const [looking, setLooking] = useState(false)
+  const [preview, setPreview] = useState<WatchPreview | null>(null)
+  // Already watched: shown until Continue.
+  const [asking, setAsking] = useState(false)
 
   async function next(event: FormEvent) {
     event.preventDefault()
-    const typed = cleanLink(link)
-    if (!typed) {
+    const url = cleanLink(link)
+    if (!url) {
       setProblem(`${BAD_LINK.what}. ${BAD_LINK.todo}`)
       return
     }
-    const url = watchLink(typed)
-    setChecking(true)
+    setLooking(true)
     setProblem(null)
     try {
-      const { watches } = await sameWatches(url)
-      if (watches.length > 0) setSame({ url, watches })
-      else onAdd(url, false)
+      const found = await previewWatch(url)
+      setPreview(found)
+      setAsking(found.same.length > 0)
     } catch (error) {
       setProblem(messageOf(error))
     } finally {
-      setChecking(false)
+      setLooking(false)
     }
   }
 
-  if (same) {
-    const one = same.watches.length === 1
+  if (preview && asking) {
+    const one = preview.same.length === 1
     return (
       <div className="watch-add" role="group" aria-label="Already watched">
         <p className="note tone-warn">
           <strong>FrostByte already watches this.</strong>
         </p>
         <ul className="watch-same">
-          {same.watches.map((w) => (
+          {preview.same.map((w) => (
             <li key={w.id}>
               <div className="saved-name">{w.title}</div>
               <div className="saved-line">{watchSummary(w)}</div>
@@ -198,7 +238,7 @@ function AddWatch({ onAdd, onCancel }: AddWatchProps) {
           and then Edit.
         </p>
         <div className="field-row">
-          <button type="button" className="button button-secondary" onClick={() => onAdd(same.url, true)}>
+          <button type="button" className="button button-secondary" onClick={() => setAsking(false)}>
             Continue
           </button>
           <button type="button" className="button button-quiet" onClick={onCancel}>
@@ -207,6 +247,10 @@ function AddWatch({ onAdd, onCancel }: AddWatchProps) {
         </div>
       </div>
     )
+  }
+
+  if (preview) {
+    return <NewWatchForm preview={preview} places={places} setup={setup} onAdded={onAdded} onCancel={onCancel} />
   }
 
   return (
@@ -232,8 +276,8 @@ function AddWatch({ onAdd, onCancel }: AddWatchProps) {
             setProblem(null)
           }}
         />
-        <button type="submit" className="button button-primary" disabled={checking || !link.trim()}>
-          {checking ? 'Checking…' : 'Next'}
+        <button type="submit" className="button button-primary" disabled={looking || !link.trim()}>
+          {looking ? 'Looking…' : 'Next'}
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>
           Cancel
@@ -245,11 +289,225 @@ function AddWatch({ onAdd, onCancel }: AddWatchProps) {
         </p>
       ) : (
         <p id="watch-add-note" className="note">
-          Next, FrostByte looks it up, and you choose what new videos are saved as and how they are named, the same steps as a download.
-          For a YouTube channel, it watches the Videos tab.
+          Only videos posted from now on are downloaded. What is there already is left alone; to download some of it, look it up in the link
+          box below.
         </p>
       )}
     </form>
+  )
+}
+
+interface NewWatchFormProps {
+  preview: WatchPreview
+  places: Place[]
+  setup: Setup
+  onAdded: (watch: Watch) => void
+  onCancel: () => void
+}
+
+/** Add, second step: what was found, then how often, from when, and what new videos are saved as. */
+function NewWatchForm({ preview, places, setup, onAdded, onCancel }: NewWatchFormProps) {
+  // A channel's Videos tab is called "Markiplier - Videos": the channel's name reads better.
+  const [title, setTitle] = useState(preview.newest_first && preview.channel ? preview.channel : preview.title)
+  const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
+  const [time, setTime] = useState<string | null>(null)
+  const [mode, setMode] = useState<WatchMode>('download')
+  const [saveAs, setSaveAs] = useState<SaveAs>({
+    ...setup.choice,
+    place: places.some((p) => p.id === setup.place) ? setup.place : (places[0]?.id ?? ''),
+  })
+  const [starting, setStarting] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const noTitle = !title.trim()
+
+  async function start(event: FormEvent) {
+    event.preventDefault()
+    if (!every || noTitle || !saveAs.place) return
+    setStarting(true)
+    setProblem(null)
+    try {
+      onAdded(
+        await watchFromLink({
+          url: preview.url,
+          title: title.trim(),
+          every,
+          start: time ? nextAt(time) : null,
+          mode,
+          ...saveAs,
+          again: preview.same.length > 0,
+        }),
+      )
+    } catch (error) {
+      setProblem(messageOf(error))
+      setStarting(false)
+    }
+  }
+
+  return (
+    <form className="watch-add watch-form" aria-label="Add a watch" onSubmit={(event) => void start(event)} noValidate>
+      <div className="watch-found">
+        {preview.thumbnail && <img className="watch-thumb" src={preview.thumbnail} alt="" />}
+        <div className="watch-name">
+          <div className="saved-name">{preview.title}</div>
+          <div className="saved-line">
+            {preview.latest
+              ? `Newest video now: ${preview.latest.title}. Only videos posted after it are new.`
+              : 'Everything in it now counts as seen. Only videos added from now on are new.'}
+          </div>
+        </div>
+      </div>
+
+      <label htmlFor="watch-add-name" className="panel-label">
+        Name
+      </label>
+      <input
+        id="watch-add-name"
+        className="field"
+        type="text"
+        autoComplete="off"
+        maxLength={500}
+        value={title}
+        aria-invalid={noTitle}
+        aria-describedby="watch-add-name-note"
+        onChange={(event) => setTitle(event.target.value)}
+      />
+      <p id="watch-add-name-note" className={noTitle ? 'field-problem' : 'note'} role={noTitle ? 'alert' : undefined}>
+        {noTitle ? 'Type a name for it.' : 'New videos are saved in a folder with this name.'}
+      </p>
+
+      <EveryPicker id="watch-add-every" every={DEFAULT_EVERY} onEvery={setEvery} />
+      <CheckTime id="watch-add-time" time={time} every={every} onTime={setTime} />
+
+      <div className="panel-label">When there are new videos</div>
+      <ModePicker mode={mode} onMode={setMode} />
+      <p className="note">{mode === 'download' ? 'They go on the Downloads list by themselves.' : modeNote(mode)}</p>
+
+      <SaveAsFields id="watch-add" saveAs={saveAs} places={places} onSaveAs={setSaveAs} />
+      <p className="note">Extras and name clean-ups are the ones you used last.</p>
+
+      <div className="field-row">
+        <button type="submit" className="button button-primary" disabled={!every || noTitle || !saveAs.place || starting}>
+          {starting ? 'Starting…' : 'Start watching'}
+        </button>
+        <button type="button" className="button button-quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </form>
+  )
+}
+
+interface CheckTimeProps {
+  id: string
+  /** "18:30", or null to check one "every" after the last check. */
+  time: string | null
+  every: Every | null
+  onTime: (time: string | null) => void
+}
+
+/** "Check at a set time", and the time. */
+function CheckTime({ id, time, every, onTime }: CheckTimeProps) {
+  function nextHour(): string {
+    const hour = (new Date().getHours() + 1) % 24
+    return `${String(hour).padStart(2, '0')}:00`
+  }
+
+  return (
+    <div className="check-time">
+      <div className="extra-row">
+        <div className="extra-text">
+          <div id={`${id}-title`} className="extra-title">
+            At a set time
+          </div>
+          <div id={`${id}-sub`} className="extra-sub">
+            {time && every
+              ? `First at ${timeWords(time)}, then ${checkWords(every, nextAt(time))}.`
+              : 'Otherwise the first check is one round from now.'}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={time !== null}
+          aria-labelledby={`${id}-title`}
+          aria-describedby={`${id}-sub`}
+          onClick={() => onTime(time === null ? nextHour() : null)}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {time !== null && (
+        <div className="field-row">
+          <label htmlFor={id} className="every-label">
+            Check at
+          </label>
+          <input id={id} className="field check-time-input" type="time" value={time} onChange={(event) => event.target.value && onTime(event.target.value)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SaveAsFieldsProps {
+  id: string
+  saveAs: SaveAs
+  places: Place[]
+  onSaveAs: (saveAs: SaveAs) => void
+}
+
+/** Video or audio, its quality and format, and the save location. */
+function SaveAsFields({ id, saveAs, places, onSaveAs }: SaveAsFieldsProps) {
+  const set = (change: Partial<SaveAs>) => onSaveAs({ ...saveAs, ...change })
+  return (
+    <>
+      <div className="panel-label">Save new videos as</div>
+      <Picks
+        label="Video or audio"
+        options={[
+          { id: 'video', title: 'Video' },
+          { id: 'audio', title: 'Audio only' },
+        ]}
+        value={saveAs.kind}
+        onPick={(kind) => set({ kind: kind as 'video' | 'audio' })}
+      />
+      {saveAs.kind === 'video' ? (
+        <>
+          <div className="panel-label">Picture quality</div>
+          <Picks label="Picture quality" options={QUALITIES} value={saveAs.quality} onPick={(quality) => set({ quality })} />
+          <div className="panel-label">File type</div>
+          <Picks
+            label="File type"
+            options={CONTAINERS.map((c) => ({ id: c.id, title: c.title }))}
+            value={saveAs.container}
+            onPick={(container) => set({ container })}
+          />
+        </>
+      ) : (
+        <>
+          <div className="panel-label">Sound format</div>
+          <Picks label="Sound format" options={SOUNDS} value={saveAs.sound} onPick={(sound) => set({ sound: sound as SoundChoice })} />
+        </>
+      )}
+      <label htmlFor={`${id}-place`} className="panel-label">
+        Save to
+      </label>
+      <select id={`${id}-place`} className="field watch-place" value={saveAs.place} onChange={(event) => set({ place: event.target.value })}>
+        {!saveAs.place && <option value="">Pick a save location</option>}
+        {places.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} ({p.path})
+          </option>
+        ))}
+      </select>
+    </>
   )
 }
 
@@ -305,7 +563,7 @@ function WatchItem({ watch, places, onChanged, onDeleted, onShowDownloads }: Wat
             {watch.title}
           </div>
           <div className="saved-line">
-            Checks {everyWords(watch.every)} · {watch.mode === 'download' ? 'Downloads new videos' : 'Only tells you'}
+            Checks {checkWords(watch.every, watch.start)} · {watch.mode === 'download' ? 'Downloads new videos' : 'Only tells you'}
           </div>
           <div className="saved-line">
             {watch.what}
@@ -433,16 +691,14 @@ interface WatchEditorProps {
   onCancel: () => void
 }
 
-/** Edit: its name, how often, what happens to new videos, what they are saved as and where. */
+/** Edit: its name, how often and from when, what happens to new videos, what they are saved as and where. */
 function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
+  const setTime = watch.start ? timeOfDay(watch.start) : null
   const [title, setTitle] = useState(watch.title)
   const [every, setEvery] = useState<Every | null>(watch.every)
+  const [time, setTimeOfDay] = useState<string | null>(setTime)
   const [mode, setMode] = useState<WatchMode>(watch.mode)
-  const [kind, setKind] = useState(watch.choices.kind)
-  const [quality, setQuality] = useState(watch.choices.quality)
-  const [container, setContainer] = useState(watch.choices.container)
-  const [sound, setSound] = useState<SoundChoice>(watch.choices.sound)
-  const [place, setPlace] = useState(watch.choices.place ?? '')
+  const [saveAs, setSaveAs] = useState<SaveAs>({ ...watch.choices, place: watch.choices.place ?? '' })
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const id = watch.id
@@ -450,11 +706,13 @@ function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!every || noTitle || !place) return
+    if (!every || noTitle || !saveAs.place) return
     setSaving(true)
     setProblem(null)
+    const change: WatchChange = { title: title.trim(), every, mode, ...saveAs }
+    if (time !== setTime) change.start = time ? nextAt(time) : 0
     try {
-      onSaved(await changeWatch(id, { title: title.trim(), every, mode, kind, quality, container, sound, place }))
+      onSaved(await changeWatch(id, change))
     } catch (error) {
       setProblem(messageOf(error))
     } finally {
@@ -484,50 +742,17 @@ function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
       )}
 
       <EveryPicker id={`every-${id}`} every={watch.every} onEvery={setEvery} />
+      <CheckTime id={`time-${id}`} time={time} every={every} onTime={setTimeOfDay} />
 
       <div className="panel-label">When there are new videos</div>
       <ModePicker mode={mode} onMode={setMode} />
       <p className="note">{mode === 'download' ? 'With the choices below, by themselves.' : modeNote(mode)}</p>
 
-      <div className="panel-label">Save new videos as</div>
-      <Picks
-        label="Video or audio"
-        options={[
-          { id: 'video', title: 'Video' },
-          { id: 'audio', title: 'Audio only' },
-        ]}
-        value={kind}
-        onPick={(value) => setKind(value as 'video' | 'audio')}
-      />
-      {kind === 'video' ? (
-        <>
-          <div className="panel-label">Picture quality</div>
-          <Picks label="Picture quality" options={QUALITIES} value={quality} onPick={setQuality} />
-          <div className="panel-label">File type</div>
-          <Picks label="File type" options={CONTAINERS.map((c) => ({ id: c.id, title: c.title }))} value={container} onPick={setContainer} />
-        </>
-      ) : (
-        <>
-          <div className="panel-label">Sound format</div>
-          <Picks label="Sound format" options={SOUNDS} value={sound} onPick={(value) => setSound(value as SoundChoice)} />
-        </>
-      )}
-
-      <label htmlFor={`watch-place-${id}`} className="panel-label">
-        Save to
-      </label>
-      <select id={`watch-place-${id}`} className="field watch-place" value={place} onChange={(event) => setPlace(event.target.value)}>
-        {!place && <option value="">Pick a save location</option>}
-        {places.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({p.path})
-          </option>
-        ))}
-      </select>
+      <SaveAsFields id={`watch-${id}`} saveAs={saveAs} places={places} onSaveAs={setSaveAs} />
       <p className="note">Names follow the layout and clean-ups it was set up with.</p>
 
       <div className="field-row">
-        <button type="submit" className="button button-secondary" disabled={!every || noTitle || !place || saving}>
+        <button type="submit" className="button button-secondary" disabled={!every || noTitle || !saveAs.place || saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>

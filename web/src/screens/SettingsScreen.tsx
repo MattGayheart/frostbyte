@@ -37,23 +37,13 @@ interface SettingsScreenProps {
   onShowFile?: (id: string) => Promise<void>
   /** Open a saved file in the computer's own app. Only on the computer FrostByte runs on. */
   onOpenFile?: (id: string) => Promise<void>
-  /**
-   * A link to put in the link box and look up, such as from Saved files' "Download again". A new key asks again.
-   * With `watch`, it came from Add on the Watching page: it is set up to be watched, not downloaded.
-   */
-  asked?: Asked | null
+  /** A link to put in the link box and look up, such as from Saved files' "Download again". A new key asks again. */
+  asked?: { link: string; key: number } | null
   /** Called when videos were added to the queue. */
   onStarted: () => void
   onShowDownloads: () => void
   /** Open the Watching page. */
   onShowWatching: () => void
-}
-
-export interface Asked {
-  link: string
-  key: number
-  /** From Add on the Watching page. `again`: it is already watched, and the person chose to watch it again. */
-  watch?: { again: boolean }
 }
 
 const sameChoice = (a: Omit<Choice, 'exact'>, b: Omit<Choice, 'exact'>) =>
@@ -84,8 +74,6 @@ export function SettingsScreen({
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  // Set while a link from Add on the Watching page is set up to be watched.
-  const [adding, setAdding] = useState<{ again: boolean } | null>(null)
   const [found, setFound] = useState<Found | null>(null)
   // Counts lookups, so looking up the same link again starts afresh.
   const [lookups, setLookups] = useState(0)
@@ -197,11 +185,10 @@ export function SettingsScreen({
     }
   }
 
-  // "Download again" from Saved files, or Add on the Watching page: the link goes in the box and is looked up.
+  // "Download again" from Saved files: the link goes in the box and is looked up.
   const askedKey = asked?.key ?? 0
   useEffect(() => {
     if (!asked) return
-    setAdding(asked.watch ?? null)
     setLink(asked.link)
     void run(asked.link)
     // Only when a new link is asked for.
@@ -231,15 +218,7 @@ export function SettingsScreen({
   const download = useDownload(prepared, checks, reading, downloads, saveFolder, onStarted, found ? `${lookups}` : '')
   const watch =
     found?.kind === 'playlist' && prepared ? (
-      <WatchSetting
-        found={found}
-        choice={choice}
-        prepared={prepared}
-        cleanups={naming.cleanups}
-        adding={adding}
-        onWatching={() => setAdding(null)}
-        onShowWatching={onShowWatching}
-      />
+      <WatchSetting found={found} choice={choice} prepared={prepared} cleanups={naming.cleanups} onShowWatching={onShowWatching} />
     ) : null
 
   return (
@@ -251,10 +230,7 @@ export function SettingsScreen({
           setLink(value)
           setProblem(null)
         }}
-        onLookUp={() => {
-          setAdding(null)
-          void run()
-        }}
+        onLookUp={() => void run()}
         looking={looking}
         problem={problem}
       />
@@ -262,7 +238,6 @@ export function SettingsScreen({
         <div className="flow">
           {found && prepared && (
             <div className="flow-main">
-              {adding && !looking && <AddingNote isPlaylist={found.kind === 'playlist'} onCancel={() => setAdding(null)} />}
               <FoundCard found={found} />
               {found.kind === 'playlist' && found.entries.length > 0 && (
                 <PlaylistCard entries={found.entries} picked={picked} onPicked={setPicked} item={itemWords(found.media)} />
@@ -345,24 +320,3 @@ export function SettingsScreen({
   )
 }
 
-/** Above the steps while a link from Add on the Watching page is set up. */
-function AddingNote({ isPlaylist, onCancel }: { isPlaylist: boolean; onCancel: () => void }) {
-  return (
-    <div className="card adding-note" role="group" aria-label="Adding a watch">
-      {isPlaylist ? (
-        <p className="note">
-          <strong>Adding a watch.</strong> Choose what new videos are saved as in the steps below, then press Start watching in Ready
-          to go. Nothing is downloaded now unless you press Download.
-        </p>
-      ) : (
-        <p className="note tone-warn">
-          <strong>This link is one video,</strong> not a channel or playlist, so there is nothing new to watch for. It can still be
-          downloaded below.
-        </p>
-      )}
-      <button type="button" className="link-button" onClick={onCancel}>
-        {isPlaylist ? 'Cancel adding' : 'OK'}
-      </button>
-    </div>
-  )
-}

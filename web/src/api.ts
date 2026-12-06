@@ -932,10 +932,43 @@ export interface WatchChoices {
   place: string | null
 }
 
+/** What Add on the Watching page found at a link. */
+export interface WatchPreview {
+  /** The link to watch: a YouTube channel's Videos tab rather than the channel's own address. */
+  url: string
+  title: string
+  channel: string | null
+  thumbnail: string | null
+  /** A channel's tab, newest first: only what is posted above `latest` is new. */
+  newest_first: boolean
+  latest: { title: string; url: string } | null
+  /** Watches of this link already. */
+  same: Watch[]
+}
+
+/** Add on the Watching page. Extras and name clean-ups come from the setup saved last. */
+export interface LinkWatch {
+  url: string
+  title: string
+  every: Every
+  /** The first check, in seconds since 1970, then every so often from it. */
+  start: number | null
+  mode: WatchMode
+  kind: 'video' | 'audio'
+  quality: string
+  container: string
+  sound: SoundChoice
+  place: string
+  /** Told it is already watched, the person chose to watch it again. */
+  again: boolean
+}
+
 /** What Edit can change. Left out, it stays as it is. */
 export interface WatchChange {
   title?: string
   every?: Every
+  /** A set time to check from, in seconds since 1970; 0 takes it away. */
+  start?: number
   mode?: WatchMode
   paused?: boolean
   place?: string
@@ -952,6 +985,8 @@ export interface Watch {
   channel: string | null
   thumbnail: string | null
   every: Every
+  /** A set time it checks from, in seconds since 1970, or null. */
+  start: number | null
   mode: WatchMode
   paused: boolean
   /** Seconds since 1970, as the server's clock has them. */
@@ -978,9 +1013,14 @@ export function startWatching(watch: NewWatch): Promise<Watch> {
   return send<Watch>('/api/watches', jsonBody('POST', watch))
 }
 
-/** The watches of this link already, however it was written. */
-export function sameWatches(url: string): Promise<{ watches: Watch[] }> {
-  return send('/api/watches/same', jsonBody('POST', { url }))
+/** Add, first step: what the link is, its newest video, and any watch of it already. */
+export function previewWatch(url: string): Promise<WatchPreview> {
+  return send<WatchPreview>('/api/watches/preview', jsonBody('POST', { url }))
+}
+
+/** Add, second step: watch it from now on. Nothing already there is downloaded. */
+export function watchFromLink(watch: LinkWatch): Promise<Watch> {
+  return send<Watch>('/api/watches/link', jsonBody('POST', watch))
 }
 
 export function changeWatch(id: string, change: WatchChange): Promise<Watch> {

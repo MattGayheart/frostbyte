@@ -49,7 +49,7 @@ export function SigninSetting({ here }: SigninSettingProps) {
   const chosenBrowser = settings?.browsers.find((browser) => browser.key === chosen) ?? null
 
   return (
-    <>
+    <div className="setting-group">
       <h3 className="panel-label">Sign in through your browser</h3>
       <p className="note">
         Some sites, YouTube most of all, now and then ask whether FrostByte is a robot, and some videos only play for
@@ -104,6 +104,6 @@ export function SigninSetting({ here }: SigninSettingProps) {
           {problem}
         </p>
       )}
-    </>
+    </div>
   )
 }

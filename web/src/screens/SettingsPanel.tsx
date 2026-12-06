@@ -57,20 +57,22 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
         </button>
       </div>
       <SaveLocations memory={memory} computer={health ? health.saving_to.computer : null} here={health?.here ?? false} />
-      <h3 className="panel-label">Appearance</h3>
-      <div className="choices" role="group" aria-label="Appearance">
-        {THEMES.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className="choice"
-            aria-pressed={theme === option.id}
-            onClick={() => onTheme(option.id)}
-          >
-            <div className="choice-title">{option.title}</div>
-            <div className="choice-sub">{option.sub}</div>
-          </button>
-        ))}
+      <div className="setting-group">
+        <h3 className="panel-label">Appearance</h3>
+        <div className="choices" role="group" aria-label="Appearance">
+          {THEMES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="choice"
+              aria-pressed={theme === option.id}
+              onClick={() => onTheme(option.id)}
+            >
+              <div className="choice-title">{option.title}</div>
+              <div className="choice-sub">{option.sub}</div>
+            </button>
+          ))}
+        </div>
       </div>
       <SigninSetting key={settingsCleared} here={health?.here ?? false} />
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
@@ -114,7 +116,7 @@ function PortSetting() {
 
   if (!settings) {
     return (
-      <>
+      <div className="setting-group">
         <h3 className="panel-label">Port</h3>
         {problem ? (
           <p className="field-problem" role="alert">
@@ -123,7 +125,7 @@ function PortSetting() {
         ) : (
           <p className="note">Loading…</p>
         )}
-      </>
+      </div>
     )
   }
 
@@ -157,7 +159,7 @@ function PortSetting() {
   const unchanged = draft.trim() === String(settings.port)
 
   return (
-    <form className="field-form" onSubmit={save} noValidate>
+    <form className="field-form setting-group" onSubmit={save} noValidate>
       <label className="panel-label" htmlFor="port">
         Port
       </label>
@@ -241,7 +243,7 @@ function HelperTools({
   }
 
   return (
-    <>
+    <div className="setting-group">
       <h3 className="panel-label">Helper tools</h3>
       <ul className="tool-list">
         {list.map((tool) => (
@@ -308,7 +310,7 @@ function HelperTools({
           {problem}
         </p>
       )}
-    </>
+    </div>
   )
 }
 
@@ -316,7 +318,7 @@ function HelperTools({
 function NewVersions({ health, onChanged }: { health: Health; onChanged: () => void }) {
   const update = health.app.update
   return (
-    <section aria-labelledby="versions-title">
+    <section className="setting-group" aria-labelledby="versions-title">
       <h3 id="versions-title" className="panel-label">
         New versions
       </h3>
@@ -383,7 +385,7 @@ function StartSetting({ here }: { here: boolean }) {
 
   const title = START_TITLE[start?.system ?? 'windows']
   return (
-    <section aria-labelledby="start-title">
+    <section className="setting-group" aria-labelledby="start-title">
       <h3 className="panel-label">Starting up</h3>
       <div className="extra-row setting-switch">
         <div className="extra-text">
@@ -449,7 +451,7 @@ function QuitSetting() {
   }
 
   return (
-    <section aria-labelledby="quit-title">
+    <section className="setting-group" aria-labelledby="quit-title">
       <h3 id="quit-title" className="panel-label">
         Quit FrostByte
       </h3>
@@ -507,16 +509,16 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
 
   const counts = Array.from({ length: settings?.max_at_once ?? 5 }, (_, index) => index + 1)
   return (
-    <section aria-labelledby="at-once-title">
+    <section className="setting-group" aria-labelledby="at-once-title">
       <h3 id="at-once-title" className="panel-label">
         Downloads at once
       </h3>
-      <div className="chip-picks" role="group" aria-labelledby="at-once-title">
+      <div className="segmented" role="group" aria-labelledby="at-once-title">
         {counts.map((count) => (
           <button
             key={count}
             type="button"
-            className="chip-pick"
+            className="segment"
             aria-pressed={settings?.downloads_at_once === count}
             disabled={!settings || saving || !here}
             onClick={() => void choose(count)}
@@ -650,7 +652,7 @@ function NotificationsSetting({ here }: { here: boolean }) {
   // Without the icon, the page shows them: say whether this browser lets it.
   const viaBrowser = here && system === false
   return (
-    <section aria-labelledby="notifications-title">
+    <section className="setting-group" aria-labelledby="notifications-title">
       <h3 id="notifications-title" className="panel-label">
         Notifications
       </h3>

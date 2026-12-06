@@ -101,7 +101,7 @@ export function PhoneAccess({ computer }: { computer: string | null }) {
 
   if (!state) {
     return (
-      <>
+      <div className="setting-group">
         <h3 className="panel-label">Phones and tablets</h3>
         {problem ? (
           <p className="field-problem" role="alert">
@@ -110,14 +110,14 @@ export function PhoneAccess({ computer }: { computer: string | null }) {
         ) : (
           <p className="note">Loading…</p>
         )}
-      </>
+      </div>
     )
   }
 
   const address = state.addresses[Math.min(shown, state.addresses.length - 1)]
 
   return (
-    <section className="phones" aria-labelledby="phones-title">
+    <section className="phones setting-group" aria-labelledby="phones-title">
       <h3 id="phones-title" className="panel-label">
         Phones and tablets
       </h3>

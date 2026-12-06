@@ -64,7 +64,7 @@ export function SaveLocations({ memory, computer, here }: SaveLocationsProps) {
   }
 
   return (
-    <div className="save-locations" role="group" aria-labelledby="save-title">
+    <div className="save-locations setting-group" role="group" aria-labelledby="save-title">
       <h3 id="save-title" className="panel-label">
         Save locations
       </h3>

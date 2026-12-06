@@ -110,7 +110,7 @@ export function ClearData({ onCleared }: { onCleared: (items: DataKind[]) => voi
   }
 
   return (
-    <div className="clear-data" role="group" aria-labelledby="clear-data-title">
+    <div className="clear-data setting-group" role="group" aria-labelledby="clear-data-title">
       <h3 id="clear-data-title" className="panel-label">
         Clear what FrostByte keeps
       </h3>

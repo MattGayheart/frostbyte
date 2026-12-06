@@ -2,7 +2,7 @@
 
 A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link on your phone or your PC, pick what you want in plain language, and the files land on your computer, neatly named and sorted into folders.
 
-> **Status: first release.** Every feature in [docs/FEATURES.md](docs/FEATURES.md) is built, and FrostByte comes as a ready-to-run download for Windows, macOS and Linux. It was built in the stages listed in [docs/PLAN.md](docs/PLAN.md). A Docker image for home servers may come later.
+> **Status: ready to use.** Every feature in [docs/FEATURES.md](docs/FEATURES.md) is built, and FrostByte comes as a ready-to-run download for Windows, macOS and Linux. It was built in the stages listed in [docs/PLAN.md](docs/PLAN.md). A Docker image for home servers may come later.
 
 ![FrostByte on a PC: a looked-up video, the choices, and "Ready to go"](docs/images/desktop.png)
 
@@ -19,7 +19,11 @@ A friendly web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link o
 - **Works on a phone.** The computer does the downloading. Your phone is just the remote control.
 - **Clear errors.** When a download fails, it says what happened and what to do.
 - **Sign in through your browser.** When a site keeps asking whether FrostByte is a robot, or a video only plays for signed-in accounts, FrostByte can ask as you, with the sign-ins of a browser on the computer (Firefox works best). It is off until you turn it on.
-- **Everything you saved, in one place.** Saved files lists every file FrostByte has saved, newest first, to search, filter by video or audio and file type, show in its folder or download again.
+- **Everything you saved, in one place.** Saved files lists every file FrostByte has saved, newest first, to search, filter by video or audio and file type, open, show in its folder or download again.
+- **A queue you control.** Pause and resume downloads one at a time or all at once, move them up and down the list, and choose how many run at the same time.
+- **Keep up with a channel or playlist.** Turn on "Keep watching for new videos" and FrostByte saves new uploads as they come out, the way you set it up, or just tells you about them.
+- **Looks after itself.** It keeps yt-dlp, ffmpeg and deno up to date while nothing is downloading, tells you when a new FrostByte is out, pauses before the disk fills up, and lets you know when downloads finish.
+- **Starts with your computer** if you want it to, ready for your phone without being opened first.
 - **Two themes.** Color, and a monochrome theme for screens set to grayscale.
 
 The full feature list is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -94,7 +98,7 @@ sha256sum FrostByte-linux-x64.tar.gz        # on Linux
 
 Every download is built by GitHub Actions from the tagged source code ([the workflow](.github/workflows/release.yml)), never on someone's own computer.
 
-**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte checks for a newer yt-dlp each time it starts. If one is out, or links stop working, open **Settings** and press **Update downloader**. To get a newer FrostByte, download the new one and replace the old folder (or FrostByte.app on a Mac): your settings are kept.
+**Keeping it working.** Video sites change often, and yt-dlp keeps up with them. FrostByte looks for newer helper tools once a day and fetches them by itself while nothing is downloading (you can turn that off in **Settings**). If links stop working, open **Settings** and press **Update helper tools** to look right away. When a new FrostByte is out, a notice at the top of its page says so: download the new one and replace the old folder (or FrostByte.app on a Mac). Your settings are kept.
 
 **If something goes wrong:**
 
@@ -131,9 +135,9 @@ On Windows you can also double-click `scripts\start.cmd`. It runs `scripts\start
 - The data folder is `%APPDATA%\FrostByte` on Windows, `~/Library/Application Support/FrostByte` on a Mac and `~/.local/share/frostbyte` on Linux.
 - If yt-dlp, ffmpeg or deno is already installed on the computer, FrostByte uses that copy and does not download another.
 
-**A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button, the files already there (Replace, Keep both or Skip, and links saved before) and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors, Try again, Show in folder, filters once it is long, Clear finished, and a pause that tries again by itself when a site says to slow down. Files go into your Downloads folder, or any folder you add under Save locations in **Settings** (type the path or press **Browse…**). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also Saved files, from the header: every file FrostByte saved, with a search and filters, Show in folder and Download again. And the Settings panel with the save locations, the Color and Monochrome themes, phones and tablets, the port, the helper tool versions, and "Clear what FrostByte keeps". Your last settings, save locations and theme are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
+**A quick tour,** whichever way you run it: the helper tools card, then pasting a link: what was found, a playlist's checklist, step 1 (Video or Audio only, picture quality, file type, sound format and the exact format list, with estimated sizes), step 2 (the four extras), step 3 (one file per video or one file per chapter, the drag-and-drop folder and file name builder, and "Your files", where any name can be clicked and renamed, with clean-ups, find and replace and the year and artist-spelling checks), step 4 (the details inside the file and what your player will show), the "Ready to go" summary with the Download button, the files already there (Replace, Keep both or Skip, and links saved before) and the equivalent yt-dlp command, and the Downloads list with live progress, plain-language errors, Try again, Open and Show in folder, Pause and Resume (one download or all of them), moving waiting downloads up and down, filters once it is long, Clear finished, and a pause that tries again by itself when a site says to slow down or the disk is nearly full. Files go into your Downloads folder, or any folder you add under Save locations in **Settings** (type the path or press **Browse…**). An album uploaded as one long video comes out as Artist / Album / 01 - Song, with the title, artist, album, track number and year written into each file. Also Saved files, from the header: every file FrostByte saved, with a search and filters, Open, Show in folder and Download again. Watching, also from the header: the channels and playlists FrostByte checks for new videos. And the Settings panel with the save locations, the Color and Monochrome themes, browser sign-in, phones and tablets, the port, downloads at once, starting with the computer, notifications, new versions, the helper tools and keeping them up to date, "Clear what FrostByte keeps" and Quit FrostByte. Your last settings, save locations and theme are kept in the data folder, so they come back after a restart. On a phone, the name being built stays in a bar at the bottom of the screen, with the next step under your thumb.
 
-**To stop it,** press Ctrl+C in the window the script is running in.
+**To stop it,** press Ctrl+C in the window the script is running in, or press **Quit FrostByte** at the bottom of **Settings**.
 
 ### Using it from your phone
 
@@ -193,6 +197,7 @@ FrostByte is for saving content you have the right to download, such as your own
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the downloading.
 - [FFmpeg](https://ffmpeg.org/) merges, converts, splits and tags files.
 - [Deno](https://deno.com/) runs the JavaScript yt-dlp needs to answer YouTube's checks.
+- FFmpeg comes from [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds) on Windows and Linux, and from [Martin Riedl's builds](https://ffmpeg.martin-riedl.de) on a Mac.
 - [SponsorBlock](https://sponsor.ajay.app/) provides the community data used to skip sponsor segments.
 
 ## License

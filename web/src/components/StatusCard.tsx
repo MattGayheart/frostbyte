@@ -184,7 +184,7 @@ export function StatusCard({ health, error, checking, fetching, onGetTools, onCh
     eyebrow = { tone: 'ok', label: 'Ready' }
     headline = 'FrostByte is set up'
     lede =
-      'All the helper tools are installed and working. Pasting a link and downloading are the next parts being built.'
+      'All the helper tools are installed and working. Paste a link to get started.'
   } else {
     eyebrow = { tone: 'warn', label: 'One-time setup' }
     headline =

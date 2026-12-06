@@ -15,8 +15,8 @@ import { useHealth } from './useHealth.ts'
 import { useMemory } from './useMemory.ts'
 
 /**
- * The app shell: header and the panels it opens. Until both helper tools are
- * ready it shows the setup card; after that, the settings screen and the
+ * The app shell: header and the panels it opens. Until all three helper tools
+ * are ready it shows the setup card; after that, the settings screen and the
  * Downloads list. What is remembered (the setup, save locations and
  * the theme) comes from the computer running FrostByte.
  */

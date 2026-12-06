@@ -8,7 +8,14 @@ to look closer.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from typing import Literal
+
+# Problems that go away on their own after a wait. The download queue pauses
+# and tries again by itself when it meets one.
+#   slow:    the site asked FrostByte to slow down (too many requests)
+#   offline: the site could not be reached, or the connection dropped
+Wait = Literal["slow", "offline"]
 
 
 @dataclass(frozen=True)
@@ -17,6 +24,7 @@ class Problem:
     todo: str  # what to do about it
     details: str = ""  # the raw error, shown only on request
     retry: bool = False  # whether trying the same thing again could help
+    wait: Wait | None = None  # waiting a while and trying again could fix it by itself
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -37,6 +45,14 @@ TIMED_OUT = Problem(
     what="The site took too long to answer",
     todo="Check this computer is online, then try again. Very long playlists can also take a while.",
     retry=True,
+)
+
+_TOO_OFTEN = r"http error 429|too many requests"
+TOO_OFTEN = Problem(
+    what="The site says FrostByte is asking too often",
+    todo="Wait a few minutes, then try again.",
+    retry=True,
+    wait="slow",
 )
 
 # Checked in order: the first pattern found in yt-dlp's error message wins.
@@ -77,6 +93,7 @@ _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
             what="The site asked FrostByte to prove it is not a robot",
             todo="Wait a few minutes and try again. If it keeps happening, update the downloader.",
             retry=True,
+            wait="slow",
         ),
     ),
     (
@@ -94,14 +111,7 @@ _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
             retry=True,
         ),
     ),
-    (
-        r"http error 429|too many requests",
-        Problem(
-            what="The site says FrostByte is asking too often",
-            todo="Wait a few minutes, then try again.",
-            retry=True,
-        ),
-    ),
+    (_TOO_OFTEN, TOO_OFTEN),
     (
         r"video unavailable|this video is unavailable|has been removed|http error 404|"
         r"does not exist|no longer available|not found",
@@ -119,6 +129,7 @@ _YTDLP_PATTERNS: list[tuple[str, Problem]] = [
             what="FrostByte could not reach the site",
             todo="Check this computer is online, then try again.",
             retry=True,
+            wait="offline",
         ),
     ),
 ]
@@ -145,13 +156,15 @@ def from_ytdlp(stderr: str) -> Problem:
     lowered = message.lower()
     for pattern, problem in _YTDLP_PATTERNS:
         if re.search(pattern, lowered):
-            return Problem(problem.what, problem.todo, message, problem.retry)
+            return replace(problem, details=message)
     return Problem(_GENERAL.what, _GENERAL.todo, message or "yt-dlp stopped without saying why.", True)
 
 
 # Problems that only happen while downloading or finishing a file. Checked
 # before the lookup patterns above, which also apply.
 _DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
+    # Before "unable to download video data" below, which a 429 also says.
+    (_TOO_OFTEN, TOO_OFTEN),
     (
         r"no space left|errno 28|disk full|not enough space",
         Problem(
@@ -207,6 +220,7 @@ _DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
             what="The connection dropped",
             todo="Check this computer is online, then press Try again.",
             retry=True,
+            wait="offline",
         ),
     ),
     (
@@ -219,6 +233,13 @@ _DOWNLOAD_PATTERNS: list[tuple[str, Problem]] = [
         ),
     ),
 ]
+
+ALREADY_THERE = Problem(
+    what="A file with this name is already there",
+    todo="FrostByte did not replace it. Move or rename that file and press Try again, or look the link up "
+    "again and choose Replace or Keep both.",
+    retry=True,
+)
 
 CLOSED_DURING_DOWNLOAD = Problem(
     what="FrostByte was closed during this download",
@@ -235,7 +256,7 @@ def from_download(error_lines: list[str]) -> Problem:
     details = "\n".join(error_lines)
     for pattern, problem in _DOWNLOAD_PATTERNS:
         if re.search(pattern, lowered):
-            return Problem(problem.what, problem.todo, details, problem.retry)
+            return replace(problem, details=details)
     found = from_ytdlp(message)
     if found.what == _GENERAL.what:
         return Problem(
@@ -244,14 +265,14 @@ def from_download(error_lines: list[str]) -> Problem:
             details or found.details,
             True,
         )
-    return Problem(found.what, found.todo, details, found.retry)
+    return replace(found, details=details)
 
 
 def from_media(what: str, error_lines: list[str]) -> Problem:
     """Explain a failed split or tagging step from ffmpeg's error lines."""
     found = from_download(error_lines)
     if found.what != "The download stopped":
-        return found  # a full disk or a read-only folder, said plainly
+        return replace(found, wait=None)  # a full disk or a read-only folder, said plainly
     return Problem(
         what,
         "Press Try again. If it keeps happening, check the save folder has room and is not read-only.",

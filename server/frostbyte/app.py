@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import sqlite3
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import __version__, errors, firewall, jobs, memory, network, paths, plan, store, tools, ytdlp
+from . import __version__, errors, firewall, folders, jobs, library, memory, network, paths, plan, store, tools, ytdlp
 
 # FrostByte only answers when it is addressed as this computer: by "localhost",
 # or, with phones allowed, by an IP address or the computer's name. That stops
@@ -51,8 +52,12 @@ or <code>scripts/start.sh</code> (macOS or Linux). The script builds the screens
 """
 
 
-def health_report(fetcher: tools.Fetcher) -> dict:
-    """Everything the first-run card needs: the app version and the state of both tools."""
+def health_report(fetcher: tools.Fetcher, here: bool = True) -> dict:
+    """Everything the first-run card needs: the app version and the state of both tools.
+
+    `here` is whether the page asking is on the computer FrostByte runs on, so
+    it can say "this computer" rather than naming the computer.
+    """
     progress = fetcher.snapshot()
     report: dict[str, dict] = {}
     for key in tools.TOOLS:
@@ -74,6 +79,7 @@ def health_report(fetcher: tools.Fetcher) -> dict:
         "fetching": fetcher.running,
         "tools": report,
         "saving_to": _saving_to(),
+        "here": here,
     }
 
 
@@ -124,12 +130,30 @@ class NetworkChange(BaseModel):
     pin: str | None = None
 
 
+class ShowSaved(BaseModel):
+    path: str
+
+
 class FirewallPage(BaseModel):
     page: Literal["firewall", "rules", "network"]
 
 
 class Unlock(BaseModel):
     pin: str
+
+
+# What "Clear what FrostByte keeps" in Settings can forget.
+#   downloads: the Downloads list (finished and failed)
+#   saved:     the record of saved files, behind "Saved before"
+#   settings:  the last setup (steps 1 to 4, names, clean-ups) and the theme
+#   places:    the save locations added in Settings
+#   phones:    phone access, the PIN, and every phone let in (computer only)
+#   log:       the log of what FrostByte did, for finding problems
+DataKind = Literal["downloads", "saved", "settings", "places", "phones", "log"]
+
+
+class ClearData(BaseModel):
+    items: list[DataKind]
 
 
 class LookupRequest(BaseModel):
@@ -214,17 +238,17 @@ def create_app(
     # Plain "def" on purpose: checking a tool can mean running it, and FastAPI
     # runs plain functions on a worker thread so the server stays responsive.
     @app.get("/api/health")
-    def health() -> dict:
-        return health_report(app.state.fetcher)
+    def health(request: Request) -> dict:
+        return health_report(app.state.fetcher, _is_local(request))
 
     @app.post("/api/tools/fetch", status_code=202)
-    def fetch_tools() -> dict:
+    def fetch_tools(request: Request) -> dict:
         """Start downloading whichever tools are missing. Progress shows in /api/health."""
         app.state.fetcher.start()
-        return health_report(app.state.fetcher)
+        return health_report(app.state.fetcher, _is_local(request))
 
     @app.post("/api/tools/update", status_code=202)
-    def update_downloader() -> dict:
+    def update_downloader(request: Request) -> dict:
         """Fetch the newest yt-dlp into FrostByte's tools folder. Progress shows in /api/health."""
         current = tools.status(tools.YTDLP)
         if current.source == "custom":
@@ -236,7 +260,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="Wait for the downloads to finish, then update yt-dlp.")
         if not app.state.fetcher.update():
             raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
-        return health_report(app.state.fetcher)
+        return health_report(app.state.fetcher, _is_local(request))
 
     @app.post("/api/lookup")
     def look_up(request: LookupRequest):
@@ -277,6 +301,15 @@ def create_app(
         checked_plan, items = _checked(download_plan)
         return {"added": app.state.queue.add(checked_plan, items)}
 
+    @app.post("/api/downloads/check")
+    def check_files(download_plan: plan.DownloadPlan) -> dict:
+        """Which of the plan's files are already there, and which links were saved before.
+
+        Nothing is changed. The screens ask the person what to do with each one.
+        """
+        checked_plan, items = _checked(download_plan)
+        return {"files": library.check(checked_plan, items)}
+
     @app.post("/api/downloads/command")
     def download_command(download_plan: plan.DownloadPlan) -> dict:
         """The yt-dlp command FrostByte would run for the plan's first video, for the curious."""
@@ -304,11 +337,68 @@ def create_app(
     def list_downloads() -> dict:
         return {"downloads": app.state.queue.snapshot()}
 
+    @app.post("/api/downloads/clear")
+    def clear_finished() -> dict:
+        """Take finished downloads off the list. The files stay where they are."""
+        cleared = app.state.queue.clear_finished()
+        return {"cleared": cleared, "downloads": app.state.queue.snapshot()}
+
     @app.post("/api/downloads/{job_id}/retry")
     def retry_download(job_id: str) -> dict:
         if not app.state.queue.retry(job_id):
-            raise HTTPException(status_code=404, detail="There is no failed download with that id.")
+            raise HTTPException(status_code=404, detail="There is no failed or paused download with that id.")
         return {"downloads": app.state.queue.snapshot()}
+
+    @app.post("/api/downloads/{job_id}/show")
+    def show_download(job_id: str, request: Request) -> dict:
+        """Open the file manager at a saved file. Only on the computer FrostByte runs on."""
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Files can only be shown on the computer running FrostByte.")
+        file = app.state.queue.saved_file(job_id)
+        if file is None:
+            raise HTTPException(status_code=404, detail="There is no saved download with that id.")
+        try:
+            folders.show(Path(file))
+        except folders.FolderProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message) from problem
+        except OSError as failed:
+            raise HTTPException(status_code=500, detail="FrostByte could not open the folder.") from failed
+        return {"shown": True}
+
+    @app.get("/api/saved")
+    def saved_files(
+        search: str = "", kind: str | None = None, format: str | None = None, offset: int = 0
+    ) -> dict:
+        """Every file FrostByte saved, newest first, a page at a time, for the Saved files page."""
+        try:
+            return library.saved(search[:200], kind, format, offset)
+        except sqlite3.Error as failed:
+            raise HTTPException(status_code=500, detail="FrostByte could not read its record of saved files.") from failed
+
+    @app.post("/api/saved/show")
+    def show_saved(shown: ShowSaved, request: Request) -> dict:
+        """Open the file manager at a saved file. Only on the computer, and only files FrostByte saved."""
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Files can only be shown on the computer running FrostByte.")
+        if not library.is_recorded(shown.path):
+            raise HTTPException(status_code=404, detail="FrostByte has no record of saving that file.")
+        try:
+            folders.show(Path(shown.path))
+        except folders.FolderProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message) from problem
+        except OSError as failed:
+            raise HTTPException(status_code=500, detail="FrostByte could not open the folder.") from failed
+        return {"shown": True}
+
+    @app.get("/api/folders")
+    def list_folders(request: Request, path: str | None = None) -> dict:
+        """A folder's subfolders, for choosing a save location. Only on the computer FrostByte runs on."""
+        if not _is_local(request):
+            raise HTTPException(status_code=403, detail="Folders can only be browsed on the computer running FrostByte.")
+        try:
+            return folders.listing(path)
+        except folders.FolderProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message) from problem
 
     @app.delete("/api/downloads/{job_id}")
     def remove_download(job_id: str) -> dict:
@@ -421,6 +511,48 @@ def create_app(
             and not network.has_pass(settings, request.cookies.get(network.PIN_COOKIE))
         )
         return {"local": local, "pin_needed": locked}
+
+    # --- Clearing what FrostByte keeps ---------------------------------------
+
+    def _data_report(request: Request) -> dict:
+        settings = store.load_settings()
+        return {
+            # Only the computer itself may clear phone access.
+            "local": _is_local(request),
+            "downloads": app.state.queue.history_count(),
+            "saved": library.count(),
+            "settings": memory.has_setup() or settings["theme"] != "color",
+            "places": memory.place_count(),
+            "phones": bool(settings["allow_network"]) or network.pin_is_set(settings),
+            "log": store.log_size(),
+        }
+
+    @app.get("/api/data")
+    def data_report(request: Request) -> dict:
+        """How much of each kind FrostByte keeps, so Settings can say what clearing it does."""
+        return _data_report(request)
+
+    @app.post("/api/data/clear")
+    def clear_data(choice: ClearData, request: Request) -> dict:
+        """Forget what was ticked. Files that were saved are never touched."""
+        if "phones" in choice.items:
+            _only_here(request)
+        for item in dict.fromkeys(choice.items):
+            if item == "downloads":
+                app.state.queue.clear_history()
+            elif item == "saved":
+                library.forget()
+            elif item == "settings":
+                memory.forget_setup()
+                store.save_settings({"theme": "color"})
+            elif item == "places":
+                memory.forget_places()
+            elif item == "phones":
+                store.forget_phones()
+                app.state.listeners.apply(False)
+            elif item == "log":
+                store.forget_log()
+        return _data_report(request)
 
     @app.post("/api/unlock")
     def unlock(attempt: Unlock, request: Request) -> Response:

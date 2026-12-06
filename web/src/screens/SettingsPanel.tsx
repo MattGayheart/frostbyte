@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { getSettings, isBusy, saveSettings, type Health, type Settings } from '../api.ts'
+import { getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings } from '../api.ts'
 import { THEMES } from '../theme/theme.ts'
 import type { Memory } from '../useMemory.ts'
+import { ClearData } from './ClearData.tsx'
 import { PhoneAccess } from './PhoneAccess.tsx'
 import { SaveLocations } from './SaveLocations.tsx'
 
@@ -19,6 +20,13 @@ interface SettingsPanelProps {
  */
 export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
+  // Clearing phone access remounts that section, so it shows the switch off and no PIN.
+  const [phonesCleared, setPhonesCleared] = useState(0)
+
+  function cleared(items: DataKind[]) {
+    if (items.some((item) => item === 'settings' || item === 'places')) void memory.reload()
+    if (items.includes('phones')) setPhonesCleared((n) => n + 1)
+  }
   return (
     <section className="card" aria-labelledby="settings-title" id="settings-panel" tabIndex={-1}>
       <div className="panel-head">
@@ -29,7 +37,7 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           Done
         </button>
       </div>
-      <SaveLocations memory={memory} computer={health ? health.saving_to.computer : null} />
+      <SaveLocations memory={memory} computer={health ? health.saving_to.computer : null} here={health?.here ?? false} />
       <h3 className="panel-label">Appearance</h3>
       <div className="choices" role="group" aria-label="Appearance">
         {THEMES.map((option) => (
@@ -45,9 +53,10 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
           </button>
         ))}
       </div>
-      <PhoneAccess computer={health ? health.saving_to.computer : null} />
+      <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <HelperTools health={health} onUpdate={onUpdate} />}
+      <ClearData onCleared={cleared} />
     </section>
   )
 }

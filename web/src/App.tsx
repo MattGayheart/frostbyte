@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { showDownload } from './api.ts'
 import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
+import { SavedFiles } from './screens/SavedFiles.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
@@ -26,10 +28,14 @@ export default function App() {
 function Main() {
   const memory = useMemory()
   const { health, error, checking, fetching, check, getTools, update } = useHealth()
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Settings and Saved files open at the top, one at a time.
+  const [panel, setPanel] = useState<'settings' | 'saved' | null>(null)
+  // A link from Saved files' "Download again", for the link box.
+  const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
   const ready = !!health?.ready
-  const { downloads, refresh, retry, remove } = useDownloads(ready)
+  const { downloads, refresh, retry, remove, clearFinished } = useDownloads(ready)
   const failed = failedCount(downloads)
+  const savedCount = (downloads ?? []).filter((d) => d.state === 'done').length
 
   // The place in use, as this page knows it; the server's answer until then.
   const place = memory.places.find((p) => p.id === memory.setup.place)
@@ -48,31 +54,55 @@ function Main() {
     }, 0)
   }
 
+  async function showFile(id: string) {
+    await showDownload(id)
+  }
+
   function showDownloads() {
     scrollTo('downloads')
+  }
+
+  function downloadAgain(link: string) {
+    setPanel(null)
+    setAsked((old) => ({ link, key: (old?.key ?? 0) + 1 }))
+    scrollTo('link-title')
   }
 
   return (
     <div className="app">
       <div className="page">
         <Header
-          settingsOpen={settingsOpen}
-          onToggleSettings={() => setSettingsOpen(!settingsOpen)}
+          settingsOpen={panel === 'settings'}
+          onToggleSettings={() => setPanel(panel === 'settings' ? null : 'settings')}
+          savedOpen={panel === 'saved'}
+          onToggleSaved={() => setPanel(panel === 'saved' ? null : 'saved')}
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
-        {settingsOpen && <SettingsPanel memory={memory} health={health} onUpdate={update} onDone={() => setSettingsOpen(false)} />}
+        {panel === 'settings' && <SettingsPanel memory={memory} health={health} onUpdate={update} onDone={() => setPanel(null)} />}
+        {panel === 'saved' && (
+          <SavedFiles
+            here={health?.here ?? false}
+            onDownloadAgain={downloadAgain}
+            onDone={() => setPanel(null)}
+            refresh={savedCount}
+          />
+        )}
         <main className="main">
           {health?.ready ? (
             memory.loaded && (
               <SettingsScreen
                 memory={memory}
                 saveFolder={savingTo?.folder ?? health.saving_to.folder}
+                computer={health.here ? null : health.saving_to.computer}
                 downloads={downloads}
                 onRetry={retry}
                 onRemove={remove}
+                onClearFinished={clearFinished}
+                onShowFile={health.here ? showFile : undefined}
                 onStarted={refresh}
                 onShowDownloads={showDownloads}
+                asked={asked}
               />
             )
           ) : (

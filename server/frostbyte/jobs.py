@@ -5,6 +5,12 @@ thread, so the phone that started them can be closed. The list is saved to the
 data folder whenever a download starts, finishes or fails, so it is still there
 after FrostByte restarts.
 
+When a site asks FrostByte to slow down, or cannot be reached, the queue pauses
+and tries the same download again by itself after a wait (RETRY_WAITS). It
+keeps its place, so nothing behind it starts while the queue is paused. Between
+downloads there is always a short rest (GAP_SECONDS), so a long list does not
+look like a flood of requests.
+
 The web screens follow along through ``version``: it goes up on every change,
 and the live-progress feed in app.py sends a fresh snapshot when it does.
 """
@@ -13,14 +19,15 @@ from __future__ import annotations
 
 import itertools
 import shutil
+import sqlite3
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import errors, media, plan as plans, store, tools, ytdlp
+from . import errors, library, media, plan as plans, store, tools, ytdlp
 
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
@@ -30,6 +37,16 @@ KEEP_FINISHED = 200
 WORK_FOLDER = ".frostbyte-work"
 
 ACTIVE = ("downloading", "finishing")
+
+# How long to wait, in seconds, before each automatic try again. After the last
+# one the download fails and waits for the Try again button.
+RETRY_WAITS: dict[str, tuple[float, ...]] = {
+    "slow": (2 * 60, 10 * 60, 30 * 60),  # the site said "too many requests"
+    "offline": (30, 2 * 60, 10 * 60),  # the site could not be reached
+}
+
+# A short rest between one download and the next.
+GAP_SECONDS = 3.0
 
 
 @dataclass
@@ -53,6 +70,12 @@ class Job:
     # For a video split into chapters: start, end, target and tags of each file.
     chapters: list[dict] = field(default_factory=list)
     files: int = 0  # how many files were saved
+    # Paused after a problem that a wait may fix: when it tries again, and how
+    # many automatic tries it has had.
+    retry_at: float | None = None
+    retries: int = 0
+    # The person chose Replace for the file that is already there.
+    replace: bool = False
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -68,6 +91,8 @@ class Job:
             "file": self.file,
             "files": self.files,
             "problem": self.problem,
+            "retry_at": self.retry_at,
+            "retries": self.retries,
         }
 
     def saved(self) -> dict:
@@ -88,6 +113,8 @@ class Queue:
         self._current: ytdlp.Download | None = None
         self._current_id: str | None = None
         self._counter = itertools.count(1)
+        self._clock: Callable[[], float] = time.time
+        self._rest_until = 0.0  # the short rest between downloads
         self.version = 0
         self._load()
         self._thread: threading.Thread | None = None
@@ -106,6 +133,7 @@ class Queue:
                 # It was waiting or running when FrostByte stopped.
                 job.state = "failed"
                 job.problem = errors.CLOSED_DURING_DOWNLOAD.as_dict()
+                job.retry_at = None
             self._jobs.append(job)
 
     def _save(self) -> None:
@@ -139,8 +167,10 @@ class Queue:
                 save_root=str(item.save_root),
                 plan=settings,
                 tags=item.tags,
+                replace=item.replace,
                 chapters=[
-                    {"start": c.start, "end": c.end, "target": str(c.target), "tags": c.tags} for c in item.chapters
+                    {"start": c.start, "end": c.end, "target": str(c.target), "tags": c.tags, "replace": c.replace}
+                    for c in item.chapters
                 ],
             )
             for item in items
@@ -153,18 +183,33 @@ class Queue:
         return [job.public() for job in new]
 
     def retry(self, job_id: str) -> bool:
+        """Try a failed download again, or a paused one now instead of after its wait."""
         with self._wake:
             job = self._find(job_id)
-            if job is None or job.state != "failed":
+            if job is None:
+                return False
+            if job.state == "waiting" and job.retry_at is not None:
+                # Paused: it keeps its place and starts as soon as nothing else is running.
+                job.retry_at = None
+                self._changed(save=True)
+                self._wake.notify()
+                return True
+            if job.state != "failed":
                 return False
             job.state, job.percent, job.problem, job.step, job.file = "waiting", 0.0, None, None, None
-            job.files = 0
+            job.files, job.retries, job.retry_at = 0, 0, None
             # Move it to the end, so it waits its turn behind anything already queued.
             self._jobs.remove(job)
             self._jobs.append(job)
             self._changed(save=True)
             self._wake.notify()
             return True
+
+    def saved_file(self, job_id: str) -> str | None:
+        """The first file a finished download saved, or None when it has not saved one."""
+        with self._lock:
+            job = self._find(job_id)
+            return job.file if job is not None and job.state == "done" else None
 
     def remove(self, job_id: str) -> bool:
         """Take a download off the list. A running one is stopped first."""
@@ -178,6 +223,30 @@ class Queue:
             self._changed(save=True)
             return True
 
+    def clear_finished(self) -> int:
+        """Take every finished download off the list. Failed ones stay, so they can be tried again."""
+        with self._wake:
+            done = [job for job in self._jobs if job.state == "done"]
+            for job in done:
+                self._jobs.remove(job)
+            if done:
+                self._changed(save=True)
+            return len(done)
+
+    def history_count(self) -> int:
+        with self._lock:
+            return sum(1 for job in self._jobs if job.state in ("done", "failed"))
+
+    def clear_history(self) -> int:
+        """Take every finished and failed download off the list. Waiting and running ones stay."""
+        with self._wake:
+            old = [job for job in self._jobs if job.state in ("done", "failed")]
+            for job in old:
+                self._jobs.remove(job)
+            if old:
+                self._changed(save=True)
+            return len(old)
+
     def _forget_old(self) -> None:
         finished = [job for job in self._jobs if job.state in ("done", "failed")]
         for job in finished[: max(0, len(finished) - KEEP_FINISHED)]:
@@ -190,20 +259,32 @@ class Queue:
             self._thread = threading.Thread(target=self._work, name="frostbyte-downloads", daemon=True)
             self._thread.start()
 
-    def _next(self) -> Job | None:
-        return next((job for job in self._jobs if job.state == "waiting"), None)
+    def _next(self) -> tuple[Job | None, float | None]:
+        """The download to start now, or how long to wait (None: until something is added)."""
+        waiting = [job for job in self._jobs if job.state == "waiting"]
+        if not waiting:
+            return None, None
+        # A paused download holds up the whole queue: the site that asked for a
+        # rest, or the connection that dropped, would stop the others too.
+        until = max([self._rest_until, *(job.retry_at for job in waiting if job.retry_at is not None)])
+        now = self._clock()
+        if now < until:
+            return None, until - now
+        return waiting[0], None
 
     def _work(self) -> None:
         while True:
             with self._wake:
-                job = self._next()
+                job, wait = self._next()
                 while job is None:
-                    self._wake.wait()
-                    job = self._next()
-                job.state = "downloading"
+                    self._wake.wait(wait)
+                    job, wait = self._next()
+                job.state, job.retry_at = "downloading", None
                 self._current_id = job.id
                 self._changed(save=True)
             self.run_one(job)
+            with self._lock:
+                self._rest_until = self._clock() + GAP_SECONDS
 
     def run_one(self, job: Job) -> None:
         """Run one download to the end. Public so the tests can run it without the thread."""
@@ -212,10 +293,19 @@ class Queue:
         work = root / WORK_FOLDER / job.id
         # A split video downloads whole to the work folder, then is cut into its files.
         target = work / "source" if job.chapters else Path(job.target)
-        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root)
+        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root, replace=job.replace)
         found = tools.find(tools.YTDLP)
         if found is None:
             self._finish(job, None, errors.NO_YTDLP)
+            return
+        # The screens asked about files in the way before it was added, but one
+        # may have turned up since. Only Replace lets it be overwritten.
+        keep = [Path(c["target"]) for c in job.chapters if not c.get("replace")] if job.chapters else []
+        if not job.chapters and not job.replace:
+            keep = [Path(job.target)]
+        there = library.in_the_way(keep, library.extension(plan))
+        if there is not None:
+            self._finish(job, None, replace(errors.ALREADY_THERE, details=str(there)))
             return
         ffmpeg = tools.find(tools.FFMPEG)
         try:
@@ -264,6 +354,12 @@ class Queue:
                     (root / WORK_FOLDER).rmdir()  # only when nothing else is using it
                 except OSError:
                     pass
+        try:
+            starts = [c["start"] for c in job.chapters] if job.chapters else [None]
+            library.record(zip(files, starts), job.url, job.title, job.what)
+        except (sqlite3.Error, OSError):
+            # The files are saved. A record that could not be written must not say otherwise.
+            pass
         self._finish(job, str(files[0]), None, count=len(files))
 
     def _step(self, job: Job, step: str) -> None:
@@ -299,11 +395,17 @@ class Queue:
                 return
             job.speed = job.eta = None
             job.step = None
+            waits = RETRY_WAITS.get(problem.wait, ()) if problem is not None and problem.wait else ()
             if problem is None:
                 job.state, job.percent, job.file, job.problem = "done", 100.0, file, None
-                job.files = count
+                job.files, job.retries, job.retry_at = count, 0, None
+            elif job.retries < len(waits):
+                # Pause and try again by itself. The problem stays on show as the reason.
+                job.state, job.percent, job.problem = "waiting", 0.0, problem.as_dict()
+                job.retry_at = self._clock() + waits[job.retries]
+                job.retries += 1
             else:
-                job.state, job.problem = "failed", problem.as_dict()
+                job.state, job.problem, job.retry_at = "failed", problem.as_dict(), None
             self._current_id = None
             self._changed(save=True)
 

@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from 'react'
 import type { Place } from '../api.ts'
 import { BinIcon } from '../components/icons.tsx'
+import { PathText } from '../components/PathText.tsx'
 import type { Memory } from '../useMemory.ts'
+import { FolderPicker } from './FolderPicker.tsx'
 
 interface SaveLocationsProps {
   memory: Memory
   /** The computer running FrostByte, where the folders are. */
   computer: string | null
+  /** True when this page is open on that computer. */
+  here: boolean
 }
 
 /**
  * Save locations, the first part of Settings: named folders on the computer.
  * Pick one, add one, or remove any but the last.
  */
-export function SaveLocations({ memory, computer }: SaveLocationsProps) {
+export function SaveLocations({ memory, computer, here }: SaveLocationsProps) {
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [adding, setAdding] = useState(false)
@@ -22,6 +26,7 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
   // The form is folded away until it is wanted, so the list stays short.
   const [formOpen, setFormOpen] = useState(false)
   const [removed, setRemoved] = useState<string | null>(null)
+  const [browsing, setBrowsing] = useState(false)
   const where = computer ?? 'the computer running FrostByte'
   const only = memory.places.length < 2
   const example = memory.places[0]?.path.startsWith('/') ? '/home/you/Documentaries' : 'D:\\Media\\Documentaries'
@@ -39,6 +44,7 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
       setName('')
       setPath('')
       setFormOpen(false)
+      setBrowsing(false)
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'The place was not added. Try again.')
     } finally {
@@ -62,7 +68,7 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
       <h3 id="save-title" className="panel-label">
         Save locations
       </h3>
-      <p className="note">Folders on {where}, not on the device you are holding.</p>
+      <p className="note">{here ? 'Folders on this computer.' : `Folders on ${where}, not on the device you are holding.`}</p>
       <div className="place-list">
         {memory.places.map((place) => {
           const inUse = memory.setup.place === place.id
@@ -77,7 +83,9 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
                 <span className="place-dot" aria-hidden="true" />
                 <span className="place-text">
                   <span className="place-name">{place.name}</span>
-                  <span className="place-path">{place.path}</span>
+                  <span className="place-path">
+                    <PathText text={place.path} />
+                  </span>
                 </span>
                 {inUse && <span className="place-tag">In use</span>}
               </button>
@@ -127,22 +135,37 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
                 }}
               />
             </label>
-            <label className="entry-form-field entry-form-wider">
-              <span className="panel-label">Folder path</span>
-              <input
-                className="field field-mono"
-                type="text"
-                value={path}
-                placeholder={example}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={problem ? true : undefined}
-                onChange={(event) => {
-                  setPath(event.target.value)
-                  setProblem(null)
-                }}
-              />
-            </label>
+            <div className="entry-form-field entry-form-wider">
+              <label className="panel-label" htmlFor="place-path">
+                Folder path
+              </label>
+              <div className="path-input">
+                <input
+                  id="place-path"
+                  className="field field-mono"
+                  type="text"
+                  value={path}
+                  placeholder={example}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={problem ? true : undefined}
+                  onChange={(event) => {
+                    setPath(event.target.value)
+                    setProblem(null)
+                  }}
+                />
+                {here && (
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    aria-expanded={browsing}
+                    onClick={() => setBrowsing(!browsing)}
+                  >
+                    Browse…
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="entry-form-buttons">
               <button type="submit" className="button button-primary" disabled={adding}>
                 {adding ? 'Adding…' : 'Add to list'}
@@ -152,6 +175,7 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
                 className="button button-quiet"
                 onClick={() => {
                   setFormOpen(false)
+                  setBrowsing(false)
                   setProblem(null)
                 }}
               >
@@ -159,6 +183,18 @@ export function SaveLocations({ memory, computer }: SaveLocationsProps) {
               </button>
             </div>
           </div>
+          {browsing && (
+            <FolderPicker
+              start={path}
+              onPick={(folder, folderName) => {
+                setPath(folder)
+                if (!name.trim()) setName(folderName)
+                setProblem(null)
+                setBrowsing(false)
+              }}
+              onClose={() => setBrowsing(false)}
+            />
+          )}
           {problem && (
             <p className="field-problem" role="alert">
               {problem}

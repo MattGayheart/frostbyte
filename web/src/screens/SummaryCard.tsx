@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { LookupFailed, NOT_ANSWERING, commandFor, startDownload, type DownloadPlan, type Found, type Job, type Problem } from '../api.ts'
+import { PathText } from '../components/PathText.tsx'
 import type { Choice } from '../lookup/choice.ts'
 import { fileCount, summaryRows, type Prepared } from '../lookup/plan.ts'
+import { planFileCount } from '../lookup/conflicts.ts'
+import { clashTitle } from '../naming/naming.ts'
+import type { FileChecks } from '../useFileChecks.ts'
+import { AlreadyThere } from './AlreadyThere.tsx'
 import { ProblemBox } from './LinkCard.tsx'
 import { PhoneBar, folderName } from './PhoneBar.tsx'
 
@@ -13,6 +18,8 @@ interface SummaryCardProps {
   /** The folder files are saved in. */
   saveFolder: string
   download: Download
+  /** Files already there, and what the person chose for each. */
+  checks: FileChecks
   onShowDownloads: () => void
 }
 
@@ -40,6 +47,8 @@ export interface Download {
  */
 export function useDownload(
   prepared: Prepared | null,
+  /** Files already there, and what the person chose for each. Its plan is the one sent. */
+  checks: FileChecks,
   /** While a playlist's videos are read: how many are done, of how many. */
   reading: { done: number; of: number } | null,
   downloads: Job[] | null,
@@ -60,20 +69,28 @@ export function useDownload(
     setProblem(null)
   }, [resetKey])
 
-  const planKey = prepared ? JSON.stringify(prepared.plan) : ''
+  const plan = checks.plan
+  const planKey = plan ? JSON.stringify(plan) : ''
   const sent = sentPlan === planKey
   const files = prepared?.files.length ?? 0
-  const clashing = (prepared?.clashing.length ?? 0) > 0
-  const unit = prepared ? fileCount(files, prepared.context.kind, prepared.layout.split) : ''
+  const clashCount = prepared?.clashing.length ?? 0
+  const clashing = clashCount > 0
+  const sending = plan ? planFileCount(plan) : 0
+  const allSkipped = files > 0 && plan !== null && plan.items.length === 0
+  const unit = prepared ? fileCount(sending, prepared.context.kind, prepared.layout.split) : ''
+  const choose = checks.unresolved
 
   async function start() {
-    if (!prepared) return
+    if (!plan || plan.items.length === 0) return
     setStarting(true)
     setProblem(null)
     try {
-      const answer = await startDownload(prepared.plan)
+      // Pressed before the save folder was checked for this plan: check first.
+      const sending = checks.checking ? await checks.checkNow() : plan
+      if (!sending || sending.items.length === 0) return
+      const answer = await startDownload(sending)
       setStarted(answer.added.map((j) => j.id))
-      setSentPlan(planKey)
+      setSentPlan(JSON.stringify(sending))
       onStarted()
     } catch (error) {
       setProblem(problemOf(error))
@@ -100,16 +117,20 @@ export function useDownload(
     : reading
       ? [`Reading the ${item.many}… ${reading.done} of ${reading.of}`, 'Reading…']
       : clashing
-        ? ['Two files would get the same name', 'Names clash']
-        : starting
-          ? ['Adding to Downloads…', 'Adding…']
-          : sent
-            ? ['Added to Downloads', 'Added']
-            : [`Download ${unit}`, 'Download']
+        ? [clashTitle(clashCount), 'Names clash']
+        : choose > 0
+          ? [`Choose what to do with ${choose === 1 ? 'the file' : `${choose} files`} already there`, 'Choose first']
+          : allSkipped
+            ? ['Every file is skipped', 'All skipped']
+            : starting
+              ? ['Adding to Downloads…', 'Adding…']
+              : sent
+                ? ['Added to Downloads', 'Added']
+                : [`Download ${unit}`, 'Download']
 
   return {
     start: () => void start(),
-    disabled: nothing || reading !== null || clashing || starting || sent,
+    disabled: nothing || reading !== null || clashing || choose > 0 || allSkipped || starting || sent,
     label,
     shortLabel,
     status,
@@ -120,7 +141,7 @@ export function useDownload(
 }
 
 /** "Ready to go": the Download button, what is about to be saved, and the yt-dlp command for the curious. */
-export function SummaryCard({ found, picked, choice, prepared, saveFolder, download, onShowDownloads }: SummaryCardProps) {
+export function SummaryCard({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads }: SummaryCardProps) {
   const nothing = prepared.plan.items.length === 0
 
   return (
@@ -131,11 +152,12 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
       <button type="button" className="button button-primary button-big" disabled={download.disabled} onClick={download.start}>
         {download.label}
       </button>
+      <AlreadyThere checks={checks} />
       {download.problem && <ProblemBox problem={download.problem} onRetry={download.start} />}
       {download.status && (
         <>
-          <p className="note" role="status">
-            {download.status}
+          <p className="note summary-status" role="status">
+            <PathText text={download.status} />
           </p>
           <button type="button" className="button button-quiet" onClick={onShowDownloads}>
             See all downloads
@@ -146,7 +168,7 @@ export function SummaryCard({ found, picked, choice, prepared, saveFolder, downl
         <p className="note">You changed something since adding them. Download again to save a copy with the changes.</p>
       )}
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      {!nothing && <CommandDetails plan={prepared.plan} item={prepared.context.item.one} />}
+      {!nothing && <CommandDetails plan={checks.plan ?? prepared.plan} item={prepared.context.item.one} />}
     </section>
   )
 }
@@ -161,7 +183,7 @@ export function SummaryRows({ found, picked, choice, prepared, saveFolder }: Row
       {rows.map((row) => (
         <div key={row.label} className="summary-row">
           <dt>{row.label}</dt>
-          <dd>{row.value}</dd>
+          <dd>{row.label === 'First file' ? <PathText text={row.value} /> : row.value}</dd>
         </div>
       ))}
     </dl>
@@ -231,7 +253,7 @@ export function CommandDetails({ plan, item = 'video' }: { plan: DownloadPlan; i
 }
 
 /** On a phone, "Ready to go" lives in the bar pinned to the bottom of the screen and the sheet above it. */
-export function SummaryBar({ found, picked, choice, prepared, saveFolder, download, onShowDownloads }: SummaryCardProps) {
+export function SummaryBar({ found, picked, choice, prepared, saveFolder, download, checks, onShowDownloads }: SummaryCardProps) {
   const { plan, files, context, layout } = prepared
   const nothing = plan.items.length === 0
   const first = files[0]
@@ -252,7 +274,7 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
           download.status && (
             <div className="phone-bar-status">
               <p className="tone-ok" role="status">
-                {download.status}
+                <PathText text={download.status} />
               </p>
               <button type="button" className="link-button link-button-muted" onClick={onShowDownloads}>
                 See all downloads
@@ -263,8 +285,9 @@ export function SummaryBar({ found, picked, choice, prepared, saveFolder, downlo
       }
     >
       {download.label !== download.shortLabel && download.disabled && <p className="note">{download.label}</p>}
+      <AlreadyThere checks={checks} />
       <SummaryRows found={found} picked={picked} choice={choice} prepared={prepared} saveFolder={saveFolder} />
-      <CommandDetails plan={plan} item={context.item.one} />
+      <CommandDetails plan={checks.plan ?? plan} item={context.item.one} />
     </PhoneBar>
   )
 }

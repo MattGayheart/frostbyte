@@ -81,6 +81,18 @@ a:hover {
   gap: 10px;
 }
 
+.header-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+/* On a phone, Saved files is its folder icon; its name is still read out. */
+@media (max-width: 480px) {
+  .header-button-words {
+    display: none;
+  }
+}
+
 .header-side {
   display: flex;
   flex-wrap: wrap;
@@ -475,6 +487,11 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* "Saved to" and a folder path: wraps rather than running off the card. */
+.summary-status {
+  overflow-wrap: anywhere;
+}
+
 .button-big {
   min-height: 54px;
   font-size: 17px;
@@ -508,8 +525,26 @@ a:hover {
   outline: none;
 }
 
-.downloads .panel-title {
+.downloads-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
   margin-bottom: 8px;
+}
+
+.downloads-head .panel-title {
+  margin-bottom: 0;
+}
+
+.downloads-clear {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.progress-fill.progress-warn {
+  background: var(--warn);
 }
 
 .download-list {
@@ -566,8 +601,19 @@ a:hover {
   background: var(--bad);
 }
 
-.download-remove {
+.download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 18px;
   margin: -6px 0 -10px;
+}
+
+.download-show {
+  font-size: 13px;
+}
+
+.download-remove {
   font-size: 13px;
   font-weight: 400;
   color: var(--text-muted);
@@ -577,6 +623,132 @@ a:hover {
   flex: 1 1 auto;
   border: 1.5px solid var(--bad);
   background: var(--bad-bg);
+}
+
+/* ---------- Clear what FrostByte keeps ---------- */
+
+.clear-data {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clear-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.clear-pick {
+  align-items: flex-start;
+  padding: 10px 0;
+}
+
+.clear-pick input {
+  margin-top: 2px;
+}
+
+.clear-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clear-title {
+  font-weight: 600;
+}
+
+.clear-sub {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.clear-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.clear-actions .button-small {
+  margin-left: auto;
+}
+
+/* --bad is light in both themes, so the words on it are dark. */
+.button-danger {
+  border: 0;
+  background: var(--bad);
+  color: var(--on-warn);
+}
+
+/* ---------- Files already there ---------- */
+
+.already {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.already-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.already-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.already-file:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.already-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.already-path {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.already-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.already-all-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.already-before {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+
+.already-before-title {
+  font-weight: 600;
 }
 
 /* ---------- Step 3: split and name ---------- */
@@ -855,6 +1027,20 @@ a:hover {
   flex: 0 0 auto;
   color: var(--accent);
 }
+
+/* A name sits in a line of text, so it stays small, but a finger gets a
+   taller area to tap than the outline shows. */
+@media (pointer: coarse) {
+  .tok {
+    position: relative;
+  }
+
+  .tok::after {
+    content: '';
+    position: absolute;
+    inset: -4px -3px; /* names in a list sit 34px apart: no overlap */
+  }
+}
 .tok:hover,
 .tok:focus-visible {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
@@ -1125,6 +1311,13 @@ body.is-dragging * {
   height: 56px;
   border-radius: 8px;
   background: linear-gradient(135deg, var(--accent), var(--line-strong));
+  overflow: hidden;
+}
+.player-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .player-text {
   min-width: 0;
@@ -1263,7 +1456,8 @@ body.is-dragging * {
 }
 
 /* A grayscale screen should not show a colorful thumbnail either. */
-:root[data-theme='mono'] .found-thumb img {
+:root[data-theme='mono'] .found-thumb img,
+:root[data-theme='mono'] .player-art img {
   filter: grayscale(1);
 }
 
@@ -1346,7 +1540,8 @@ body.is-dragging * {
 .picklist {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Room for the scrollbar, so it never sits on top of the times. */
+  padding: 0 10px 0 0;
   max-height: 480px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -1534,6 +1729,63 @@ body.is-dragging * {
 
 .format-size {
   text-align: right;
+}
+
+/* On a phone the list fits the screen instead of scrolling sideways: the
+   quality and size on top, what it is made with and its ID underneath. */
+@media (max-width: 640px) {
+  .formats-scroll {
+    overflow-x: visible;
+  }
+
+  .formats {
+    min-width: 0;
+  }
+
+  .format-head {
+    display: none;
+  }
+
+  .format-row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'dot quality size'
+      'dot made id';
+    row-gap: 2px;
+    padding: 10px 14px;
+  }
+
+  .format-row:first-of-type {
+    border-top: 0;
+  }
+
+  .format-dot {
+    grid-area: dot;
+  }
+
+  .format-quality {
+    grid-area: quality;
+    font-weight: 600;
+  }
+
+  .format-made {
+    grid-area: made;
+    font-size: 13px;
+  }
+
+  .format-size {
+    grid-area: size;
+  }
+
+  .format-id {
+    grid-area: id;
+    font-size: 12px;
+    text-align: right;
+  }
+
+  .format-id::before {
+    content: 'ID ';
+  }
 }
 
 /* ---------- Text fields ---------- */
@@ -1802,10 +2054,19 @@ body.is-dragging * {
   background: var(--bad-bg);
 }
 
+.alert-warn {
+  border: 1.5px solid var(--warn);
+  background: var(--warn-bg);
+}
+
 .alert-icon {
   flex: 0 0 auto;
   margin-top: 1px;
   color: var(--bad);
+}
+
+.alert-warn .alert-icon {
+  color: var(--warn);
 }
 
 .alert-text {
@@ -2039,6 +2300,199 @@ body.is-dragging * {
 @container (max-width: 640px) {
   .entry-form-buttons {
     flex: 1 1 100%;
+  }
+}
+
+/* ---------- Saved files ---------- */
+
+.saved-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.saved-filters .field {
+  width: 100%;
+}
+
+.chip-picks-small {
+  gap: 6px;
+}
+
+.chip-picks-small .chip-pick {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.chip-count {
+  margin-left: 2px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.downloads-filter {
+  margin-bottom: 8px;
+}
+
+.saved-count {
+  margin-bottom: 0;
+}
+
+.saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.saved-file {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.saved-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.saved-line {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.saved-folder {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.saved-gone {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-bottom: -8px;
+}
+
+.saved-actions .link-button {
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .chip-picks-small .chip-pick {
+    min-height: 44px;
+  }
+}
+
+/* The folder path box, with Browse… beside it. */
+.path-input {
+  display: flex;
+  gap: 8px;
+}
+
+.path-input .field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The folder browser under "Add a save location". */
+.folder-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.folder-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.folder-shortcuts .chip-pick {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.folder-here {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.folder-path {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.folder-path:focus {
+  outline: none;
+}
+
+.folder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 0 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.folder-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.folder-item:hover {
+  background: var(--surface-raised);
+}
+
+.folder-item-icon {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.folder-empty {
+  padding: 10px 8px;
+}
+
+.folder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .folder-shortcuts .chip-pick,
+  .folder-item {
+    min-height: 44px;
   }
 }
 
@@ -2310,4 +2764,14 @@ body.is-dragging * {
 .app {
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+/* Phones: iPhones zoom the whole page into a text box whose letters are
+   smaller than 16px, and do not zoom back out, so text boxes use 16px. */
+@media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }

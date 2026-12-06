@@ -291,6 +291,9 @@ class FakeDownload:
         on_progress(progress)
         progress.errors = list(FakeDownload.outcome.get("errors", []))
         progress.file = FakeDownload.outcome.get("file")
+        if "write" in FakeDownload.outcome:
+            # yt-dlp saving the file, for tests that need it to be there afterwards.
+            Path(progress.file).write_bytes(FakeDownload.outcome["write"])
         return progress
 
     def cancel(self) -> None:
@@ -326,13 +329,13 @@ def test_a_download_runs_and_is_saved_to_the_list(tmp_path: Path, fake_downloads
 
 
 def test_a_failed_download_explains_itself_and_can_be_retried(tmp_path: Path, fake_downloads):
-    FakeDownload.outcome = {"errors": ["ERROR: unable to download video data: getaddrinfo failed"]}
+    FakeDownload.outcome = {"errors": ["ERROR: unable to download video data: HTTP Error 403: Forbidden"]}
     queue = jobs.Queue(runner=FakeDownload, autostart=False)
     job_id = queued(tmp_path, queue)[0]["id"]
     queue.run_one(queue._jobs[0])
     failed = queue.snapshot()[0]
     assert failed["state"] == "failed"
-    assert failed["problem"]["what"] == "The connection dropped"
+    assert failed["problem"]["what"] == "The site refused the download"
     assert failed["problem"]["retry"] is True
     assert queue.failed_count() == 1
 
@@ -340,6 +343,98 @@ def test_a_failed_download_explains_itself_and_can_be_retried(tmp_path: Path, fa
     assert queue.snapshot()[0]["state"] == "waiting"
     assert queue.snapshot()[0]["problem"] is None
     assert not queue.retry(job_id)  # only failed downloads can be retried
+
+
+class Clock:
+    """Time that only moves when a test says so."""
+
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def paused_queue(tmp_path: Path, error: str, count: int = 1) -> tuple[jobs.Queue, Clock]:
+    FakeDownload.outcome = {"errors": [error]}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    clock = Clock()
+    queue._clock = clock
+    for number in range(count):
+        queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}{number}", title=f"Video {number}", name=f"Video {number}")])
+    return queue, clock
+
+
+@pytest.mark.parametrize(
+    ("error", "waits"),
+    [
+        ("ERROR: unable to download video data: HTTP Error 429: Too Many Requests", jobs.RETRY_WAITS["slow"]),
+        ("ERROR: unable to download video data: getaddrinfo failed", jobs.RETRY_WAITS["offline"]),
+    ],
+)
+def test_a_site_that_says_slow_down_or_cannot_be_reached_is_tried_again_after_a_wait(
+    tmp_path: Path, fake_downloads, error: str, waits: tuple[float, ...]
+):
+    queue, clock = paused_queue(tmp_path, error)
+    job = queue._jobs[0]
+    for number, wait in enumerate(waits, start=1):
+        queue.run_one(job)
+        paused = queue.snapshot()[0]
+        assert paused["state"] == "waiting"
+        assert paused["retry_at"] == clock.now + wait
+        assert paused["retries"] == number
+        assert paused["problem"]["wait"] in ("slow", "offline")  # the reason stays on show
+        assert queue._next() == (None, wait)
+        clock.now += wait
+        assert queue._next() == (job, None)
+    # Out of automatic tries: it fails and waits for the Try again button.
+    queue.run_one(job)
+    assert queue.snapshot()[0]["state"] == "failed"
+    assert queue.snapshot()[0]["retry_at"] is None
+    assert queue.retry(job.id)
+    assert queue.snapshot()[0]["retries"] == 0
+
+
+def test_a_paused_download_holds_up_the_queue_and_keeps_its_place(tmp_path: Path, fake_downloads):
+    queue, clock = paused_queue(tmp_path, "ERROR: HTTP Error 429: Too Many Requests", count=2)
+    first, second = queue._jobs
+    queue.run_one(first)
+    job, wait = queue._next()
+    assert job is None and wait == jobs.RETRY_WAITS["slow"][0]  # the second waits too
+    # "Try now" ends the pause, and the paused one goes first.
+    assert queue.retry(first.id)
+    assert queue._next() == (first, None)
+    assert not queue.retry(second.id)  # waiting, not paused: nothing to do
+
+
+def test_a_paused_download_that_works_the_next_time_is_done(tmp_path: Path, fake_downloads):
+    queue, clock = paused_queue(tmp_path, "ERROR: unable to download video data: getaddrinfo failed")
+    queue.run_one(queue._jobs[0])
+    FakeDownload.outcome = {"file": str(tmp_path / "Video 0.mp4")}
+    queue.run_one(queue._jobs[0])
+    done = queue.snapshot()[0]
+    assert (done["state"], done["problem"], done["retry_at"], done["retries"]) == ("done", None, None, 0)
+
+
+def test_downloads_rest_a_moment_between_each_other(tmp_path: Path, fake_downloads):
+    queue, clock = paused_queue(tmp_path, "", count=1)
+    queue._rest_until = clock.now + jobs.GAP_SECONDS
+    assert queue._next() == (None, jobs.GAP_SECONDS)
+    clock.now += jobs.GAP_SECONDS
+    assert queue._next() == (queue._jobs[0], None)
+
+
+def test_clear_finished_keeps_failed_and_waiting_downloads(tmp_path: Path, fake_downloads):
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    for number in range(3):
+        queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}{number}", title=f"Video {number}", name=f"Video {number}")])
+    queue.run_one(queue._jobs[0])
+    FakeDownload.outcome = {"errors": ["ERROR: Video unavailable"]}
+    queue.run_one(queue._jobs[1])
+    assert queue.clear_finished() == 1
+    assert [job["state"] for job in queue.snapshot()] == ["failed", "waiting"]
+    assert queue.clear_finished() == 0
+    assert len(store.load_downloads()) == 2
 
 
 def test_downloads_unfinished_when_frostbyte_stopped_come_back_as_failed(tmp_path: Path, fake_downloads):
@@ -398,6 +493,14 @@ def test_start_list_retry_and_remove_through_the_api(client: TestClient):
     assert client.delete(f"/api/downloads/{job_id}").status_code == 200
     assert client.get("/api/downloads").json()["downloads"] == []
     assert client.delete(f"/api/downloads/{job_id}").status_code == 404
+
+
+def test_clear_finished_through_the_api(client: TestClient):
+    client.post("/api/downloads", json=plan_json())
+    queue = client.app.state.queue
+    queue.run_one(queue._jobs[0])
+    answer = client.post("/api/downloads/clear").json()
+    assert answer == {"cleared": 1, "downloads": []}
 
 
 def test_a_bad_plan_is_refused_with_a_plain_message(client: TestClient):
@@ -594,8 +697,7 @@ def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path,
     ffmpeg = FakeFfmpeg()
     monkeypatch.setattr(media.subprocess, "run", ffmpeg)
     saved_file = tmp_path / "Sintel.mp4"
-    saved_file.write_bytes(b"video")
-    FakeDownload.outcome = {"file": str(saved_file)}
+    FakeDownload.outcome = {"file": str(saved_file), "write": b"video"}
     queue = jobs.Queue(runner=FakeDownload, autostart=False)
     plan = make_plan()
     plan.items[0].tags = plans.Tags(title="Sintel", artist="Blender", year="2010")
@@ -609,6 +711,7 @@ def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path,
     ffmpeg.commands.clear()
     plan = make_plan(extras={"details": False})
     plan.items[0].tags = plans.Tags(title="Sintel")
+    plan.items[0].replace = True  # Sintel.mp4 is there now
     queue.add(*plans.check(plan, tmp_path))
     queue.run_one(queue._jobs[1])
     assert ffmpeg.commands == []

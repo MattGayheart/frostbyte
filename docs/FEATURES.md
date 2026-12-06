@@ -10,7 +10,7 @@ One screen and a single Download button: paste a link, choose what to save (step
 
 ## Always on screen
 
-- **Header:** the FrostByte name and a Settings button. Where files are saved is chosen in Settings, and the full path of the first file shows in "Ready to go".
+- **Header:** the FrostByte name, a Saved files button (just its folder icon on a phone) and a Settings button. Saved files and Settings open at the top, one at a time. Where files are saved is chosen in Settings, and the full path of the first file shows in "Ready to go".
 - **Failed downloads alert:** appears in the header when any download has failed, and jumps to the Downloads list.
 
 ## Settings screen
@@ -73,7 +73,7 @@ The rule: a switch that can never apply to what is being saved or to the site is
   - **Anything typed by hand always wins** over clean-ups and replacements. "Put every name back" undoes all hand edits.
   - The first 7 files show, with "Show all" for the rest.
   - **Checks:**
-    - *Several files would get the same name,* with a "Fix it for me" button.
+    - *Two (or some) files would get the same name,* naming up to three of them, with a "Fix it for me" button.
     - *One artist, two spellings:* when the same artist appears with different capitalisation, which would create two folders, with a one-tap fix.
     - *Check the year:* when the layout uses a year. The year comes from the upload date, which is often not the release year. If the title contains a year in brackets, it is offered.
   - For a playlist, each picked video is read for its chapters, dates and year, three at a time, with "Reading the videos: 3 of 7" until done. A video that cannot be read is named from the playlist, and the list says so.
@@ -84,11 +84,12 @@ The rule: a switch that can never apply to what is being saved or to the site is
 - The title, artist, album, track number and year a music or video player shows. They are filled in from the names in step 3 and **follow them** ("Same as the name").
 - Typing over one changes only what the player shows, never a file name: it then says "Only inside the file. The name says …" with **Use the name** to follow the name again. Typing the name's own value joins it back too.
 - One block per video, the first one open. A whole video has Title, Artist and Year. A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
-- **What your player will show:** the details of the file whose field was used last, and its file name. Characters Windows does not allow are dropped from file names but kept in the details.
+- **What your player will show:** the details of the file whose field was used last, and its file name, with the video's picture as the cover while Cover picture is on (for a single video). Characters Windows does not allow are dropped from file names but kept in the details.
 
 ### Ready to go
 
 - **Download** at the top. It waits while a playlist's videos are read, is off while two files would get the same name, and once the same names were sent it says "Added to Downloads" until something changes, so nothing goes twice by accident. Progress shows under it, with a link to the Downloads list.
+- **Files already there.** Before downloading, FrostByte looks in the save folder. A file with the same name is listed with **Replace**, **Keep both** (the new one is saved as "Name (2)") and **Skip**, plus the same three for all of them at once. Download stays off until each one has a choice: FrostByte never replaces or skips a file by itself. A link FrostByte saved before (somewhere else, or since deleted) is listed under **Saved before** with where and when; it downloads again unless skipped.
 - What is being saved, how many files, the extras, what is skipped (YouTube only), whether the metadata is on, the estimated size and the first file's full path.
 - A link shows the equivalent yt-dlp command for the curious.
 
@@ -96,8 +97,23 @@ The rule: a switch that can never apply to what is being saved or to the site is
 
 - Each download shows its title, what it is, a progress bar and its status.
 - **A failed download** shows what happened, what to do, a Try again button where retrying can help, Remove, and a Details link with the raw error.
+- **Paused, trying again by itself.** When a site says FrostByte is asking too often, or cannot be reached, the download pauses and tries again by itself: after 2, 10 and 30 minutes for a site that asked to slow down, and after 30 seconds, 2 and 10 minutes when the connection dropped. It keeps its place, and the downloads after it wait too. It shows why, when it goes on and which try it is, with **Try now**, **Cancel** and Details. After the third try it fails with Try again.
+- Downloads rest a few seconds between each other, so a long list does not look like a flood of requests.
+- **Show in folder** on a saved download opens File Explorer (or Finder) on the computer with the file selected, or its folder when the file has been moved. Only on the computer itself: a phone does not see it.
+- **Filters for a long list.** Past 10 downloads, chips above the list show one kind at a time: All, In progress (waiting, running or paused), Failed and Saved, each with how many. A kind with none is left out, and once the chosen kind runs out or the list is short again, it shows them all.
+- **Clear finished** takes saved downloads off the list. The files stay where they are, and failed downloads stay so they can be tried again. The list keeps the 200 most recent finished ones by itself.
+- **The record of saved files.** Every saved file is written down (where, from which link and chapter, when) in `saved.db` in the data folder, which is how "Saved before" knows. It is kept for good, separately from the Downloads list.
 
 Names can only be changed before saving. Once files are saved, FrostByte leaves them alone.
+
+## Saved files
+
+Opened from the header. Everything FrostByte has saved, from the record of saved files, newest first, so years of downloads stay easy to find. Taking a download off the Downloads list does not take it off here; "Record of saved files" under "Clear what FrostByte keeps" does.
+
+- **Search** by file name, folder or the link's title, and filter by **Video or Audio** and by **file type** (MP3, MP4, FLAC...), each offered only when there is more than one. It says how many match, out of how many in all, with "Show them all" when nothing matches.
+- Each file shows its name, what it is, the day it was saved, the link's title when that says more than the name ("From: Harbor Lights (Full Album)"), and its folder. A file that was moved or deleted since says so.
+- **Show in folder** opens File Explorer at it (only on the computer itself), and **Download again** puts its link in the link box and looks it up, with "Files already there" taking it from there.
+- 50 at a time, with "Show more". The list catches up when a download is saved while it is open.
 
 ## Settings panel
 
@@ -109,13 +125,22 @@ Opened from the header.
   - **On Windows, FrostByte asks first.** Turning the switch on explains that Windows will ask permission to let phones through its firewall, on the home network only; Continue, then Yes in the Windows window. Windows' own firewall window, where Cancel blocks FrostByte for good, never comes up.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
+- **Port** and the **helper tools**.
+- **Clear what FrostByte keeps**, last. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
+  - **Download history:** the finished and failed downloads on the list. Waiting and running ones stay.
+  - **Record of saved files:** behind "Saved before". FrostByte then cannot warn about a link already saved.
+  - **Your last settings:** steps 1 to 4, the names, the clean-ups and the theme, back to how FrostByte starts.
+  - **Save locations:** the ones added, back to Downloads only. The folders stay.
+  - **Phones and tablets:** phone access off, the PIN removed and every phone signed out. Only on the computer itself.
+  - **Log:** what FrostByte noted while running, for finding problems.
+  - Not cleared: the port (a change needs a restart and would move the address phones use) and the helper tools (they hold nothing about the person).
 
 ## Save locations
 
 The first part of the Settings panel.
 
 - A list of named folders on the computer. Pick one, or remove any with the bin. Removing one says the folder and its files stay where they are.
-- **Add a save location** opens a short form (it stays folded away until then, so Settings stays short). Type a name and a folder path. Missing names, duplicate names and paths that are not full folder paths are rejected with a clear message.
+- **Add a save location** opens a short form (it stays folded away until then, so Settings stays short). Type a name and a folder path, or press **Browse…** to pick the folder: it starts at the path typed so far (or the home folder), with the usual folders (Desktop, Documents, Downloads, Music, Videos) and the drives to jump to, Up, and each folder's subfolders (hidden and system folders are left out). **Use this folder** fills in the path, and the name too when it is empty. Browse… is only on the computer itself, so nobody on the Wi-Fi can look through its folders. Missing names, duplicate names and paths that are not full folder paths are rejected with a clear message.
 - A folder that does not exist yet is created on the first download.
 
 ## On a phone
@@ -124,6 +149,9 @@ The first part of the Settings panel.
 - **A bar pinned to the bottom of the screen** so the preview is always visible:
   - The first file's folder and name, the file count, "See details" and "Download".
 - The details sheet slides up from the bar with the summary and the yt-dlp command.
+- Nothing scrolls sideways: the exact-format list becomes two lines per format (quality and size, then what it is made with and its ID).
+- Text boxes use 16px letters, so an iPhone does not zoom in when one is tapped.
+- Names to rename in "Your files" get a slightly taller area to tap than their outline shows.
 
 ## Themes
 
@@ -140,6 +168,7 @@ FrostByte always reopens with the settings used last, saved as they change. Ther
 | Save locations | Which videos are ticked |
 | Theme and settings | Names and details typed by hand for one download |
 | The Downloads list, including failures | An exact format picked from the format list |
+| The record of every file saved | Replace, Keep both or Skip for files already there |
 
 ### What the last settings hold
 

@@ -185,7 +185,7 @@ def test_lookup_endpoint_explains_failures(monkeypatch, tmp_path: Path, setup, l
     assert response.status_code == status
     detail = response.json()["detail"]
     assert detail["what"] == what
-    assert set(detail) == {"what", "todo", "details", "retry"}
+    assert set(detail) == {"what", "todo", "details", "retry", "wait"}
 
 
 def test_details_endpoint_gives_what_names_are_built_from(fake_ytdlp, tmp_path: Path):

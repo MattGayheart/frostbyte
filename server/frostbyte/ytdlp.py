@@ -189,6 +189,10 @@ def download_command(
             "--progress-template", _POSTPROCESS,
             "--print", "before_dl:FBSIZE %(filesize,filesize_approx)s",
             "--print", "after_move:FBFILE %(filepath)s",
+            # Within one download, wait longer and longer between retries
+            # (1, 2, 4... up to 30 seconds) instead of asking again at once.
+            "--retry-sleep", "http:exp=1:30",
+            "--retry-sleep", "fragment:exp=1:30",
         ]
         if ffmpeg is not None:
             command += ["--ffmpeg-location", str(ffmpeg.parent)]
@@ -230,6 +234,8 @@ def download_command(
     if extras.sponsors:
         command += ["--sponsorblock-remove", ",".join(extras.sponsor_segments)]
 
+    # Never overwrite a file unless the person chose Replace for it.
+    command += ["--force-overwrites"] if item.replace else ["--no-overwrites"]
     command += ["-P", str(item.save_root), "-o", _output_template(item.target, item.save_root)]
     command += ["--", item.url]
     return command

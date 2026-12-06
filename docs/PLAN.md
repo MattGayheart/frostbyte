@@ -46,7 +46,7 @@ One program, one port. The server also serves the built web screens, so there is
 | Live progress | Server-Sent Events | One-way updates from server to browser, simpler than WebSockets, reconnects on its own. |
 | Downloading | yt-dlp, run as a separate program | See "Keeping yt-dlp fresh" below. |
 | Media work | ffmpeg, run as a separate program | Merging, converting, embedding, chapter splitting and tagging. |
-| Storage | JSON files in the app's data folder | The last setup, save locations, settings and the Downloads list are small. JSON is easy to back up and inspect. |
+| Storage | JSON files in the app's data folder, and one SQLite file | The last setup, save locations, settings and the Downloads list are small. JSON is easy to back up and inspect. The record of saved files grows for years, so it is SQLite (`saved.db`, built into Python), searched by link with an index. |
 | Windows build | PyInstaller, one-folder, zipped | No Python needed on the user's PC. One-folder builds start faster and trip antivirus less often than one-file builds. |
 | Releases | GitHub Actions, on a version tag | Builds the web screens and the Windows package and attaches them to a GitHub Release. |
 
@@ -82,7 +82,11 @@ Once the plan is sent, the phone can be closed. The computer finishes the job.
 
 ### Downloading
 
-- **One download at a time.** The queue (`jobs.py`) runs each video as its own yt-dlp process on a background thread. The Downloads list is kept in the data folder (`downloads.json`), so it survives a restart. A download that was running when FrostByte closed shows as failed, with Try again.
+- **One download at a time.** The queue (`jobs.py`) runs each video as its own yt-dlp process on a background thread. The Downloads list is kept in the data folder (`downloads.json`), so it survives a restart. A download that was running when FrostByte closed shows as failed, with Try again. Finished ones beyond the latest 200 are forgotten, and Clear finished takes them all off.
+- **Pause and try again.** A problem that a wait may fix carries `wait` in `errors.py`: "slow" for HTTP 429 and the robot check, "offline" when the site cannot be reached or the connection dropped. The queue then puts the download back to waiting with `retry_at`, in its place, and starts nothing until then (`RETRY_WAITS` in `jobs.py`: three tries each). Between downloads there is a three-second rest. Within one download, yt-dlp waits longer and longer between its own retries (`--retry-sleep`).
+- **Clearing what is kept.** `GET /api/data` counts each kind FrostByte keeps (download history, the record of saved files, the last setup and theme, added save locations, phone access, the log) and `POST /api/data/clear` forgets the ones listed. Saved files are never touched. Phone access can only be cleared from the computer itself; clearing it also makes a new signing key, so every phone's pass stops working.
+- **Saved files.** `GET /api/saved` (`library.saved`) reads the record of saved files newest first, 50 at a time, with an optional search (the link's title or the path, matched literally), Video or Audio, and file type, and says how many there are in all and which kinds and file types there are to filter by. SQLite keeps this quick for years of downloads.
+- **Never overwrite by surprise.** `POST /api/downloads/check` (`library.py`) answers which of a plan's files are already there (the same name and extension, or any extension for an exact sound format) with a free "Name (2)", and which links were saved before, from the record in `saved.db`. The browser shows them and applies each choice to the plan: Replace sets `replace` on the item or chapter, Keep both renames, Skip leaves it out. yt-dlp gets `--no-overwrites` unless Replace was chosen (`--force-overwrites`), and just before each download the queue looks again, so a file that turned up since stops it with "A file with this name is already there" instead of being overwritten. Every saved file is then recorded.
 - **Progress** comes from yt-dlp's `--progress-template` and `--print` lines, never its human-readable output. The picture and sound streams are counted together against the size yt-dlp expects, and the bar holds at 99% until the file is moved into place. The browser gets live updates over Server-Sent Events.
 - **Format choices** become yt-dlp's `-f` and `-S` options. MP4 prefers H.264 pictures and AAC sound, so it really does play almost anywhere. WebM asks for streams that are already WebM. An exact format adds the best sound only when it has none of its own.
 - **Extras that cannot apply are switched off** in the browser, and the server switches them off again when it checks the plan: no cover picture in WebM, no subtitles in audio, SponsorBlock only for YouTube. In step 2 (`whyOff` and `isHidden` in `lookup/extras.ts`), a switch that never fits the kind of file or the site is hidden (subtitles for audio, Skip sponsors off YouTube); one the link lacks shows off with the reason (no picture, no subtitles, no chapters, WebM, or chapters when each chapter is its own file, since the split drops the chapter list).
@@ -122,6 +126,7 @@ yt-dlp can split a video by chapters, but FrostByte does its own split with ffmp
 - **The access check** (`network.py`, and the middleware in `app.py`) answers only to "localhost", 127.0.0.1 and ::1, plus, with phones allowed, an IP address or the computer's own name. A made-up address gets an error, which keeps other websites from reaching FrostByte through DNS tricks. Other devices are turned away with a plain page while the switch is off.
 - An optional PIN (4 to 8 digits) protects it from other people on the same Wi-Fi. Only a salted hash is stored. A phone that gives the right PIN gets a long-lived, HttpOnly cookie, so it is asked once; a new PIN makes old cookies useless. Five wrong PINs from one device mean a minute's wait. The page itself loads without the PIN, since it holds no data; every API call needs it.
 - The server only ever writes inside the save locations the user added.
+- Looking at the computer's folders is for the computer only. The folder browser (`GET /api/folders`) and Show in folder (`POST /api/downloads/{id}/show` for a finished download, `POST /api/saved/show` for a file in the record of saved files; either opens only a file FrostByte saved, never any path the page sends) refuse any other device.
 - The README will say plainly not to forward a port to it. Tailscale is the suggested way to reach it from outside the house.
 
 ### On a phone
@@ -146,6 +151,8 @@ frostbyte/
       jobs.py         download queue and progress events
       plan.py         checks a download plan before it runs
       store.py        settings (port, theme, phones, PIN hash) and the Downloads list (JSON files)
+      library.py      the record of saved files (SQLite), and files already in the way
+      folders.py      Show in folder, and the folder browser for save locations
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)

@@ -48,7 +48,7 @@ export function timeLeft(seconds: number): string {
 export function jobStatus(job: Job): string {
   switch (job.state) {
     case 'waiting':
-      return 'Waiting'
+      return job.retry_at !== null ? 'Paused' : 'Waiting'
     case 'downloading': {
       const parts = [`${Math.floor(job.percent)}%`]
       if (job.eta !== null) parts.push(timeLeft(job.eta))
@@ -79,6 +79,28 @@ export function jobLine(job: Job): string {
 export function jobPercent(job: Job): number {
   if (job.state === 'done' || job.state === 'finishing') return 100
   return Math.max(0, Math.min(100, job.percent))
+}
+
+/** How many times a paused download tries again by itself. Mirrors RETRY_WAITS in server/frostbyte/jobs.py. */
+export const AUTO_RETRIES = 3
+
+/** "3:42 PM": when a paused download tries again, in this device's own clock. */
+export function clockTime(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+/** Why a download is paused, and when it goes on. Null when it is not paused. */
+export function pausedWords(job: Job): { what: string; todo: string } | null {
+  if (job.state !== 'waiting' || job.retry_at === null) return null
+  const what =
+    job.problem?.wait === 'slow'
+      ? 'Paused: the site asked FrostByte to slow down'
+      : job.problem?.wait === 'offline'
+        ? 'Paused: the site could not be reached'
+        : 'Paused'
+  const tries = `try ${job.retries} of ${AUTO_RETRIES}`
+  const todo = `FrostByte tries again by itself at ${clockTime(job.retry_at)} (${tries}). The downloads after it wait until then.`
+  return { what, todo }
 }
 
 export function failedCount(downloads: Job[] | null): number {

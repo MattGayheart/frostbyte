@@ -35,6 +35,8 @@ export interface Health {
   tools: { ytdlp: ToolStatus; ffmpeg: ToolStatus }
   /** The computer running FrostByte, and the save location in use. */
   saving_to: { computer: string; name: string; folder: string }
+  /** True when this page is open on the computer FrostByte runs on. */
+  here: boolean
 }
 
 /** Sent when the server asks this device for the PIN, for instance after the PIN was changed. */
@@ -204,6 +206,8 @@ export interface Problem {
   todo: string
   details: string
   retry: boolean
+  /** Waiting a while could fix it by itself: the site said slow down, or could not be reached. */
+  wait?: 'slow' | 'offline' | null
 }
 
 export class LookupFailed extends Error {
@@ -288,6 +292,8 @@ export interface ChapterFile {
   folders: string[]
   name: string
   tags: Tags | null
+  /** The person chose Replace for a file that is already there. */
+  replace?: boolean
 }
 
 export interface PlanItem {
@@ -300,6 +306,35 @@ export interface PlanItem {
   tags: Tags | null
   /** One file per chapter, when the video is split. Empty for one file per video. */
   chapters: ChapterFile[]
+  /** The person chose Replace for a file that is already there. */
+  replace?: boolean
+}
+
+/** A file FrostByte saved before. */
+export interface EarlierSave {
+  /** The full path it was saved to. */
+  file: string
+  /** When, in seconds since 1970. */
+  saved_at: number
+  /** Whether the file is still there. */
+  there: boolean
+}
+
+/** One of a plan's files that is already there, or whose link was saved before. Mirrors library.check. */
+export interface FileCheck {
+  /** Its item in the plan. */
+  item: number
+  /** Its chapter in that item, for a video split into chapters. */
+  chapter: number | null
+  title: string
+  /** Inside the save location, with its extension. */
+  file: string
+  /** A file with this name is already there. */
+  there: boolean
+  /** A name nothing has yet, to keep both: "Name (2)". */
+  free_name: string | null
+  /** Earlier saves of the same link (and chapter), newest first. */
+  earlier: EarlierSave[]
 }
 
 export interface DownloadPlan {
@@ -331,6 +366,13 @@ export interface Job {
   file: string | null
   /** How many files were saved. */
   files: number
+  /**
+   * Set while a download is paused after a problem a wait may fix (the problem
+   * says which): when it tries again by itself, in seconds since 1970.
+   */
+  retry_at: number | null
+  /** How many times it has tried again by itself. */
+  retries: number
   problem: Problem | null
 }
 
@@ -384,8 +426,103 @@ export function retryDownload(id: string): Promise<{ downloads: Job[] }> {
   return call(`/api/downloads/${encodeURIComponent(id)}/retry`, { method: 'POST' })
 }
 
+/** Which of a plan's files are already there, and which links were saved before. Changes nothing. */
+export function checkFiles(plan: DownloadPlan): Promise<{ files: FileCheck[] }> {
+  return call('/api/downloads/check', asJson(plan))
+}
+
+/** Take finished downloads off the list. Their files stay where they are. */
+export function clearFinished(): Promise<{ cleared: number; downloads: Job[] }> {
+  return call('/api/downloads/clear', { method: 'POST' })
+}
+
 export function removeDownload(id: string): Promise<{ downloads: Job[] }> {
   return call(`/api/downloads/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/** Open the file manager on the computer at a saved download's file. Only on that computer. */
+export function showDownload(id: string): Promise<{ shown: boolean }> {
+  return call(`/api/downloads/${encodeURIComponent(id)}/show`, { method: 'POST' })
+}
+
+// --- The Saved files page. Mirrors library.saved in server/frostbyte/library.py. ---
+
+export interface SavedFile {
+  path: string
+  name: string
+  folder: string
+  /** The link it was saved from. */
+  source: string
+  /** The chapter's start, for one file of a video split into chapters. */
+  chapter: number | null
+  /** The link's title. */
+  title: string
+  /** "Audio · MP3" */
+  what: string
+  /** The file's own extension, such as "MP3". */
+  format: string
+  /** Seconds since 1970. */
+  saved_at: number
+  /** False once the file has been moved or deleted. */
+  there: boolean
+}
+
+export interface SavedList {
+  /** How many files were saved in all. */
+  total: number
+  /** How many of them the search and filters match. */
+  matching: number
+  /** One page of the matching ones, newest first. */
+  files: SavedFile[]
+  formats: string[]
+  kinds: ('video' | 'audio')[]
+}
+
+export interface SavedQuery {
+  search?: string
+  kind?: 'video' | 'audio' | null
+  format?: string | null
+  offset?: number
+}
+
+/** Every file FrostByte saved, newest first, a page at a time. */
+export function listSaved(query: SavedQuery = {}): Promise<SavedList> {
+  const params = new URLSearchParams()
+  if (query.search?.trim()) params.set('search', query.search.trim())
+  if (query.kind) params.set('kind', query.kind)
+  if (query.format) params.set('format', query.format)
+  if (query.offset) params.set('offset', String(query.offset))
+  const text = params.toString()
+  return call(text ? `/api/saved?${text}` : '/api/saved')
+}
+
+/** Open the file manager on the computer at a saved file. Only on that computer. */
+export function showSaved(path: string): Promise<{ shown: boolean }> {
+  return call('/api/saved/show', asJson({ path }))
+}
+
+// --- The folder browser. Mirrors server/frostbyte/folders.py. ---
+
+export interface FolderLink {
+  name: string
+  path: string
+}
+
+export interface FolderListing {
+  path: string
+  name: string
+  /** Null at the top of a drive. */
+  parent: string | null
+  folders: FolderLink[]
+  /** Subfolders past the first 500, which are not listed. */
+  more: number
+  /** The usual folders, then the drives. */
+  shortcuts: FolderLink[]
+}
+
+/** A folder's subfolders on the computer, starting in the home folder. Only on that computer. */
+export function listFolders(path?: string): Promise<FolderListing> {
+  return call(path ? `/api/folders?${new URLSearchParams({ path })}` : '/api/folders')
 }
 
 // --- What is remembered. Mirrors server/frostbyte/memory.py. ---
@@ -500,6 +637,36 @@ export interface NetworkState {
   /** True on the computer itself, the only place these can be changed. */
   local: boolean
   addresses: NetworkAddress[]
+}
+
+// --- What FrostByte keeps, and clearing it. Mirrors /api/data in server/frostbyte/app.py. ---
+
+export type DataKind = 'downloads' | 'saved' | 'settings' | 'places' | 'phones' | 'log'
+
+export interface DataReport {
+  /** True on the computer itself, the only place phone access can be cleared. */
+  local: boolean
+  /** Finished and failed downloads on the list. */
+  downloads: number
+  /** Files in the record behind "Saved before". */
+  saved: number
+  /** True when the last setup or the theme differ from how FrostByte starts. */
+  settings: boolean
+  /** Save locations added beyond Downloads. */
+  places: number
+  /** True when phones are let in or a PIN is set. */
+  phones: boolean
+  /** The log's size, in bytes. */
+  log: number
+}
+
+export function getData(): Promise<DataReport> {
+  return send<DataReport>('/api/data')
+}
+
+/** Forget what is listed. Saved files are never touched. */
+export function clearData(items: DataKind[]): Promise<DataReport> {
+  return send<DataReport>('/api/data/clear', jsonBody('POST', { items }))
 }
 
 export function getNetwork(): Promise<NetworkState> {

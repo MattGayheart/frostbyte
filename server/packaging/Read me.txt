@@ -21,7 +21,12 @@ To use FrostByte from your phone, open Settings on this computer and turn on
 "Allow phones on my network". FrostByte asks to let phones through the
 Windows Firewall first: press Continue, then Yes when Windows asks.
 
-Your settings and the helper tools are kept in
-%APPDATA%\FrostByte. Delete that folder to start afresh.
+Your settings, the helper tools and the record of every file FrostByte has
+saved are kept in %APPDATA%\FrostByte. To forget them, open Settings and use
+"Clear what FrostByte keeps", or delete that folder to start afresh.
+
+FrostByte never replaces a file that is already there unless you choose
+Replace. When a site asks it to slow down, it pauses and tries again by
+itself.
 
 More help: https://github.com/MattGayheart/frostbyte

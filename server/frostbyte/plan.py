@@ -63,6 +63,8 @@ class ChapterFile(BaseModel):
     folders: list[str] = Field(default_factory=list)
     name: str
     tags: Tags | None = None
+    # The person chose Replace for a file that is already there.
+    replace: bool = False
 
 
 class PlanItem(BaseModel):
@@ -75,6 +77,9 @@ class PlanItem(BaseModel):
     tags: Tags | None = None
     # Set to split the video into one file per chapter. folders and name are then not used.
     chapters: list[ChapterFile] = Field(default_factory=list)
+    # The person chose Replace for a file that is already there. Without it, a
+    # file in the way stops the download instead of being overwritten.
+    replace: bool = False
 
 
 class DownloadPlan(BaseModel):
@@ -104,6 +109,7 @@ class CheckedChapter:
     end: float
     target: Path  # save folder / folders / name, no extension
     tags: dict | None
+    replace: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,7 @@ class Checked:
     save_root: Path
     tags: dict | None = None
     chapters: tuple[CheckedChapter, ...] = ()
+    replace: bool = False
 
 
 def name_problem(name: str) -> str | None:
@@ -197,7 +204,9 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
             raise PlanProblem(f'The link for "{item.title}" does not look right.') from error
         if not item.chapters:
             target = place(item.folders, item.name, item.title)
-            checked.append(Checked(url=url, title=item.title, target=target, save_root=root, tags=_tags(item.tags)))
+            checked.append(
+                Checked(url=url, title=item.title, target=target, save_root=root, tags=_tags(item.tags), replace=item.replace)
+            )
             continue
         if len(item.chapters) > MAX_CHAPTERS:
             raise PlanProblem(f'"{item.title}" has more than {MAX_CHAPTERS} chapters to split.')
@@ -206,7 +215,7 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
             if not (0 <= chapter.start < chapter.end):
                 raise PlanProblem(f'A chapter of "{item.title}" has a start and end that do not fit. Look the link up again.')
             target = place(chapter.folders, chapter.name, chapter.tags.title if chapter.tags and chapter.tags.title else chapter.name)
-            chapters.append(CheckedChapter(chapter.start, chapter.end, target, _tags(chapter.tags)))
+            chapters.append(CheckedChapter(chapter.start, chapter.end, target, _tags(chapter.tags), chapter.replace))
         checked.append(
             Checked(
                 url=url,

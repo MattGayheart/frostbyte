@@ -8,10 +8,12 @@ interface LinkCardProps {
   onLookUp: () => void
   looking: boolean
   problem: Problem | null
+  /** The computer files are saved on, when this page is open somewhere else. Null on that computer. */
+  computer: string | null
 }
 
 /** The link box at the top of the settings screen, with "Look it up" and any error. */
-export function LinkCard({ link, onLink, onLookUp, looking, problem }: LinkCardProps) {
+export function LinkCard({ link, onLink, onLookUp, looking, problem, computer }: LinkCardProps) {
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!looking) onLookUp()
@@ -23,7 +25,8 @@ export function LinkCard({ link, onLink, onLookUp, looking, problem }: LinkCardP
         Paste a link. Pick what you want. Done.
       </h1>
       <p className="lede">
-        Works with single videos and whole playlists. Files are saved on your computer, not on this device.
+        Works with single videos and whole playlists.{' '}
+        {computer ? `Files are saved on ${computer}, not on this device.` : 'Files are saved on this computer.'}
       </p>
       <form className="link-form" onSubmit={submit} noValidate>
         <label htmlFor="url" className="panel-label link-label">

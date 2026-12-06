@@ -570,6 +570,19 @@ export function clashes(files: PlannedFile[]): PlannedFile[] {
   return out
 }
 
+/** What the clash warning and the Download button say, from the files clashes() found. */
+export function clashTitle(count: number): string {
+  return count === 1 ? 'Two files would get the same name' : 'Some files would get the same name'
+}
+
+/** "Used twice: "Jack Straw.mp3"", naming up to three of the clashing files. */
+export function clashNames(clashing: PlannedFile[], extension: string | null): string {
+  const names = [...new Set(clashing.map((file) => filePath(file, extension).join('/')))]
+  const shown = names.slice(0, 3).map((name) => `"${name}"`)
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : ''
+  return `Used more than once: ${shown.join(', ')}${more}.`
+}
+
 /** "Fix it for me": add what tells the files apart to the file name. */
 export function fixClashes(layout: Layout, context: NamingContext): Layout {
   const file = fileRow(layout)

@@ -12,6 +12,8 @@ interface MetadataCardProps {
   extras: Extras
   onExtras: (extras: Extras) => void
   details: DetailsCache
+  /** The picture saved as cover art, shown in the player preview. Null when none is saved. */
+  cover?: string | null
 }
 
 /**
@@ -19,10 +21,12 @@ interface MetadataCardProps {
  * year a player shows. They follow the names from step 3 until something else
  * is typed here, which changes only what the player shows, never a file name.
  */
-export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, details }: MetadataCardProps) {
+export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, details, cover = null }: MetadataCardProps) {
   const { context, layout, videos, files } = prepared
   const on = extras.details
   const [openVideos, setOpenVideos] = useState<Record<string, boolean>>({})
+  const [brokenCover, setBrokenCover] = useState<string | null>(null)
+  const art = cover && cover !== brokenCover ? cover : null
   const [focus, setFocus] = useState<{ url: string; chapter: number | null } | null>(null)
   const words = EXTRA_WORDS.details
 
@@ -167,7 +171,9 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
             <div>
               <h3 className="panel-label">What your player will show</h3>
               <div className="player" aria-label="What your player will show" role="group">
-                <div className="player-art" aria-hidden="true" />
+                <div className="player-art" aria-hidden="true">
+                  {art && <img src={art} alt="" referrerPolicy="no-referrer" onError={() => setBrokenCover(art)} />}
+                </div>
                 <div className="player-text">
                   <span className="player-title">{player.details.title.value}</span>
                   <span className="player-sub">

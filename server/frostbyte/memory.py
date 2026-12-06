@@ -267,3 +267,30 @@ def remove_place(place_id: str) -> dict:
         setup = _load_setup(places)
         _write("setup.json", setup.model_dump())
         return {"places": _places_out(places), "setup": setup.model_dump()}
+
+
+# ---------------------------------------------------------------------------
+# Forgetting, from "Clear what FrostByte keeps" in Settings
+# ---------------------------------------------------------------------------
+
+
+def has_setup() -> bool:
+    return _file("setup.json").exists()
+
+
+def place_count() -> int:
+    """How many save locations were added beyond the starting one."""
+    with _lock:
+        return len([p for p in _load_places() if p.id != DEFAULT_PLACE]) if _file("places.json").exists() else 0
+
+
+def forget_setup() -> None:
+    """Back to the starting setup: steps 1 to 4, the names and the clean-ups."""
+    with _lock:
+        _file("setup.json").unlink(missing_ok=True)
+
+
+def forget_places() -> None:
+    """Back to the Downloads folder only. The folders and their files stay where they are."""
+    with _lock:
+        _file("places.json").unlink(missing_ok=True)

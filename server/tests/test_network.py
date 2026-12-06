@@ -88,6 +88,9 @@ def test_with_the_switch_on_phones_get_in_by_address(app):
     allow(app)
     assert phone(app).get("/api/health").status_code == 200
     assert phone(app).get("/api/access").json() == {"local": False, "pin_needed": False}
+    # The page says "this computer" on the computer, and names the computer on a phone.
+    assert computer(app).get("/api/health").json()["here"] is True
+    assert phone(app).get("/api/health").json()["here"] is False
 
 
 def test_made_up_addresses_are_still_refused_with_the_switch_on(app):

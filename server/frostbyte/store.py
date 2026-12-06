@@ -90,6 +90,33 @@ def _write_json(target: Path, data: object) -> None:
         raise
 
 
+def forget_phones() -> dict:
+    """Phones kept out, no PIN, and every phone signed out: a new key makes old passes useless."""
+    return save_settings({"allow_network": False, "pin_hash": None, "pin_salt": None, "secret": secrets.token_hex(32)})
+
+
+def log_path() -> Path:
+    return paths.data_dir() / "frostbyte.log"
+
+
+def log_size() -> int:
+    total = 0
+    for log in (log_path(), log_path().with_suffix(".old.log")):
+        try:
+            total += log.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def forget_log() -> None:
+    """Empty the log. The packaged app keeps writing to it, so it is emptied, not deleted."""
+    log_path().with_suffix(".old.log").unlink(missing_ok=True)
+    if log_path().exists():
+        with open(log_path(), "w", encoding="utf-8"):
+            pass
+
+
 # --------------------------------------------------------------------------
 # The Downloads list
 # --------------------------------------------------------------------------

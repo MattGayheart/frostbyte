@@ -15,17 +15,25 @@ import { MetadataCard } from './MetadataCard.tsx'
 import { NamingCard } from './NamingCard.tsx'
 import { PlaylistCard } from './PlaylistCard.tsx'
 import { SummaryBar, SummaryCard, useDownload } from './SummaryCard.tsx'
+import { useFileChecks } from '../useFileChecks.ts'
 import { useNarrow } from '../useNarrow.ts'
 
 interface SettingsScreenProps {
   /** The setup in use and the save locations. */
   memory: Memory
+  /** The computer files are saved on, when this page is open somewhere else, such as on a phone. */
+  computer: string | null
   /** The folder files are saved in. */
   saveFolder: string
   /** Null until the server has answered. */
   downloads: Job[] | null
   onRetry: (id: string) => Promise<void>
   onRemove: (id: string) => Promise<void>
+  onClearFinished: () => Promise<void>
+  /** Open the file manager at a saved file. Only on the computer FrostByte runs on. */
+  onShowFile?: (id: string) => Promise<void>
+  /** A link to put in the link box and look up, such as from Saved files' "Download again". A new key asks again. */
+  asked?: { link: string; key: number } | null
   /** Called when videos were added to the queue. */
   onStarted: () => void
   onShowDownloads: () => void
@@ -44,18 +52,24 @@ const READ_AT_ONCE = 3
  */
 export function SettingsScreen({
   memory,
+  computer,
   saveFolder,
   downloads,
   onRetry,
   onRemove,
+  onClearFinished,
+  onShowFile,
   onStarted,
   onShowDownloads,
+  asked = null,
 }: SettingsScreenProps) {
   const narrow = useNarrow()
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [found, setFound] = useState<Found | null>(null)
+  // Counts lookups, so looking up the same link again starts afresh.
+  const [lookups, setLookups] = useState(0)
   const [picked, setPicked] = useState<boolean[]>([])
   // An exact format and names typed by hand belong to one download. Everything
   // else is the setup, which is remembered for next time.
@@ -121,8 +135,8 @@ export function SettingsScreen({
     [pump],
   )
 
-  async function run() {
-    const url = cleanLink(link)
+  async function run(typed = link) {
+    const url = cleanLink(typed)
     if (!url) {
       setProblem(BAD_LINK)
       return
@@ -135,6 +149,7 @@ export function SettingsScreen({
       const [answer] = await Promise.all([lookUp(url), reload()])
       if (ticket !== latest.current) return
       setFound(answer)
+      setLookups((n) => n + 1)
       setPicked(answer.entries.map((e) => e.available))
       setExact(null)
       // Keep the setup where the new link offers its choices. Where it does not
@@ -152,6 +167,16 @@ export function SettingsScreen({
     }
   }
 
+  // "Download again" from Saved files: the link goes in the box and is looked up.
+  const askedKey = asked?.key ?? 0
+  useEffect(() => {
+    if (!asked) return
+    setLink(asked.link)
+    void run(asked.link)
+    // Only when a new link is asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedKey])
+
   const prepared = found ? prepare(found, picked, choice, extras, naming, details, setup.place) : null
   const pickedUrls = prepared ? prepared.videos.map((v) => v.video.url) : []
   const isPlaylist = found?.kind === 'playlist'
@@ -165,11 +190,13 @@ export function SettingsScreen({
   const readDone = pickedUrls.filter((url) => details[url] && details[url].state !== 'loading').length
   const reading = isPlaylist && readDone < pickedUrls.length ? { done: readDone, of: pickedUrls.length } : null
 
-  const download = useDownload(prepared, reading, downloads, saveFolder, onStarted, found?.url ?? '')
+  const checks = useFileChecks(prepared?.plan ?? null, reading !== null, found?.url ?? '', found)
+  const download = useDownload(prepared, checks, reading, downloads, saveFolder, onStarted, found ? `${lookups}` : '')
 
   return (
     <>
       <LinkCard
+        computer={computer}
         link={link}
         onLink={(value) => {
           setLink(value)
@@ -219,6 +246,7 @@ export function SettingsScreen({
                 extras={extras}
                 onExtras={setExtras}
                 details={details}
+                cover={extras.cover && found.kind === 'video' ? found.thumbnail : null}
               />
             </div>
           )}
@@ -231,11 +259,18 @@ export function SettingsScreen({
                 prepared={prepared}
                 saveFolder={saveFolder}
                 download={download}
+                checks={checks}
                 onShowDownloads={onShowDownloads}
               />
             )}
             {downloads && downloads.length > 0 && (
-              <DownloadsCard downloads={downloads} onRetry={onRetry} onRemove={onRemove} />
+              <DownloadsCard
+                downloads={downloads}
+                onRetry={onRetry}
+                onRemove={onRemove}
+                onClearFinished={onClearFinished}
+                onShow={onShowFile}
+              />
             )}
           </aside>
         </div>
@@ -248,6 +283,7 @@ export function SettingsScreen({
           prepared={prepared}
           saveFolder={saveFolder}
           download={download}
+          checks={checks}
           onShowDownloads={onShowDownloads}
         />
       )}

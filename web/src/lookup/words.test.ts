@@ -184,7 +184,7 @@ describe('split download words', () => {
     expect(stepWords('Tags')).toBe('Writing the tags')
     const job = {
       id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
-      step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null,
+      step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null, retry_at: null, retries: 0,
     }
     expect(jobLine(job)).toBe('Audio · MP3 · 8 files in C:\\Music\\Mara\\Harbor Lights')
   })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getDownloads, removeDownload, retryDownload, type Job } from './api.ts'
+import { clearFinished, getDownloads, removeDownload, retryDownload, type Job } from './api.ts'
 
 export interface DownloadsState {
   /** Oldest first, as the server keeps them. Null until the server has answered. */
@@ -7,6 +7,7 @@ export interface DownloadsState {
   refresh: () => void
   retry: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
+  clearFinished: () => Promise<void>
 }
 
 const POLL_MS = 1500
@@ -67,5 +68,10 @@ export function useDownloads(enabled: boolean): DownloadsState {
     if (alive.current) setDownloads(answer.downloads)
   }, [])
 
-  return { downloads, refresh, retry, remove }
+  const clear = useCallback(async () => {
+    const answer = await clearFinished()
+    if (alive.current) setDownloads(answer.downloads)
+  }, [])
+
+  return { downloads, refresh, retry, remove, clearFinished: clear }
 }

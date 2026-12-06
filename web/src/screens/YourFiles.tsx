@@ -3,6 +3,8 @@ import { CloseIcon, FileIcon, FolderIcon, PencilIcon, WarningIcon } from '../com
 import type { DetailsCache, Naming, Prepared } from '../lookup/plan.ts'
 import {
   artistSpellings,
+  clashNames,
+  clashTitle,
   fileLines,
   fileRow,
   fixClashes,
@@ -243,7 +245,8 @@ export function YourFiles({ prepared, naming, onNaming, saveFolder, labels, deta
         <div className="alert alert-bad" role="alert">
           <WarningIcon className="alert-icon" size={20} />
           <div className="alert-text">
-            <div className="alert-title">Several files would get the same name</div>
+            <div className="alert-title">{clashTitle(prepared.clashing.length)}</div>
+            <div className="alert-todo">{clashNames(prepared.clashing, context.extension)}</div>
             <div className="alert-todo">
               {layout.split
                 ? `Add ${labels.song} or ${labels.track} to the file name so each one is different.`

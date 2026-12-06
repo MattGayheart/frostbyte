@@ -188,7 +188,7 @@ export function ChooseCard({ media, isPlaylist, scale, choice, onChoice }: Choos
                     >
                       <span className="format-dot" aria-hidden="true" />
                       <span className="format-id">{f.id}</span>
-                      <span>{f.quality}</span>
+                      <span className="format-quality">{f.quality}</span>
                       <span className="format-made">{f.made_with}</span>
                       <span className="format-size">{f.bytes !== null ? formatSize(f.bytes) : '—'}</span>
                     </button>

@@ -2,7 +2,21 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import type { DownloadPlan, FirewallOutcome, FirewallState, Found, Health, Job, NetworkState, Settings } from './api.ts'
+import type {
+  DataKind,
+  DataReport,
+  DownloadPlan,
+  FileCheck,
+  FirewallOutcome,
+  FirewallState,
+  FolderListing,
+  Found,
+  Health,
+  Job,
+  NetworkState,
+  SavedFile,
+  Settings,
+} from './api.ts'
 import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
 
 function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']> = {}) {
@@ -29,6 +43,7 @@ const READY: Health = {
     ffmpeg: tool('ffmpeg', 'ffmpeg', { version: '7.1.1' }),
   },
   saving_to: { computer: 'Office PC', name: 'Downloads', folder: 'C:\\Users\\me\\Downloads' },
+  here: true,
 }
 
 const NOTHING_INSTALLED: Health = {
@@ -61,9 +76,22 @@ interface ServerOptions {
   downloads?: Job[]
   onDownload?: (plan: DownloadPlan) => Response
   onCommand?: (plan: DownloadPlan) => Response
+  /** Files already there. Left out, nothing is. */
+  onCheck?: (plan: DownloadPlan) => Response
   onDetails?: (body: { url: string }) => Response
   /** Phones on the network. Left out, this is the computer itself with phones not allowed. */
   network?: FakeNetwork
+  /** What FrostByte keeps, for "Clear what FrostByte keeps". Clearing records what was asked in cleared. */
+  data?: { report: DataReport; cleared: DataKind[][] }
+  /** The downloads "Show in folder" was asked for, by id. */
+  shown?: string[]
+  /** The folder browser's answers, by path; "" is the home folder. A path left out is not there. */
+  folders?: Record<string, FolderListing>
+  /** The record of saved files, newest first, for the Saved files page. */
+  saved?: SavedFile[]
+  /** The Saved files queries asked, and the files Show in folder was asked for. */
+  savedAsked?: URLSearchParams[]
+  savedShown?: string[]
 }
 
 interface FakeNetwork {
@@ -155,17 +183,73 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
     if (path === '/api/downloads' && init?.method === 'POST') {
       return (options.onDownload ?? (() => json({ added: [] }, 202)))(JSON.parse(String(init.body)) as DownloadPlan)
     }
+    if (path === '/api/data' && options.data) return json(options.data.report)
+    if (path === '/api/data/clear' && options.data) {
+      const { items } = JSON.parse(String(init?.body)) as { items: DataKind[] }
+      options.data.cleared.push(items)
+      const report = options.data.report
+      for (const item of items) {
+        if (item === 'downloads') report.downloads = 0
+        else if (item === 'saved') report.saved = 0
+        else if (item === 'settings') report.settings = false
+        else if (item === 'places') report.places = 0
+        else if (item === 'phones') report.phones = false
+        else report.log = 0
+      }
+      return json(report)
+    }
+    if (path === '/api/downloads/check') {
+      return (options.onCheck ?? (() => json({ files: [] })))(JSON.parse(String(init?.body)) as DownloadPlan)
+    }
     if (path === '/api/downloads/command') {
       return (options.onCommand ?? (() => json({ command: 'yt-dlp -- https://example.com', videos: 1 })))(
         JSON.parse(String(init?.body)) as DownloadPlan,
       )
     }
     if (path === '/api/downloads') return json({ downloads })
-    const action = /^\/api\/downloads\/([^/]+)(\/retry)?$/.exec(path)
+    if (path === '/api/downloads/clear') {
+      const done = downloads.filter((d) => d.state === 'done')
+      for (const d of done) downloads.splice(downloads.indexOf(d), 1)
+      return json({ cleared: done.length, downloads })
+    }
+    if (path === '/api/saved/show') {
+      const { path: file } = JSON.parse(String(init?.body)) as { path: string }
+      options.savedShown?.push(file)
+      return json({ shown: true })
+    }
+    if (path.startsWith('/api/saved')) {
+      const query = new URLSearchParams(path.split('?')[1] ?? '')
+      options.savedAsked?.push(query)
+      const all = options.saved ?? []
+      const search = (query.get('search') ?? '').toLowerCase()
+      const files = all.filter(
+        (f) =>
+          (!search || f.title.toLowerCase().includes(search) || f.path.toLowerCase().includes(search)) &&
+          (!query.get('kind') || f.what.toLowerCase().startsWith(String(query.get('kind')))) &&
+          (!query.get('format') || f.format === query.get('format')),
+      )
+      return json({
+        total: all.length,
+        matching: files.length,
+        files,
+        formats: [...new Set(all.map((f) => f.format))].sort(),
+        kinds: [...new Set(all.map((f) => f.what.split(' ')[0].toLowerCase()))].sort(),
+      })
+    }
+    if (path.startsWith('/api/folders')) {
+      const asked = new URLSearchParams(path.split('?')[1] ?? '').get('path') ?? ''
+      const listing = options.folders?.[asked]
+      return listing ? json(listing) : json({ detail: 'That folder is not there.' }, 404)
+    }
+    const action = /^\/api\/downloads\/([^/]+)(\/retry|\/show)?$/.exec(path)
     if (action) {
       const job = downloads.find((d) => d.id === action[1])
       if (!job) return json({ detail: 'There is no download with that id.' }, 404)
-      if (action[2]) Object.assign(job, { state: 'waiting', percent: 0, problem: null })
+      if (action[2] === '/show') {
+        options.shown?.push(job.id)
+        return json({ shown: true })
+      }
+      if (action[2]) Object.assign(job, { state: 'waiting', percent: 0, problem: null, retry_at: null })
       else downloads.splice(downloads.indexOf(job), 1)
       return json({ downloads })
     }
@@ -235,10 +319,22 @@ describe('first-run status card', () => {
     expect(await screen.findByRole('textbox', { name: 'Video or playlist link' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Get the helper/ })).toBeNull()
 
+    expect(screen.getByText(/Files are saved on this computer\./)).toBeTruthy()
+
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-    expect(screen.getByText(/^Folders on Office PC,/)).toBeTruthy()
+    expect(screen.getByText('Folders on this computer.')).toBeTruthy()
     expect(screen.getByText('2026.11.23')).toBeTruthy()
     expect(screen.getByText('7.1.1')).toBeTruthy()
+  })
+
+  it('names the computer the files are saved on when opened on a phone', async () => {
+    serverAnswers({ ...READY, here: false })
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByText(/Files are saved on Office PC, not on this device\./)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByText(/^Folders on Office PC, not on the device you are holding\./)).toBeTruthy()
   })
 
   it('offers to fetch the tools when they are missing, and asks the server to', async () => {
@@ -517,6 +613,8 @@ const job = (over: Partial<Job>): Job => ({
   step: null,
   file: null,
   files: 1,
+  retry_at: null,
+  retries: 0,
   problem: null,
   ...over,
 })
@@ -578,6 +676,16 @@ describe('extras, the summary and downloading', () => {
     expect(summaryValue('Extras')).toBe('subtitles')
   })
 
+  it("shows the video's picture as the cover in the player preview while the cover is on", async () => {
+    serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+    const art = () => screen.getByRole('group', { name: 'What your player will show' }).querySelector('img')
+    expect(art()?.getAttribute('src')).toBe('https://i.ytimg.com/vi/abc/hqdefault.jpg')
+    await user.click(switchFor('Cover picture'))
+    expect(art()).toBeNull()
+  })
+
   it('offers chapters for a playlist, and not once each chapter is its own file', async () => {
     serverAnswers(READY, { onLookup: () => json(ALBUMS), onDetails: ({ url }) => json(ALBUM_DETAILS[url]) })
     const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
@@ -636,6 +744,11 @@ describe('extras, the summary and downloading', () => {
     await user.type(screen.getByLabelText(/^Year/), '1968')
     expect(screen.getByText(/You changed something since adding them/)).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Download 1 file' }) as HTMLButtonElement).disabled).toBe(false)
+
+    // Looking the same link up again starts afresh, with nothing said about the last download.
+    await user.click(screen.getByRole('button', { name: 'Look it up' }))
+    await waitFor(() => expect(screen.queryByText(/You changed something since adding them/)).toBeNull())
+    expect(screen.queryByText('Added to the Downloads list.')).toBeNull()
   })
 
   it('warns when files would get the same name, fixes it, and needs at least one video', async () => {
@@ -658,9 +771,12 @@ describe('extras, the summary and downloading', () => {
     await screen.findByText('Found a playlist')
     expect(summaryValue('Files')).toBe('2 files')
 
-    expect(screen.getByRole('alert').textContent).toContain('Several files would get the same name')
+    const clash = screen.getByRole('alert').textContent
+    expect(clash).toContain('Two files would get the same name')
+    expect(clash).toContain('Used more than once: "Live Part 1.mp4".')
+    expect(screen.getByRole('button', { name: 'Two files would get the same name' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Fix it for me' }))
-    expect(screen.queryByText('Several files would get the same name')).toBeNull()
+    expect(screen.queryByText('Two files would get the same name')).toBeNull()
 
     // Both videos' details fail to load here, so they are named from the playlist.
     await user.click(await screen.findByRole('button', { name: 'Download 2 files' }))
@@ -1005,6 +1121,158 @@ describe('splitting and naming', () => {
   })
 })
 
+describe('clearing what FrostByte keeps', () => {
+  const report = (over: Partial<DataReport> = {}): DataReport => ({
+    local: true,
+    downloads: 12,
+    saved: 340,
+    settings: true,
+    places: 0,
+    phones: true,
+    log: 15_000,
+    ...over,
+  })
+
+  it('clears only what was ticked, after asking once more', async () => {
+    const data = { report: report(), cleared: [] as DataKind[][] }
+    serverAnswers(READY, { data })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const section = await screen.findByRole('group', { name: 'Clear what FrostByte keeps' })
+    expect(within(section).getByText(/^12 finished or failed downloads on the Downloads list/)).toBeTruthy()
+    expect(within(section).getByText(/^340 files\. FrostByte then no longer knows/)).toBeTruthy()
+    // Nothing to clear: off.
+    const places = within(section).getByRole('checkbox', { name: /^Save locations/ }) as HTMLInputElement
+    expect(places.disabled).toBe(true)
+    expect(within(section).getByText('Nothing kept.')).toBeTruthy()
+
+    const clear = within(section).getByRole('button', { name: 'Clear…' }) as HTMLButtonElement
+    expect(clear.disabled).toBe(true)
+    await user.click(within(section).getByRole('checkbox', { name: /^Download history/ }))
+    await user.click(within(section).getByRole('checkbox', { name: /^Log/ }))
+    await user.click(within(section).getByRole('button', { name: 'Clear 2 things…' }))
+    const ask = within(section).getByRole('alertdialog')
+    expect(ask.textContent).toContain('Clear download history, log?')
+    expect(ask.textContent).toContain('This cannot be undone.')
+    expect(data.cleared).toEqual([]) // not yet
+
+    await user.click(within(ask).getByRole('button', { name: 'Yes, clear' }))
+    expect(await within(section).findByText('Cleared: download history, log.')).toBeTruthy()
+    expect(data.cleared).toEqual([['downloads', 'log']])
+    expect((within(section).getByRole('checkbox', { name: /^Download history/ }) as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('ticks everything at once, and Cancel clears nothing', async () => {
+    const data = { report: report(), cleared: [] as DataKind[][] }
+    serverAnswers(READY, { data })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const section = await screen.findByRole('group', { name: 'Clear what FrostByte keeps' })
+    await user.click(within(section).getByRole('button', { name: 'Tick everything' }))
+    await user.click(within(section).getByRole('button', { name: 'Clear 5 things…' }))
+    await user.click(within(section).getByRole('button', { name: 'Cancel' }))
+    expect(within(section).queryByRole('alertdialog')).toBeNull()
+    expect(data.cleared).toEqual([])
+  })
+
+  it('leaves phone access to the computer', async () => {
+    const data = { report: report({ local: false }), cleared: [] as DataKind[][] }
+    serverAnswers(READY, { data })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const section = await screen.findByRole('group', { name: 'Clear what FrostByte keeps' })
+    const phones = within(section).getByRole('checkbox', { name: /^Phones and tablets/ }) as HTMLInputElement
+    expect(phones.disabled).toBe(true)
+    expect(within(section).getByText('Only on the computer FrostByte runs on.')).toBeTruthy()
+  })
+})
+
+describe('files already there', () => {
+  const NAME = 'Restoring a 1968 Wooden Sailboat'
+  const savedAt = new Date(2026, 11, 3, 12).getTime() / 1000
+  // In this device's own way of writing dates, as the screen shows them.
+  const day = new Date(savedAt * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+
+  function inTheWay(plans: DownloadPlan[], checks: FileCheck[]) {
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onCheck: () => json({ files: checks }),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [job({})] }, 202)
+      },
+    })
+  }
+
+  it('waits for Replace, Keep both or Skip, and sends what was chosen', async () => {
+    const plans: DownloadPlan[] = []
+    inTheWay(plans, [
+      {
+        item: 0,
+        chapter: null,
+        title: NAME,
+        file: `${NAME}.mp4`,
+        there: true,
+        free_name: `${NAME} (2)`,
+        earlier: [{ file: `C:\\Users\\me\\Downloads\\${NAME}.mp4`, saved_at: savedAt, there: true }],
+      },
+    ])
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    const button = await screen.findByRole('button', { name: 'Choose what to do with the file already there' })
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('A file with this name is already there')).toBeTruthy()
+    expect(screen.getByText(`Saved ${day} to C:\\Users\\me\\Downloads\\${NAME}.mp4.`)).toBeTruthy()
+    const picks = screen.getByRole('group', { name: `What to do with ${NAME}.mp4` })
+
+    // Keep both: the new one gets the free name.
+    await user.click(within(picks).getByRole('button', { name: 'Keep both' }))
+    expect(screen.getByText(`The new one is saved as “${NAME} (2).mp4”.`)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
+    await screen.findByText('Added to the Downloads list.')
+    expect(plans[0].items[0]).toMatchObject({ name: `${NAME} (2)` })
+    expect(plans[0].items[0].replace).toBeUndefined()
+
+    // Replace: same name, and the server may overwrite it.
+    await user.click(within(picks).getByRole('button', { name: 'Replace' }))
+    await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
+    await waitFor(() => expect(plans).toHaveLength(2))
+    expect(plans[1].items[0]).toMatchObject({ name: NAME, replace: true })
+
+    // Skip: nothing left to send.
+    await user.click(within(picks).getByRole('button', { name: 'Skip' }))
+    expect((screen.getByRole('button', { name: 'Every file is skipped' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('tells about a link saved before, and downloads it again unless skipped', async () => {
+    const plans: DownloadPlan[] = []
+    inTheWay(plans, [
+      {
+        item: 0,
+        chapter: null,
+        title: NAME,
+        file: `${NAME}.mp4`,
+        there: false,
+        free_name: null,
+        earlier: [{ file: `D:\\Old\\${NAME}.mp4`, saved_at: savedAt, there: false }],
+      },
+    ])
+    const user = await lookUpLink(FOUND_VIDEO.url)
+    expect(await screen.findByText('Saved before')).toBeTruthy()
+    expect(screen.getByText(`Saved ${day} to D:\\Old\\${NAME}.mp4 (not there any more).`)).toBeTruthy()
+    const again = screen.getByRole('group', { name: `Download ${NAME} again?` })
+    expect(pressed(within(again).getByRole('button', { name: 'Download again' }))).toBe(true)
+    await user.click(within(again).getByRole('button', { name: 'Skip' }))
+    expect(screen.getByRole('button', { name: 'Every file is skipped' })).toBeTruthy()
+    await user.click(within(again).getByRole('button', { name: 'Download again' }))
+    await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
+    await waitFor(() => expect(plans).toHaveLength(1))
+    expect(plans[0].items[0]).toMatchObject({ name: NAME })
+  })
+})
+
 describe('the Downloads list', () => {
   it('shows progress, saved files and failures in plain words', async () => {
     const downloads = [
@@ -1059,6 +1327,201 @@ describe('the Downloads list', () => {
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Waiting')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows a paused download, when it tries again by itself, and lets it try now', async () => {
+    const at = new Date(2026, 11, 5, 15, 42).getTime() / 1000
+    const downloads = [
+      job({
+        id: 'p',
+        title: 'Busy one',
+        state: 'waiting',
+        retry_at: at,
+        retries: 1,
+        problem: {
+          what: 'The site says FrostByte is asking too often',
+          todo: 'Wait a few minutes, then try again.',
+          details: 'ERROR: HTTP Error 429: Too Many Requests',
+          retry: true,
+          wait: 'slow',
+        },
+      }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    const box = await screen.findByRole('status')
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(box.textContent).toContain('Paused: the site asked FrostByte to slow down')
+    const time = new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    expect(box.textContent).toContain(`tries again by itself at ${time} (try 1 of 3)`)
+    expect(screen.queryByRole('alert')).toBeNull() // not a failure
+    expect(screen.queryByRole('button', { name: /download failed/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try now' }))
+    expect(await screen.findByText('Waiting')).toBeTruthy()
+    expect(screen.queryByText(/Paused:/)).toBeNull()
+  })
+
+  it('clears finished downloads and keeps the rest', async () => {
+    const downloads = [
+      job({ id: 'a', title: 'Done one', state: 'done', percent: 100, file: 'C:\\Music\\Done one.mp3' }),
+      job({ id: 'b', title: 'Done two', state: 'done', percent: 100, file: 'C:\\Music\\Done two.mp3' }),
+      job({ id: 'c', title: 'Next one' }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /^Clear finished: take 2 saved downloads off the list/ }))
+    await waitFor(() => expect(screen.queryByText('Done one')).toBeNull())
+    expect(screen.queryByText('Done two')).toBeNull()
+    expect(screen.getByText('Next one')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Clear finished/ })).toBeNull()
+  })
+
+  it('shows a saved file in its folder on the computer, and not from a phone', async () => {
+    const downloads = [
+      job({ id: 'a', title: 'Done one', state: 'done', percent: 100, file: 'C:\\Music\\Done one.mp3' }),
+      job({ id: 'b', title: 'Next one' }),
+    ]
+    const shown: string[] = []
+    serverAnswers(READY, { downloads, shown })
+    const user = userEvent.setup()
+    const first = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Show in folder: Done one' }))
+    await waitFor(() => expect(shown).toEqual(['a']))
+    // Only a saved download has a file to show.
+    expect(screen.queryByRole('button', { name: 'Show in folder: Next one' })).toBeNull()
+    first.unmount()
+
+    serverAnswers({ ...READY, here: false }, { downloads })
+    render(<App />)
+    await screen.findByText('Done one')
+    expect(screen.queryByRole('button', { name: /^Show in folder/ })).toBeNull()
+  })
+
+  it('filters a long list by what is in progress, failed or saved', async () => {
+    const failure = { what: 'The site said no', todo: 'Try again later.', details: '', retry: true }
+    const downloads = [
+      ...Array.from({ length: 8 }, (_, i) => job({ id: `d${i}`, title: `Saved ${i}`, state: 'done', percent: 100 })),
+      job({ id: 'f1', title: 'Broken one', state: 'failed', problem: failure }),
+      job({ id: 'w1', title: 'Waiting one' }),
+      job({ id: 'w2', title: 'Another waiting one' }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    const filters = await screen.findByRole('group', { name: 'Show' })
+    expect(within(filters).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'All 11',
+      'In progress 2',
+      'Failed 1',
+      'Saved 8',
+    ])
+    await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
+    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    expect(list()).toEqual(['Broken one'])
+    await user.click(within(filters).getByRole('button', { name: 'In progress 2' }))
+    expect(list()).toEqual(['Another waiting one', 'Waiting one'])
+
+    // Once the failed one is tried again and gone, the list is short and shows everything.
+    await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Show' })).toBeNull())
+    expect(list()).toHaveLength(10)
+  })
+})
+
+const SAVED: SavedFile[] = [
+  {
+    path: 'C:\\Music\\Harbor Lights\\01 - Low Tide.mp3',
+    name: '01 - Low Tide.mp3',
+    folder: 'C:\\Music\\Harbor Lights',
+    source: 'https://example.com/album',
+    chapter: 0,
+    title: 'Harbor Lights (Full Album)',
+    what: 'Audio · MP3',
+    format: 'MP3',
+    saved_at: Date.UTC(2026, 11, 4) / 1000,
+    there: false,
+  },
+  {
+    path: 'C:\\Films\\Big Buck Bunny.mp4',
+    name: 'Big Buck Bunny.mp4',
+    folder: 'C:\\Films',
+    source: 'https://archive.org/details/bunny',
+    chapter: null,
+    title: 'Big Buck Bunny',
+    what: 'Video · 720p · MP4',
+    format: 'MP4',
+    saved_at: Date.UTC(2026, 11, 1) / 1000,
+    there: true,
+  },
+]
+
+describe('saved files', () => {
+  it('lists everything saved, filters it, shows a file and downloads one again', async () => {
+    const savedAsked: URLSearchParams[] = []
+    const savedShown: string[] = []
+    const looked: string[] = []
+    serverAnswers(READY, {
+      saved: SAVED,
+      savedAsked,
+      savedShown,
+      onLookup: (body) => {
+        looked.push(body.url)
+        return json(FOUND_VIDEO)
+      },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    // One panel at a time: Saved files takes the place of Settings.
+    await user.click(screen.getByRole('button', { name: 'Saved files' }))
+    expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull()
+    const page = screen.getByRole('region', { name: 'Saved files' })
+    expect(await within(page).findByText('2 files')).toBeTruthy()
+    const names = () => within(page).queryAllByRole('listitem').map((li) => li.querySelector('.saved-name')?.textContent)
+    expect(names()).toEqual(['01 - Low Tide.mp3', 'Big Buck Bunny.mp4'])
+    expect(within(page).getByText('From: Harbor Lights (Full Album)')).toBeTruthy()
+    expect(within(page).getByText('Not there any more: moved or deleted.')).toBeTruthy()
+
+    await user.click(within(page).getByRole('button', { name: 'Video' }))
+    await waitFor(() => expect(names()).toEqual(['Big Buck Bunny.mp4']))
+    expect(savedAsked.at(-1)?.get('kind')).toBe('video')
+    expect(within(page).getByText('1 of 2 files')).toBeTruthy()
+    await user.click(within(page).getByRole('button', { name: 'Video and audio' }))
+    await user.type(within(page).getByRole('searchbox', { name: 'Search saved files' }), 'nothing like it')
+    expect(await within(page).findByText('0 of 2 files')).toBeTruthy()
+    await user.click(within(page).getByRole('button', { name: 'Show them all' }))
+    await waitFor(() => expect(names()).toHaveLength(2))
+
+    await user.click(within(page).getByRole('button', { name: 'Show in folder: Big Buck Bunny.mp4' }))
+    await waitFor(() => expect(savedShown).toEqual(['C:\\Films\\Big Buck Bunny.mp4']))
+
+    await user.click(within(page).getByRole('button', { name: 'Download again: Big Buck Bunny.mp4' }))
+    expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(looked).toEqual(['https://archive.org/details/bunny'])
+    expect((screen.getByRole('textbox', { name: 'Video or playlist link' }) as HTMLInputElement).value).toBe(
+      'https://archive.org/details/bunny',
+    )
+    expect(screen.queryByRole('region', { name: 'Saved files' })).toBeNull()
+  })
+
+  it('says when nothing is saved yet, and leaves Show in folder out on a phone', async () => {
+    serverAnswers(READY)
+    const user = userEvent.setup()
+    const first = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Saved files' }))
+    expect(await screen.findByText('Nothing saved yet. Every file FrostByte saves shows here.')).toBeTruthy()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    first.unmount()
+
+    serverAnswers({ ...READY, here: false }, { saved: SAVED })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Saved files' }))
+    expect(await screen.findByText('2 files')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Download again: Big Buck Bunny.mp4' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Show in folder/ })).toBeNull()
   })
 })
 
@@ -1153,6 +1616,59 @@ describe('save locations', () => {
     expect(screen.queryByRole('button', { name: /^Films/ })).toBeNull()
     expect(screen.getByText('Films is off the list. The folder and its files stay where they are.')).toBeTruthy()
     expect(memory.places.map((p) => p.name)).toEqual(['Downloads'])
+  })
+
+  it('browses the computer for a folder, and fills in the path and name', async () => {
+    const shortcuts = [
+      { name: 'Home', path: 'C:\\Users\\me' },
+      { name: 'C:', path: 'C:\\' },
+    ]
+    const home: FolderListing = {
+      path: 'C:\\Users\\me',
+      name: 'me',
+      parent: 'C:\\Users',
+      folders: [
+        { name: 'Music', path: 'C:\\Users\\me\\Music' },
+        { name: 'Videos', path: 'C:\\Users\\me\\Videos' },
+      ],
+      more: 0,
+      shortcuts,
+    }
+    const music: FolderListing = {
+      path: 'C:\\Users\\me\\Music',
+      name: 'Music',
+      parent: 'C:\\Users\\me',
+      folders: [],
+      more: 0,
+      shortcuts,
+    }
+    serverAnswers(READY, { folders: { '': home, 'C:\\Users\\me\\Music': music } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('button', { name: /Add a save location/ }))
+    await user.click(screen.getByRole('button', { name: 'Browse…' }))
+
+    const inHome = await screen.findByRole('list', { name: 'Folders in me' })
+    expect(within(inHome).getAllByRole('button').map((b) => b.textContent)).toEqual(['Music', 'Videos'])
+    expect(pressed(screen.getByRole('button', { name: 'Home' }))).toBe(true)
+    await user.click(within(inHome).getByRole('button', { name: 'Music' }))
+    expect(await screen.findByText('No folders in here.')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Use this folder' }))
+    expect((screen.getByRole('textbox', { name: 'Folder path' }) as HTMLInputElement).value).toBe('C:\\Users\\me\\Music')
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Music')
+    expect(screen.queryByRole('group', { name: 'Choose a folder' })).toBeNull()
+  })
+
+  it('leaves the folder browser out on a phone', async () => {
+    serverAnswers({ ...READY, here: false })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('button', { name: /Add a save location/ }))
+    expect(screen.getByRole('textbox', { name: 'Folder path' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Browse…' })).toBeNull()
   })
 })
 

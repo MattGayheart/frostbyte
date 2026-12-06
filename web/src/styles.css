@@ -568,6 +568,16 @@ a.button {
   padding: 0;
 }
 
+/* "Show all 127 downloads" under a long list, and the same under step 4's videos. */
+.downloads-more,
+.details-more {
+  font-size: 13px;
+}
+
+.downloads-more {
+  padding-top: 12px;
+}
+
 .download {
   border-top: 1px solid var(--line);
   padding: 12px 0;

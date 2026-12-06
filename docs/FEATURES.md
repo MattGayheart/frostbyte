@@ -83,7 +83,7 @@ The rule: a switch that can never apply to what is being saved or to the site is
 - **A switch** at the top. Off, only the folder and file names are saved.
 - The title, artist, album, track number and year a music or video player shows. They are filled in from the names in step 3 and **follow them** ("Same as the name").
 - Typing over one changes only what the player shows, never a file name: it then says "Only inside the file. The name says …" with **Use the name** to follow the name again. Typing the name's own value joins it back too.
-- One block per video, the first one open. A whole video has Title, Artist and Year. For a playlist whose names use no year, the videos are not read, so Year starts empty (with the switch on, yt-dlp still writes each video's upload date). A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
+- One block per video, the first one open. The first 7 show, with "Show all" for the rest, as in step 3. A whole video has Title, Artist and Year. For a playlist whose names use no year, the videos are not read, so Year starts empty (with the switch on, yt-dlp still writes each video's upload date). A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
 - **What your player will show:** the details of the file whose field was used last, and its file name, with the video's picture as the cover while Cover picture is on (for a single video). Characters Windows does not allow are dropped from file names but kept in the details.
 
 ### Ready to go
@@ -110,6 +110,7 @@ The rule: a switch that can never apply to what is being saved or to the site is
 - **Open** on a saved download opens the file in the app the computer uses for it, such as the video player. On a phone, Open is a link to the file itself, so the phone can play it or keep it. A video split into chapters has no one file to open, so only Show in folder is there.
 - **Show in folder** on a saved download opens File Explorer (or Finder) on the computer with the file selected, or its folder when the file has been moved. Only on the computer itself: a phone does not see it.
 - **Filters for a long list.** Past 10 downloads, chips above the list show one kind at a time: All, In progress (waiting, running or paused), Failed and Saved, each with how many. A kind with none is left out, and once the chosen kind runs out or the list is short again, it shows them all.
+- **A short list first.** Only the first 5 downloads show (running ones and the next to go come first), with "Show all 127 downloads" for the rest and "Show fewer" to fold them away again.
 - **Clear finished** takes saved downloads off the list. The files stay where they are, and failed downloads stay so they can be tried again. The list keeps the 200 most recent finished ones by itself.
 - **The record of saved files.** Every saved file is written down (where, from which link and chapter, when) in `saved.db` in the data folder, which is how "Saved before" knows. It is kept for good, separately from the Downloads list.
 

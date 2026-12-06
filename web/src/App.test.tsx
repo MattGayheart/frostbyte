@@ -1277,6 +1277,26 @@ describe('splitting and naming', () => {
     expect(plans[0].items.map((i) => i.folders)).toEqual([['2024'], ['2021']])
   })
 
+  it('shows the details of the first 7 videos of a long playlist, then all of them on request', async () => {
+    const entries = Array.from({ length: 9 }, (_, i) => ({
+      index: i + 1,
+      title: `Episode ${i + 1}`,
+      channel: null,
+      duration: 100,
+      url: `v${i + 1}`,
+      available: true,
+    }))
+    serverAnswers(READY, { onLookup: () => json({ ...FOUND_PLAYLIST, entries }) })
+    const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
+    const step4 = await screen.findByRole('region', { name: 'Details inside the file (metadata)' })
+    const heads = () => within(step4).getAllByRole('button', { name: /^Episode \d+/ })
+    expect(heads()).toHaveLength(7)
+    await user.click(within(step4).getByRole('button', { name: 'Show all 9 videos' }))
+    expect(heads()).toHaveLength(9)
+    await user.click(within(step4).getByRole('button', { name: 'Show fewer' }))
+    expect(heads()).toHaveLength(7)
+  })
+
   it('says plainly why reading many videos takes a while, and stops once the names no longer need it', async () => {
     const read: string[] = []
     const entries = Array.from({ length: 60 }, (_, i) => ({
@@ -1826,7 +1846,26 @@ describe('the Downloads list', () => {
     await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
     await user.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Show' })).toBeNull())
-    expect(list()).toHaveLength(10)
+    expect(list()).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Show all 10 downloads' })).toBeTruthy()
+  })
+
+  it('shows the first 5 of a long list, then all of them on request', async () => {
+    const downloads = [
+      job({ id: 'r1', title: 'Running one', state: 'downloading', percent: 40 }),
+      ...Array.from({ length: 13 }, (_, i) => job({ id: `w${i}`, title: `Waiting ${i + 1}` })),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    const more = await screen.findByRole('button', { name: 'Show all 14 downloads' })
+    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    // The running one and the next to go come first.
+    expect(list()).toEqual(['Running one', 'Waiting 1', 'Waiting 2', 'Waiting 3', 'Waiting 4'])
+    await user.click(more)
+    expect(list()).toHaveLength(14)
+    await user.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(list()).toHaveLength(5)
   })
 })
 

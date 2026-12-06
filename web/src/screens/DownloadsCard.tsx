@@ -28,6 +28,9 @@ type Filter = 'all' | 'going' | 'failed' | 'done'
 /** A list longer than this gets chips to show one kind of download at a time. */
 export const FILTER_FROM = 10
 
+/** How many downloads show before "Show all": the running ones and the next to go come first. */
+export const SHOWN_DOWNLOADS = 5
+
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'going', label: 'In progress' },
@@ -79,6 +82,8 @@ export function DownloadsCard({
   // Once the list is short again, or the chosen kind runs out, it shows them all.
   const filter = chips && counts[chosen] > 0 ? chosen : 'all'
   const shown = filter === 'all' ? ordered : ordered.filter((job) => filterOf(job) === filter)
+  const [showAll, setShowAll] = useState(false)
+  const listed = showAll ? shown : shown.slice(0, SHOWN_DOWNLOADS)
 
   async function act(run: () => Promise<void>) {
     setProblem(null)
@@ -143,7 +148,7 @@ export function DownloadsCard({
         </div>
       )}
       <ul className="download-list">
-        {shown.map((job) => (
+        {listed.map((job) => (
           <DownloadRow
             key={job.id}
             job={job}
@@ -157,6 +162,22 @@ export function DownloadsCard({
           />
         ))}
       </ul>
+      {shown.length > SHOWN_DOWNLOADS && (
+        <div className="downloads-more">
+          <button
+            type="button"
+            className="link-button"
+            aria-expanded={showAll}
+            onClick={() => {
+              setShowAll(!showAll)
+              // Back to the top of the list, not left far below it.
+              if (showAll) document.getElementById('downloads-title')?.scrollIntoView?.({ block: 'nearest' })
+            }}
+          >
+            {showAll ? 'Show fewer' : `Show all ${shown.length} downloads`}
+          </button>
+        </div>
+      )}
     </section>
   )
 }

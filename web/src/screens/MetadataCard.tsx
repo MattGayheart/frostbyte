@@ -16,6 +16,9 @@ interface MetadataCardProps {
   cover?: string | null
 }
 
+/** How many videos show here before "Show all", as in step 3's list of files. */
+export const SHOWN_VIDEOS = 7
+
 /**
  * Step 4, "Details inside the file (metadata)": the title, artist, album and
  * year a player shows. They follow the names from step 3 until something else
@@ -25,6 +28,7 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
   const { context, layout, videos, files } = prepared
   const on = extras.details
   const [openVideos, setOpenVideos] = useState<Record<string, boolean>>({})
+  const [showAll, setShowAll] = useState(false)
   const [brokenCover, setBrokenCover] = useState<string | null>(null)
   const art = cover && cover !== brokenCover ? cover : null
   const [focus, setFocus] = useState<{ url: string; chapter: number | null } | null>(null)
@@ -74,6 +78,8 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
   const player =
     (focus && files.find((f) => f.video.url === focus.url && f.chapter === focus.chapter)) || files[0] || null
   const extension = context.extension ? `.${context.extension}` : ''
+  // The videos with files to save: the ones left unpicked have none.
+  const picked = videos.filter((v) => files.some((f) => f.video.url === v.video.url))
 
   return (
     <section className="card metadata" aria-labelledby="step4-title">
@@ -114,10 +120,9 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
             Filled in from your names in step 3. Change one here and only what your player shows changes. The file name stays as it
             is.
           </p>
-          {videos.map((v, i) => {
+          {(showAll ? picked : picked.slice(0, SHOWN_VIDEOS)).map((v, i) => {
             const url = v.video.url
             const own = files.filter((f) => f.video.url === url)
-            if (!own.length) return null
             const open = openVideos[url] ?? i === 0
             const split = own[0].chapter !== null
             const first = own[0].details
@@ -167,6 +172,22 @@ export function MetadataCard({ prepared, naming, onNaming, extras, onExtras, det
               </div>
             )
           })}
+          {picked.length > SHOWN_VIDEOS && (
+            <div className="details-more">
+              <button
+                type="button"
+                className="link-button"
+                aria-expanded={showAll}
+                onClick={() => {
+                  setShowAll(!showAll)
+                  // Back to the top of the list, not left far below it.
+                  if (showAll) document.getElementById('step4-title')?.scrollIntoView?.({ block: 'nearest' })
+                }}
+              >
+                {showAll ? 'Show fewer' : `Show all ${picked.length} ${context.item.many}`}
+              </button>
+            </div>
+          )}
           {player && (
             <div>
               <h3 className="panel-label">What your player will show</h3>

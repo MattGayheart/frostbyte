@@ -35,7 +35,7 @@ function tool(key: string, name: string, over: Partial<Health['tools']['ytdlp']>
 }
 
 const READY: Health = {
-  app: { name: 'FrostByte', version: '0.1.0' },
+  app: { name: 'FrostByte', version: '0.1.0', packaged: true, update: null },
   ready: true,
   fetching: false,
   tools: {
@@ -61,6 +61,7 @@ const SETTINGS: Settings = {
   port: 8787,
   theme: 'color',
   signin_browser: null,
+  check_updates: true,
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
     { key: 'chrome', name: 'Chrome', found: true, easy: false },
@@ -392,6 +393,59 @@ describe('first-run status card', () => {
     render(<App />)
     expect(await screen.findByText('FrostByte is not answering')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('a new FrostByte', () => {
+  const NEWER = { version: '0.6.0', url: 'https://github.com/MattGayheart/frostbyte/releases/tag/v0.6.0', dismissed: false }
+
+  it('is announced on the computer, with how to get it and Not now', async () => {
+    const fetchMock = serverAnswers({ ...READY, app: { ...READY.app, update: NEWER } })
+    const user = userEvent.setup()
+    render(<App />)
+    const notice = await screen.findByRole('region', { name: 'FrostByte 0.6.0 is out' })
+    expect(within(notice).getByText(/^You have 0\.1\.0\. Download the new one, quit FrostByte from its icon/)).toBeTruthy()
+    const link = within(notice).getByRole('link', { name: 'See what’s new and download' })
+    expect(link.getAttribute('href')).toBe(NEWER.url)
+    expect(link.getAttribute('target')).toBe('_blank')
+
+    await user.click(within(notice).getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('region', { name: 'FrostByte 0.6.0 is out' })).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"dismiss_update":"0.6.0"}' }))
+  })
+
+  it('says to get the newest code when running from the source code', async () => {
+    serverAnswers({ ...READY, app: { ...READY.app, packaged: false, update: NEWER } })
+    render(<App />)
+    expect(await screen.findByText('You have 0.1.0. Get the newest code, then start FrostByte again.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See what’s new' })).toBeTruthy()
+  })
+
+  it('is not announced once dismissed, or on a phone', async () => {
+    serverAnswers({ ...READY, app: { ...READY.app, update: { ...NEWER, dismissed: true } } })
+    const { unmount } = render(<App />)
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByText('FrostByte 0.6.0 is out')).toBeNull()
+    unmount()
+
+    serverAnswers({ ...READY, here: false, app: { ...READY.app, update: NEWER } })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByText('FrostByte 0.6.0 is out')).toBeNull()
+  })
+
+  it('can be turned off in Settings', async () => {
+    const fetchMock = serverAnswers({ ...READY, app: { ...READY.app, update: NEWER } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Tell me when a new FrostByte is out' })
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    expect(screen.getByText('FrostByte looks once a day. You have 0.1.0.')).toBeTruthy()
+
+    await user.click(toggle)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"check_updates":false}' }))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
   })
 })
 

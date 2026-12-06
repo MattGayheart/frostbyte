@@ -193,6 +193,14 @@ a:hover {
   font-weight: 600;
 }
 
+/* A link that looks like a button, such as one that opens a web page. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .button-primary {
   border: 0;
   background: var(--accent);
@@ -1396,6 +1404,21 @@ body.is-dragging * {
 .notice-warn {
   border: 1.5px solid var(--warn);
   background: var(--warn-bg);
+}
+
+.notice-info {
+  border: 1.5px solid var(--accent);
+  background: var(--surface-raised);
+}
+
+.notice-info .alert-title {
+  color: var(--accent);
+}
+
+/* A card, but laid out in a row: the words, then the buttons beside or under them. */
+.update-notice {
+  flex-direction: row;
+  margin-bottom: 16px;
 }
 
 .notice-warn .alert-title {

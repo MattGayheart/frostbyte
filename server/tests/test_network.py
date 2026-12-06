@@ -152,6 +152,13 @@ def test_only_the_computer_can_choose_the_browser_to_sign_in_through(app):
     assert phone(app).put("/api/settings", json={"theme": "mono"}).status_code == 200
     assert computer(app).put("/api/settings", json={"signin_browser": "firefox"}).status_code == 200
     assert phone(app).get("/api/settings").json()["signin_browser"] == "firefox"
+
+
+def test_only_the_computer_is_asked_about_a_newer_frostbyte(app):
+    allow(app)
+    assert phone(app).put("/api/settings", json={"check_updates": False}).status_code == 403
+    assert phone(app).put("/api/settings", json={"dismiss_update": "9.9.9"}).status_code == 403
+    assert store.load_settings()["check_updates"] is True
     assert phone(app).get("/api/network").json()["local"] is False
 
 

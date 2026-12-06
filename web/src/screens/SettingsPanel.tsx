@@ -12,14 +12,16 @@ interface SettingsPanelProps {
   health: Health | null
   /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start. */
   onUpdate: () => Promise<string | null>
+  /** Ask the server for its status again, after a change it reports on. */
+  onHealthChanged: () => void
   onDone: () => void
 }
 
 /**
  * The Settings panel, opened from the header: where files are saved,
- * Appearance, browser sign-in, phones and tablets, the port and the helper tools.
+ * Appearance, browser sign-in, phones and tablets, the port, new versions and the helper tools.
  */
-export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPanelProps) {
+export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
   // Clearing phone access remounts that section, so it shows the switch off and no PIN.
   const [phonesCleared, setPhonesCleared] = useState(0)
@@ -60,6 +62,7 @@ export function SettingsPanel({ memory, health, onUpdate, onDone }: SettingsPane
       <SigninSetting key={settingsCleared} here={health?.here ?? false} />
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
+      {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} />}
       <ClearData onCleared={cleared} />
     </section>
@@ -244,5 +247,84 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
         </p>
       )}
     </>
+  )
+}
+
+/** "Tell me when a new FrostByte is out": FrostByte looks once a day, and says so at the top of the page. */
+function NewVersions({ health, onChanged }: { health: Health; onChanged: () => void }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => alive && setOn(answer.check_updates))
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function flip() {
+    if (on === null) return
+    setProblem(null)
+    setSaving(true)
+    try {
+      const answer = await saveSettings({ check_updates: !on })
+      setOn(answer.check_updates)
+      onChanged()
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const update = health.app.update
+  return (
+    <section aria-labelledby="versions-title">
+      <h3 id="versions-title" className="panel-label">
+        New versions
+      </h3>
+      <div className="extra-row">
+        <div className="extra-text">
+          <div id="check-updates" className="extra-title">
+            Tell me when a new FrostByte is out
+          </div>
+          <div id="check-updates-sub" className="extra-sub">
+            FrostByte looks once a day. You have {health.app.version}.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={on ?? false}
+          aria-labelledby="check-updates"
+          aria-describedby="check-updates-sub"
+          disabled={on === null || saving || !health.here}
+          onClick={() => void flip()}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {on && update && (
+        <p className="note" role="status">
+          FrostByte {update.version} is out.{' '}
+          <a href={update.url} target="_blank" rel="noreferrer">
+            See what’s new
+          </a>
+        </p>
+      )}
+      {!health.here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
   )
 }

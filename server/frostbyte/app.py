@@ -17,7 +17,23 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import __version__, browsers, errors, firewall, folders, jobs, library, memory, network, paths, plan, store, tools, ytdlp
+from . import (
+    __version__,
+    browsers,
+    errors,
+    firewall,
+    folders,
+    jobs,
+    library,
+    memory,
+    network,
+    paths,
+    plan,
+    releases,
+    store,
+    tools,
+    ytdlp,
+)
 
 # FrostByte only answers when it is addressed as this computer: by "localhost",
 # or, with phones allowed, by an IP address or the computer's name. That stops
@@ -52,11 +68,12 @@ or <code>scripts/start.sh</code> (macOS or Linux). The script builds the screens
 """
 
 
-def health_report(fetcher: tools.Fetcher, here: bool = True) -> dict:
+def health_report(fetcher: tools.Fetcher, here: bool = True, update: dict | None = None) -> dict:
     """Everything the first-run card needs: the app version and the state of each helper tool.
 
     `here` is whether the page asking is on the computer FrostByte runs on, so
-    it can say "this computer" rather than naming the computer.
+    it can say "this computer" rather than naming the computer. `update` is a
+    newer FrostByte to tell the person about (see releases.py), if there is one.
     """
     progress = fetcher.snapshot()
     report: dict[str, dict] = {}
@@ -74,7 +91,7 @@ def health_report(fetcher: tools.Fetcher, here: bool = True) -> dict:
             ytdlp_entry["version"] and ytdlp_entry["source"] != "custom" and tools.is_newer(latest, ytdlp_entry["version"])
         )
     return {
-        "app": {"name": paths.APP_NAME, "version": __version__},
+        "app": {"name": paths.APP_NAME, "version": __version__, "packaged": releases.packaged(), "update": update},
         "ready": all(entry["state"] == "ready" for entry in report.values()),
         "fetching": fetcher.running,
         "tools": report,
@@ -119,6 +136,10 @@ class SettingsChange(BaseModel):
     theme: Literal["color", "mono"] | None = None
     # The browser to sign in through (see browsers.py), or null for none. Left out, it stays as it is.
     signin_browser: str | None = None
+    # Look for a newer FrostByte once a day.
+    check_updates: bool | None = None
+    # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
+    dismiss_update: str | None = None
 
 
 class NewPlace(BaseModel):
@@ -177,6 +198,7 @@ def settings_report(running_port: int) -> dict:
         "port": settings["port"],
         "theme": settings["theme"],
         "signin_browser": settings["signin_browser"],
+        "check_updates": settings["check_updates"],
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
@@ -194,6 +216,7 @@ def create_app(
     listeners: network.Listeners | None = None,
     tries: network.Tries | None = None,
     windows_firewall: firewall.Firewall | None = None,
+    update_check: releases.UpdateCheck | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="FrostByte",
@@ -208,6 +231,12 @@ def create_app(
     app.state.firewall = windows_firewall or firewall.Firewall()
     app.state.port = port
     app.state.queue = queue or jobs.Queue()
+    app.state.update_check = update_check or releases.UpdateCheck()
+
+    def _health(request: Request) -> dict:
+        settings = store.load_settings()
+        update = app.state.update_check.report(settings["check_updates"], settings["update_dismissed"])
+        return health_report(app.state.fetcher, _is_local(request), update)
 
     @app.middleware("http")
     async def no_stale_pages(request: Request, call_next):
@@ -244,13 +273,13 @@ def create_app(
     # runs plain functions on a worker thread so the server stays responsive.
     @app.get("/api/health")
     def health(request: Request) -> dict:
-        return health_report(app.state.fetcher, _is_local(request))
+        return _health(request)
 
     @app.post("/api/tools/fetch", status_code=202)
     def fetch_tools(request: Request) -> dict:
         """Start downloading whichever tools are missing. Progress shows in /api/health."""
         app.state.fetcher.start()
-        return health_report(app.state.fetcher, _is_local(request))
+        return _health(request)
 
     @app.post("/api/tools/update", status_code=202)
     def update_downloader(request: Request) -> dict:
@@ -265,7 +294,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="Wait for the downloads to finish, then update yt-dlp.")
         if not app.state.fetcher.update():
             raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
-        return health_report(app.state.fetcher, _is_local(request))
+        return _health(request)
 
     @app.post("/api/lookup")
     def look_up(request: LookupRequest):
@@ -454,6 +483,15 @@ def create_app(
             if change.signin_browser is not None and change.signin_browser not in browsers.KEYS:
                 raise HTTPException(status_code=422, detail="FrostByte cannot sign in through that browser.")
             store.save_settings({"signin_browser": change.signin_browser})
+        if change.check_updates is not None or change.dismiss_update is not None:
+            # Only the computer can update FrostByte, so only it is told and asked.
+            _only_here(request)
+        if change.check_updates is not None:
+            store.save_settings({"check_updates": change.check_updates})
+            if change.check_updates:
+                app.state.update_check.check_soon()
+        if change.dismiss_update is not None:
+            store.save_settings({"update_dismissed": change.dismiss_update[:32]})
         if change.theme is not None:
             store.save_settings({"theme": change.theme})
         if change.port is None:

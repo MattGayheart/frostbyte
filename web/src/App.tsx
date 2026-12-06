@@ -3,6 +3,7 @@ import { showDownload } from './api.ts'
 import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
 import { StatusCard } from './components/StatusCard.tsx'
+import { UpdateNotice } from './components/UpdateNotice.tsx'
 import { SavedFiles } from './screens/SavedFiles.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
@@ -27,7 +28,7 @@ export default function App() {
 
 function Main() {
   const memory = useMemory()
-  const { health, error, checking, fetching, check, getTools, update } = useHealth()
+  const { health, error, checking, fetching, check, refresh: refreshHealth, getTools, update } = useHealth()
   // Settings and Saved files open at the top, one at a time.
   const [panel, setPanel] = useState<'settings' | 'saved' | null>(null)
   // A link from Saved files' "Download again", for the link box.
@@ -79,7 +80,16 @@ function Main() {
           failed={ready ? failed : 0}
           onShowDownloads={showDownloads}
         />
-        {panel === 'settings' && <SettingsPanel memory={memory} health={health} onUpdate={update} onDone={() => setPanel(null)} />}
+        {health && <UpdateNotice health={health} onChanged={refreshHealth} />}
+        {panel === 'settings' && (
+          <SettingsPanel
+            memory={memory}
+            health={health}
+            onUpdate={update}
+            onHealthChanged={refreshHealth}
+            onDone={() => setPanel(null)}
+          />
+        )}
         {panel === 'saved' && (
           <SavedFiles
             here={health?.here ?? false}

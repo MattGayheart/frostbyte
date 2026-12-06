@@ -33,7 +33,7 @@ def test_health_with_nothing_installed(monkeypatch, no_web: Path):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert body["app"] == {"name": "FrostByte", "version": __version__}
+    assert body["app"] == {"name": "FrostByte", "version": __version__, "packaged": False, "update": None}
     assert body["ready"] is False
     assert body["fetching"] is False
 

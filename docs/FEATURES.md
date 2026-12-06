@@ -130,7 +130,9 @@ Opened from the header.
   - **On Windows, FrostByte asks first.** Turning the switch on explains that Windows will ask permission to let phones through its firewall, on the home network only; Continue, then Yes in the Windows window. Windows' own firewall window, where Cancel blocks FrostByte for good, never comes up.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
-- **Port** and the **helper tools**: yt-dlp (with Update downloader), ffmpeg and deno, each with its version.
+- **Port**.
+- **New versions:** "Tell me when a new FrostByte is out", on at first. FrostByte looks once a day, and when a newer one is out, a notice at the top of the page on the computer says so: "FrostByte 0.6.0 is out", how to put it in place (or, running from the source code, to get the newest code), "See what's new and download" (the release page) and "Not now", which hides that version until a newer one comes out. Phones see the setting but not the notice, since only the computer can update.
+- The **helper tools**: yt-dlp (with Update downloader), ffmpeg and deno, each with its version.
 - **Clear what FrostByte keeps**, last. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
   - **Download history:** the finished and failed downloads on the list. Waiting and running ones stay.
   - **Record of saved files:** behind "Saved before". FrostByte then cannot warn about a link already saved.

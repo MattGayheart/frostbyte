@@ -28,8 +28,24 @@ export interface ToolStatus {
   update_available?: boolean
 }
 
+/** A newer FrostByte than the one running, from its releases on GitHub. */
+export interface AppUpdate {
+  version: string
+  /** The release page: what is new, and the downloads. */
+  url: string
+  /** The person said "Not now" to this version. */
+  dismissed: boolean
+}
+
 export interface Health {
-  app: { name: string; version: string }
+  app: {
+    name: string
+    version: string
+    /** True for the downloaded app, false when running from the source code. */
+    packaged: boolean
+    /** A newer FrostByte to tell the person about, or null. */
+    update: AppUpdate | null
+  }
   ready: boolean
   fetching: boolean
   tools: { ytdlp: ToolStatus; ffmpeg: ToolStatus; deno: ToolStatus }
@@ -92,6 +108,8 @@ export interface Settings {
   signin_browser: string | null
   /** The browsers on this computer, and the chosen one. */
   browsers: SigninBrowser[]
+  /** Look for a newer FrostByte once a day. */
+  check_updates: boolean
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -108,6 +126,9 @@ export function saveSettings(change: {
   port?: number
   theme?: 'color' | 'mono'
   signin_browser?: string | null
+  check_updates?: boolean
+  /** "Not now" for this newer FrostByte. */
+  dismiss_update?: string
 }): Promise<Settings> {
   return send<Settings>('/api/settings', {
     method: 'PUT',

@@ -62,6 +62,8 @@ So FrostByte does **not** bundle yt-dlp into its own program. Instead:
 - Settings has an "Update downloader" button, and FrostByte checks for a newer yt-dlp on start. It finds the newest version from where GitHub's "latest release" page redirects to, so no API limits apply, and says in Settings when one is out. The update downloads the official program again and checks it against the published checksum, as on first run, rather than using yt-dlp's own `-U`, so both paths share one checked download. It waits while downloads are running (Windows cannot replace a program that is in use), and leaves alone a yt-dlp set with `FROSTBYTE_YTDLP`.
 - People running from source can point FrostByte at their own yt-dlp, ffmpeg and deno instead (`FROSTBYTE_YTDLP`, `FROSTBYTE_FFMPEG`, `FROSTBYTE_DENO`).
 
+FrostByte itself is different: a running program cannot replace its own files, so it only says when a newer one is out (`releases.py`). It asks where `github.com/MattGayheart/frostbyte/releases/latest` redirects, when it starts and then once a day, unless `check_updates` is off in Settings. `/api/health` carries `app.update` (the version, its release page, and whether the person said "Not now" to it, kept as `update_dismissed`) and `app.packaged`, so the notice can say to download the new app or to get the newest code. Updating stays by hand: quit, put the new folder in place, start again. The settings and tools live in the data folder, so nothing is lost.
+
 All contact with yt-dlp and ffmpeg goes through one small module on the server, so the rest of the code never builds command lines itself.
 
 ### The browser builds the plan, the server carries it out
@@ -156,6 +158,7 @@ frostbyte/
       library.py      the record of saved files (SQLite), and files already in the way
       folders.py      Show in folder, and the folder browser for save locations
       browsers.py     the browsers FrostByte can sign in to sites through (--cookies-from-browser)
+      releases.py     whether a newer FrostByte is out, from its GitHub releases
       network.py      phones on the home network: addresses, QR code, PIN, extra listeners
       firewall.py     Windows Firewall: the check, the allow rule and a private home network
       memory.py       the last setup and save locations (JSON files)

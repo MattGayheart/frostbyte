@@ -13,6 +13,8 @@ export interface HealthState {
   /** True while helper tools are downloading. */
   fetching: boolean
   check: () => void
+  /** Ask again without showing "checking", for small changes such as "Not now". */
+  refresh: () => void
   getTools: () => void
   /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start, or null. */
   update: () => Promise<string | null>
@@ -67,6 +69,7 @@ export function useHealth(): HealthState {
     checking,
     fetching,
     check: useCallback(() => void run(getHealth), [run]),
+    refresh: useCallback(() => void run(getHealth, true), [run]),
     getTools: useCallback(() => void run(fetchTools), [run]),
     update: useCallback(async () => {
       try {

@@ -217,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     listeners.set_starter(_listener_starter(app, port))
     # Sites change often and yt-dlp keeps up, so see whether a newer one is out.
     app.state.fetcher.check_latest()
+    # And whether a newer FrostByte is out: now, then once a day, unless turned off in Settings.
+    app.state.update_check.start(lambda: store.load_settings()["check_updates"])
     # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.
     atexit.register(app.state.queue.shutdown)
     server = uvicorn.Server(_config(app, host, port))

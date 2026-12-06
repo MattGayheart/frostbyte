@@ -1,6 +1,6 @@
 [project]
 name = "frostbyte"
-version = "0.3.0"
+version = "0.3.1"
 description = "A friendly web UI for yt-dlp. This is the server that runs on the computer where files are saved."
 requires-python = ">=3.12"
 dependencies = [

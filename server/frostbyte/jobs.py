@@ -47,6 +47,8 @@ RETRY_WAITS: dict[str, tuple[float, ...]] = {
 
 # A short rest between one download and the next.
 GAP_SECONDS = 3.0
+# How often a held queue looks again whether the helper tools are back.
+HELD_WAIT = 1.0
 
 
 @dataclass
@@ -115,6 +117,8 @@ class Queue:
         self._counter = itertools.count(1)
         self._clock: Callable[[], float] = time.time
         self._rest_until = 0.0  # the short rest between downloads
+        # While this says so, no download starts: a helper tool is being replaced.
+        self.held: Callable[[], bool] = lambda: False
         self.version = 0
         self._load()
         self._thread: threading.Thread | None = None
@@ -264,6 +268,8 @@ class Queue:
         waiting = [job for job in self._jobs if job.state == "waiting"]
         if not waiting:
             return None, None
+        if self.held():
+            return None, HELD_WAIT
         # A paused download holds up the whole queue: the site that asked for a
         # rest, or the connection that dropped, would stop the others too.
         until = max([self._rest_until, *(job.retry_at for job in waiting if job.retry_at is not None)])
@@ -418,6 +424,11 @@ class Queue:
         with self._lock:
             if self._current is not None:
                 self._current.cancel()
+
+    def running(self) -> bool:
+        """True while a download is running (yt-dlp or ffmpeg is in use)."""
+        with self._lock:
+            return any(job.state in ("downloading", "finishing") for job in self._jobs)
 
     def busy(self) -> bool:
         """True while a download is running or waiting to start."""

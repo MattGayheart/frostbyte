@@ -132,7 +132,9 @@ Opened from the header.
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
 - **Port**.
 - **New versions:** "Tell me when a new FrostByte is out", on at first. FrostByte looks once a day, and when a newer one is out, a notice at the top of the page on the computer says so: "FrostByte 0.6.0 is out", how to put it in place (or, running from the source code, to get the newest code), "See what's new and download" (the release page) and "Not now", which hides that version until a newer one comes out. Phones see the setting but not the notice, since only the computer can update.
-- The **helper tools**: yt-dlp (with Update downloader), ffmpeg and deno, each with its version.
+- The **helper tools**: yt-dlp, ffmpeg and deno, each with its version.
+  - **Keep helper tools up to date**, on at first: FrostByte looks once a day and fetches newer ones by itself while nothing is downloading (no download starts until it is done). yt-dlp and deno go by their latest release; ffmpeg, built every day with no version to compare, is fetched again once FrostByte's copy is 30 days old and a different build is out.
+  - **Update helper tools** looks again at once and fetches whichever are behind. A line for each tool says when a newer one is out, how the fetch is going, and "Updated deno to 2.9.8." when done. Copies the person set up themselves are left alone, and say so. While a download is running it asks to wait.
 - **Clear what FrostByte keeps**, last. A tick box for each kind, with what is kept now and what clearing it does, then one **Clear** button that asks once more ("This cannot be undone"). Saved files are never deleted, only FrostByte's own records. A kind with nothing kept is off and says "Nothing kept."; "Tick everything" ticks all the rest.
   - **Download history:** the finished and failed downloads on the list. Waiting and running ones stay.
   - **Record of saved files:** behind "Saved before". FrostByte then cannot warn about a link already saved.

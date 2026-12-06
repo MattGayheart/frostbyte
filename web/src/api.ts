@@ -110,6 +110,8 @@ export interface Settings {
   browsers: SigninBrowser[]
   /** Look for a newer FrostByte once a day. */
   check_updates: boolean
+  /** Fetch newer helper tools by themselves, while nothing is downloading. */
+  auto_update_tools: boolean
   /** The port FrostByte is answering on right now. */
   running_port: number
   default_port: number
@@ -127,6 +129,7 @@ export function saveSettings(change: {
   theme?: 'color' | 'mono'
   signin_browser?: string | null
   check_updates?: boolean
+  auto_update_tools?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string
 }): Promise<Settings> {

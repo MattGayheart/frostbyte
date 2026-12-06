@@ -39,6 +39,15 @@ class FakeThread:
             FakeThread.jobs.append(self.job)
 
 
+@pytest.fixture(autouse=True)
+def stay_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """main() looks for newer helper tools and a newer FrostByte; never online in tests."""
+    from frostbyte import releases, tools
+
+    monkeypatch.setattr(tools.Fetcher, "keep_up_to_date", lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(releases.UpdateCheck, "start", lambda self, *args, **kwargs: None)
+
+
 @pytest.fixture
 def fake_start(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeThread.jobs = []
@@ -118,12 +127,11 @@ class StartedServer(FakeServer):
 
 
 def test_with_the_tray_the_server_runs_behind_the_icon_until_quit(monkeypatch):
-    from frostbyte import tools, tray
+    from frostbyte import tray
 
     shown: list[tuple] = []
     monkeypatch.setattr(entry.uvicorn, "Server", StartedServer)
     monkeypatch.setattr(entry, "_port_is_free", lambda port: True)
-    monkeypatch.setattr(tools.Fetcher, "check_latest", lambda self: None)
     monkeypatch.setattr(tray, "run", lambda *args: shown.append(args))
     monkeypatch.delenv(entry.PORT_ENV, raising=False)
 

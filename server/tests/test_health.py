@@ -147,13 +147,13 @@ def test_version_matches_pyproject():
 class StubFetcher(tools.Fetcher):
     """Knows the newest version without going online, and records update requests."""
 
-    def __init__(self, latest: str | None = None, busy: bool = False) -> None:
+    def __init__(self, latest: str | None = None, busy: bool = False, deno: str | None = None) -> None:
         super().__init__()
-        self._latest = latest
+        self._latest = {tools.YTDLP: latest, tools.DENO: deno}
         self.updates = 0
         self._busy = busy
 
-    def update(self) -> bool:
+    def update(self, keys=None) -> bool:
         self.updates += 1
         return not self._busy
 
@@ -178,14 +178,25 @@ def test_update_downloader_starts_an_update(installed, no_web: Path):
 
 def test_update_downloader_waits_for_downloads_to_finish(installed, no_web: Path):
     class Busy:
-        def busy(self) -> bool:
+        held = None
+
+        def running(self) -> bool:
             return True
 
     fetcher = StubFetcher("2026.12.01")
     response = client_for(create_app(web_dir=no_web, fetcher=fetcher, queue=Busy())).post("/api/tools/update")  # type: ignore[arg-type]
     assert response.status_code == 409
-    assert response.json()["detail"] == "Wait for the downloads to finish, then update yt-dlp."
+    assert response.json()["detail"] == "Wait for the download to finish, then update the helper tools."
     assert fetcher.updates == 0
+
+
+def test_health_says_when_newer_deno_and_ffmpeg_are_out(installed, no_web: Path, monkeypatch):
+    fetcher = StubFetcher("2026.11.23", deno="9.0.0")
+    monkeypatch.setattr(fetcher, "ffmpeg_due", lambda: True)
+    report = client_for(create_app(web_dir=no_web, fetcher=fetcher)).get("/api/health").json()["tools"]
+    assert report["ytdlp"]["update_available"] is False
+    assert (report["deno"]["latest"], report["deno"]["update_available"]) == ("9.0.0", True)
+    assert (report["ffmpeg"]["latest"], report["ffmpeg"]["update_available"]) == (None, True)
 
 
 def test_update_downloader_leaves_a_custom_yt_dlp_alone(installed, no_web: Path, monkeypatch, fake_run):
@@ -196,6 +207,15 @@ def test_update_downloader_leaves_a_custom_yt_dlp_alone(installed, no_web: Path,
     fetcher = StubFetcher("2026.12.01")
     client = client_for(create_app(web_dir=no_web, fetcher=fetcher))
     assert client.get("/api/health").json()["tools"]["ytdlp"]["update_available"] is False
-    response = client.post("/api/tools/update")
+    # The other tools are FrostByte's own, so they can still be updated.
+    assert client.post("/api/tools/update").status_code == 202
+
+
+def test_update_is_refused_when_every_tool_is_the_persons_own(installed, no_web: Path, monkeypatch):
+    for key, path in installed.items():
+        monkeypatch.setenv(tools.TOOLS[key].env, str(path))
+    fetcher = StubFetcher("2026.12.01")
+    response = client_for(create_app(web_dir=no_web, fetcher=fetcher)).post("/api/tools/update")
     assert response.status_code == 409
-    assert "FROSTBYTE_YTDLP" in response.json()["detail"]
+    assert response.json()["detail"] == "FrostByte is using your own copies of the helper tools. Update those yourself."
+    assert fetcher.updates == 0

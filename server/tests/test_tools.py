@@ -6,7 +6,9 @@ from __future__ import annotations
 import hashlib
 import io
 import tarfile
+import os
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -424,8 +426,10 @@ def test_install_ffmpeg_unpacks_only_what_is_needed(monkeypatch, isolated: Path,
     assert tools.exe_name("ffplay") not in kept
     assert "ffmpeg.html" not in kept
     assert phases[0] == "downloading" and phases[-1] == "unpacking"
-    # Nothing is left lying around, and nothing landed outside the ffmpeg folder.
-    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg"}
+    # Nothing is left lying around, and nothing landed outside the ffmpeg folder
+    # except the note of what was fetched and when.
+    assert {path.name for path in (isolated / "tools").iterdir()} == {"ffmpeg", "installed.json"}
+    assert tools.installed_record(tools.FFMPEG)["sha256"] == hashlib.sha256(files[tools.FFMPEG_RELEASE + asset]).hexdigest()
     if asset.endswith(".zip"):
         assert kept == {
             tools.exe_name("ffmpeg"), tools.exe_name("ffprobe"),
@@ -499,7 +503,7 @@ def test_install_deno_puts_the_checked_program_in_the_tools_folder(monkeypatch, 
     assert dest.read_bytes() == b"deno program"
     assert phases[0] == "downloading" and phases[-1] == "unpacking"
     assert tools.find(tools.DENO) == tools.Found(dest, "app")
-    assert {path.name for path in (isolated / "tools").iterdir()} == {dest.name}
+    assert {path.name for path in (isolated / "tools").iterdir()} == {dest.name, "installed.json"}
 
 
 def test_install_deno_refuses_a_download_that_does_not_match_its_checksum(monkeypatch, isolated: Path):
@@ -676,3 +680,121 @@ def test_updating_when_already_up_to_date_downloads_nothing(installed, ytdlp_rel
     assert progress["state"] == "done"
     assert progress["note"] == "yt-dlp is up to date (2026.11.23)."
     assert all("SHA2-256SUMS" not in url for client in clients for url in client.requested)
+
+
+# --------------------------------------------------------------------------
+# Keeping all three up to date
+# --------------------------------------------------------------------------
+
+DAY = 24 * 60 * 60
+
+
+def redirects(pages: dict[str, str], files: dict[str, bytes] | None = None) -> httpx.Client:
+    """A release site where each "latest" page redirects to a tag, and files can be downloaded."""
+    files = dict(files or {})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url in pages:
+            return httpx.Response(302, headers={"Location": f"{url.rsplit('/latest', 1)[0]}/tag/{pages[url]}"})
+        if "/releases/tag/" in url:
+            return httpx.Response(200)
+        if url in files:
+            return httpx.Response(200, content=files[url])
+        return httpx.Response(404)
+
+    return httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+
+
+def test_the_latest_deno_is_read_from_the_release_address():
+    with redirects({tools.DENO_LATEST: "v2.6.1"}) as client:
+        assert tools.latest_deno(client) == "2.6.1"
+    with redirects({tools.DENO_LATEST: "nightly"}) as client:
+        assert tools.latest_deno(client) is None
+
+
+def test_the_published_ffmpeg_build_is_read_from_its_checksums(monkeypatch):
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    with redirects({}, {tools.FFMPEG_RELEASE + tools.FFMPEG_CHECKSUMS: sha256_line("ffmpeg-test.zip", b"build")}) as client:
+        assert tools.ffmpeg_published(client) == hashlib.sha256(b"build").hexdigest()
+    with redirects({}) as client:
+        assert tools.ffmpeg_published(client) is None
+
+
+def test_ffmpeg_is_fetched_again_only_when_old_and_changed(installed):
+    now = 1_000 * DAY
+    tools.record_install(tools.FFMPEG, "a" * 64, when=now - 10 * DAY)
+    assert not tools.ffmpeg_due("b" * 64, now)  # only ten days old
+    tools.record_install(tools.FFMPEG, "a" * 64, when=now - 40 * DAY)
+    assert tools.ffmpeg_due("b" * 64, now)
+    assert not tools.ffmpeg_due("a" * 64, now)  # the same build is still the newest
+    assert not tools.ffmpeg_due(None, now)  # could not ask
+
+
+def test_an_ffmpeg_fetched_before_records_were_kept_goes_by_its_date(installed):
+    old = time.time() - 40 * DAY
+    os.utime(installed[tools.FFMPEG], (old, old))
+    assert tools.ffmpeg_due("b" * 64)
+    os.utime(installed[tools.FFMPEG], None)
+    assert not tools.ffmpeg_due("b" * 64)
+
+
+def test_an_ffmpeg_that_is_not_frostbytes_own_is_left_alone(installed, monkeypatch):
+    monkeypatch.setenv("FROSTBYTE_FFMPEG", str(installed[tools.FFMPEG]))
+    tools.record_install(tools.FFMPEG, "a" * 64, when=0)
+    assert not tools.ffmpeg_due("b" * 64)
+
+
+def test_updating_fetches_every_tool_that_is_out_of_date(installed, fake_run: FakeRun, monkeypatch):
+    fetched: list[str] = []
+
+    def fake_installer(key: str, new_output: str):
+        def install(client, progress=None):
+            fetched.append(key)
+            tools.app_path(key).write_bytes(b"a newer program")  # a new file, as a real install leaves
+            fake_run.set(tools.app_path(key), new_output)
+            return tools.app_path(key)
+
+        return install
+
+    monkeypatch.setitem(tools._INSTALLERS, tools.YTDLP, fake_installer(tools.YTDLP, "2026.11.23\n"))
+    monkeypatch.setitem(tools._INSTALLERS, tools.DENO, fake_installer(tools.DENO, "deno 2.6.1 (stable)\n"))
+    monkeypatch.setitem(tools._INSTALLERS, tools.FFMPEG, fake_installer(tools.FFMPEG, "ffmpeg version N-1 x\n"))
+    monkeypatch.setattr(tools, "ffmpeg_asset", lambda *a: "ffmpeg-test.zip")
+    tools.record_install(tools.FFMPEG, "a" * 64, when=time.time() - 40 * DAY)
+    pages = {tools.YTDLP_LATEST: "2026.11.23", tools.DENO_LATEST: "v2.6.1"}
+    files = {tools.FFMPEG_RELEASE + tools.FFMPEG_CHECKSUMS: sha256_line("ffmpeg-test.zip", b"new build")}
+    fetcher = tools.Fetcher(client_factory=lambda: redirects(pages, files))
+
+    assert fetcher.update()
+    fetcher.wait(10)
+    snapshot = fetcher.snapshot()
+    assert fetched == [tools.FFMPEG, tools.DENO]  # yt-dlp was already the newest
+    assert snapshot[tools.YTDLP]["note"] == "yt-dlp is up to date (2026.11.23)."
+    assert snapshot[tools.DENO]["note"] == "Updated deno to 2.6.1."
+    assert snapshot[tools.FFMPEG]["note"] == "Updated ffmpeg."
+
+
+def test_keeping_up_to_date_waits_for_downloads_and_follows_the_setting(installed, monkeypatch):
+    fetcher = tools.Fetcher(client_factory=lambda: redirects({tools.DENO_LATEST: "v9.0.0"}))
+    updates: list[list[str]] = []
+    monkeypatch.setattr(fetcher, "update", lambda keys=None: updates.append(list(keys or [])) or True)
+    state = {"automatic": False, "idle": False}
+    thread = fetcher.keep_up_to_date(lambda: state["automatic"], lambda: state["idle"], every=0.01, soon=0.01)
+    try:
+        time.sleep(0.3)
+        assert fetcher.latest_version(tools.DENO) == "9.0.0"  # it still looks, to say a newer one is out
+        assert updates == []  # but leaves it, with the setting off
+        state["automatic"] = True
+        time.sleep(0.3)
+        assert updates == []  # a download is running
+        state["idle"] = True
+        for _ in range(300):
+            if updates:
+                break
+            time.sleep(0.01)
+        assert updates[0] == [tools.DENO]
+    finally:
+        fetcher.stop()
+        thread.join(5)
+    assert not thread.is_alive()

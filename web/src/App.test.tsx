@@ -62,6 +62,7 @@ const SETTINGS: Settings = {
   theme: 'color',
   signin_browser: null,
   check_updates: true,
+  auto_update_tools: true,
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
     { key: 'chrome', name: 'Chrome', found: true, easy: false },
@@ -2003,31 +2004,53 @@ describe('on a phone', () => {
   })
 })
 
-describe('updating the downloader', () => {
-  it('says when a newer yt-dlp is out and updates it from Settings', async () => {
+describe('updating the helper tools', () => {
+  it('says which newer tools are out and updates them from Settings', async () => {
     const outdated: Health = {
       ...READY,
-      tools: { ...READY.tools, ytdlp: { ...READY.tools.ytdlp, latest: '2026.12.01', update_available: true } },
+      tools: {
+        ytdlp: { ...READY.tools.ytdlp, latest: '2026.12.01', update_available: true },
+        ffmpeg: { ...READY.tools.ffmpeg, update_available: true },
+        deno: { ...READY.tools.deno, latest: '2.6.1', update_available: true },
+      },
     }
     const fetchMock = serverAnswers(outdated)
     const user = userEvent.setup()
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(await screen.findByText('A newer yt-dlp is out: 2026.12.01.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Update downloader' }))
+    expect(screen.getByText('A newer ffmpeg build is out.')).toBeTruthy()
+    expect(screen.getByText('A newer deno is out: 2.6.1.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Update helper tools' }))
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/update', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('keeps them up to date by itself unless turned off', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Keep helper tools up to date' })
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    await user.click(toggle)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"auto_update_tools":false}' }))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
   })
 
   it('explains when it cannot update now', async () => {
     const fetchMock = serverAnswers(READY)
     const fallback = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (path: string, init?: RequestInit) =>
-      path === '/api/tools/update' ? json({ detail: 'Wait for the downloads to finish, then update yt-dlp.' }, 409) : fallback(path, init),
+      path === '/api/tools/update'
+        ? json({ detail: 'Wait for the download to finish, then update the helper tools.' }, 409)
+        : fallback(path, init),
     )
     const user = userEvent.setup()
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-    await user.click(await screen.findByRole('button', { name: 'Update downloader' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Wait for the downloads to finish, then update yt-dlp.')
+    await user.click(await screen.findByRole('button', { name: 'Update helper tools' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Wait for the download to finish, then update the helper tools.',
+    )
   })
 })

@@ -22,11 +22,19 @@ Where the downloads come from:
 
 Every download is checked against the SHA-256 published with the release
 before it is put in place.
+
+Keeping them up to date: once a day FrostByte looks for a newer yt-dlp and deno
+(their latest release's version) and a newer ffmpeg build. ffmpeg is built
+every day and has no version to compare, so FrostByte only fetches it again
+once its copy is FFMPEG_REFRESH_DAYS old and a different build is out. With
+"Keep helper tools up to date" on, the newer ones are fetched while nothing is
+downloading; otherwise Settings says they are out.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import re
@@ -34,6 +42,7 @@ import shutil
 import subprocess
 import tarfile
 import threading
+import time
 import zipfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -56,6 +65,13 @@ FFMPEG_CHECKSUMS = "checksums.sha256"
 # Each deno download has its own checksum file beside it: <file name>.sha256sum
 DENO_RELEASE = "https://github.com/denoland/deno/releases/latest/download/"
 DENO_CHECKSUM_SUFFIX = ".sha256sum"
+DENO_LATEST = "https://github.com/denoland/deno/releases/latest"
+
+# ffmpeg builds change every day, but an older one works just as well, so it is
+# only fetched again once FrostByte's copy is this old.
+FFMPEG_REFRESH_DAYS = 30
+CHECK_EVERY = 24 * 60 * 60  # seconds: look for newer tools once a day
+RETRY_SOON = 15 * 60  # seconds: try again this soon when an update had to wait for downloads
 
 # Stops a console window flashing up on Windows each time a tool is run.
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -366,6 +382,39 @@ def parse_single_checksum(text: str) -> str | None:
     return match.group(0).lower() if match else None
 
 
+# --------------------------------------------------------------------------
+# What was installed
+# --------------------------------------------------------------------------
+
+
+def _installed_path() -> Path:
+    return paths.tools_dir() / "installed.json"
+
+
+def _installed() -> dict:
+    try:
+        data = json.loads(_installed_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def installed_record(key: str) -> dict | None:
+    """When FrostByte last fetched a tool, and the SHA-256 of what it downloaded."""
+    record = _installed().get(key)
+    return record if isinstance(record, dict) else None
+
+
+def record_install(key: str, sha256: str, when: float | None = None) -> None:
+    data = _installed()
+    data[key] = {"sha256": sha256, "at": time.time() if when is None else when}
+    try:
+        _installed_path().parent.mkdir(parents=True, exist_ok=True)
+        _installed_path().write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass  # only used to tell when ffmpeg is due again; age falls back to the file's date
+
+
 def _download_checked(
     client: httpx.Client,
     program: str,
@@ -376,8 +425,8 @@ def _download_checked(
     progress: Progress | None,
     *,
     single: bool = False,
-) -> None:
-    """Download release/asset to dest and make sure it matches the published SHA-256.
+) -> str:
+    """Download release/asset to dest and make sure it matches the published SHA-256, which it returns.
 
     ``checksums`` is the file that lists the SHA-256 of every download, or, with
     ``single``, the file that holds just this download's.
@@ -426,6 +475,7 @@ def _download_checked(
             f"The {program} download did not arrive intact, so it was not installed. Try again.",
             f"SHA-256 of {asset} was {digest.hexdigest()}, expected {expected}",
         )
+    return expected
 
 
 def install_ytdlp(client: httpx.Client, progress: Progress | None = None) -> Path:
@@ -435,10 +485,11 @@ def install_ytdlp(client: httpx.Client, progress: Progress | None = None) -> Pat
         raise ToolError(_manual_install_help(YTDLP))
     dest = app_path(YTDLP)
     part = dest.with_name(dest.name + ".part")
-    _download_checked(client, "yt-dlp", YTDLP_RELEASE, asset, YTDLP_CHECKSUMS, part, progress)
+    sha = _download_checked(client, "yt-dlp", YTDLP_RELEASE, asset, YTDLP_CHECKSUMS, part, progress)
     try:
         part.chmod(0o755)
         os.replace(part, dest)
+        record_install(YTDLP, sha)
     except OSError as error:
         part.unlink(missing_ok=True)
         raise ToolError(
@@ -498,7 +549,7 @@ def install_ffmpeg(client: httpx.Client, progress: Progress | None = None) -> Pa
     folder = dest.parent
     archive = folder.with_name("ffmpeg-download.part")
     staging = folder.with_name("ffmpeg.new")
-    _download_checked(client, "ffmpeg", FFMPEG_RELEASE, asset, FFMPEG_CHECKSUMS, archive, progress)
+    sha = _download_checked(client, "ffmpeg", FFMPEG_RELEASE, asset, FFMPEG_CHECKSUMS, archive, progress)
     try:
         if progress:
             progress("unpacking", 0, 0)
@@ -512,6 +563,7 @@ def install_ffmpeg(client: httpx.Client, progress: Progress | None = None) -> Pa
         if folder.exists():
             shutil.rmtree(folder)
         os.replace(staging, folder)
+        record_install(FFMPEG, sha)
     except (OSError, zipfile.BadZipFile, tarfile.TarError) as error:
         raise ToolError(
             "FrostByte could not unpack ffmpeg. If a download is running, "
@@ -532,7 +584,7 @@ def install_deno(client: httpx.Client, progress: Progress | None = None) -> Path
     dest = app_path(DENO)
     archive = dest.with_name("deno-download.part")
     part = dest.with_name(dest.name + ".part")
-    _download_checked(
+    sha = _download_checked(
         client, "deno", DENO_RELEASE, asset, asset + DENO_CHECKSUM_SUFFIX, archive, progress, single=True
     )
     try:
@@ -554,6 +606,7 @@ def install_deno(client: httpx.Client, progress: Progress | None = None) -> Path
                 shutil.copyfileobj(source, out)
         part.chmod(0o755)
         os.replace(part, dest)
+        record_install(DENO, sha)
     except (OSError, zipfile.BadZipFile) as error:
         raise ToolError(
             "FrostByte could not unpack deno. If a download or a lookup is running, "
@@ -587,15 +640,63 @@ def is_newer(candidate: str, current: str) -> bool:
     return version_key(candidate) > version_key(current)
 
 
-def latest_ytdlp(client: httpx.Client) -> str | None:
-    """The newest yt-dlp version published, or None when it cannot be found out."""
+def _latest_tag(client: httpx.Client, latest_page: str) -> str | None:
+    """The tag GitHub's "latest release" page redirects to, without the API and its rate limit."""
     try:
-        response = client.head(YTDLP_LATEST)
+        response = client.head(latest_page)
         response.raise_for_status()
     except httpx.HTTPError:
         return None
-    tag = response.url.path.rstrip("/").rsplit("/", 1)[-1]
+    return response.url.path.rstrip("/").rsplit("/", 1)[-1]
+
+
+def latest_ytdlp(client: httpx.Client) -> str | None:
+    """The newest yt-dlp version published, or None when it cannot be found out."""
+    tag = _latest_tag(client, YTDLP_LATEST) or ""
     return tag if re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?", tag) else None
+
+
+def latest_deno(client: httpx.Client) -> str | None:
+    """The newest deno version published, such as 2.6.0, or None when it cannot be found out."""
+    found = re.fullmatch(r"v?(\d+\.\d+\.\d+)", _latest_tag(client, DENO_LATEST) or "")
+    return found.group(1) if found else None
+
+
+def ffmpeg_published(client: httpx.Client) -> str | None:
+    """The SHA-256 of the ffmpeg build published today for this computer, or None."""
+    asset = ffmpeg_asset()
+    if not asset:
+        return None
+    try:
+        response = client.get(FFMPEG_RELEASE + FFMPEG_CHECKSUMS)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        return None
+    return parse_checksums(response.text).get(asset)
+
+
+def ffmpeg_due(published: str | None, now: float | None = None) -> bool:
+    """True when FrostByte's own ffmpeg is FFMPEG_REFRESH_DAYS old and a different build is out."""
+    if not published:
+        return False
+    found = find(FFMPEG)
+    if found is None or found.source != "app":
+        return False
+    record = installed_record(FFMPEG)
+    try:
+        fetched = float(record["at"]) if record else found.path.stat().st_mtime
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+    if (time.time() if now is None else now) - fetched < FFMPEG_REFRESH_DAYS * 24 * 60 * 60:
+        return False
+    return not record or record.get("sha256") != published
+
+
+def _up_to_date(key: str, version: str | None) -> str:
+    program = TOOLS[key].program
+    if key == FFMPEG or not version:
+        return f"{program} is up to date."
+    return f"{program} is up to date ({version})."
 
 
 def _idle() -> dict:
@@ -603,7 +704,7 @@ def _idle() -> dict:
 
 
 class Fetcher:
-    """Downloads whichever tools are missing, one after the other, off the main thread.
+    """Downloads whichever tools are missing or out of date, one after the other, off the main thread.
 
     ``snapshot()`` says how far each one has got, so the web screens can show it.
     Each tool is in one of these states: idle, waiting, downloading, unpacking,
@@ -615,57 +716,147 @@ class Fetcher:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._progress: dict[str, dict] = {key: _idle() for key in TOOLS}
-        self._latest: str | None = None
+        # The newest version published, once checked: yt-dlp's and deno's.
+        self._latest: dict[str, str | None] = {YTDLP: None, DENO: None}
+        # The SHA-256 of the ffmpeg build published now, once checked (ffmpeg has no version).
+        self._ffmpeg_published: str | None = None
+        self._wake = threading.Event()
+        self._stopped = threading.Event()
 
     @property
     def latest(self) -> str | None:
         """The newest yt-dlp version published, once it has been checked."""
-        return self._latest
+        return self._latest[YTDLP]
+
+    def latest_version(self, key: str) -> str | None:
+        """The newest version of a tool published, once checked. Always None for ffmpeg."""
+        return self._latest.get(key)
+
+    def _check(self, client: httpx.Client) -> None:
+        """Ask what the newest of each tool is. Being offline keeps the last answers."""
+        for key, latest in ((YTDLP, latest_ytdlp), (DENO, latest_deno)):
+            found = latest(client)
+            if found:
+                self._latest[key] = found
+        published = ffmpeg_published(client)
+        if published:
+            self._ffmpeg_published = published
+
+    def _check_quietly(self) -> None:
+        try:
+            with self._client_factory() as client:
+                self._check(client)
+        except Exception:  # noqa: BLE001 - being offline must never stop FrostByte
+            pass
 
     def check_latest(self) -> None:
-        """Find out, in the background, whether a newer yt-dlp is out. Done when FrostByte starts."""
+        """Find out, in the background, whether newer tools are out."""
+        threading.Thread(target=self._check_quietly, name="frostbyte-update-check", daemon=True).start()
 
-        def check() -> None:
-            try:
-                with self._client_factory() as client:
-                    found = latest_ytdlp(client)
-            except Exception:  # noqa: BLE001 - being offline must never stop FrostByte
-                found = None
-            if found:
-                self._latest = found
+    def ffmpeg_due(self) -> bool:
+        """True when FrostByte's own ffmpeg is old enough, and a different build is out, to fetch again."""
+        return ffmpeg_due(self._ffmpeg_published)
 
-        threading.Thread(target=check, name="frostbyte-update-check", daemon=True).start()
+    def newer(self, key: str) -> bool:
+        """True when a newer copy of FrostByte's own tool is out (never for a custom or system one)."""
+        if key == FFMPEG:
+            return self.ffmpeg_due()
+        latest = self._latest.get(key)
+        current = status(key)
+        return bool(latest and current.source == "app" and current.version and is_newer(latest, current.version))
 
-    def update(self) -> bool:
-        """Fetch the newest yt-dlp, even though one is installed. False if a fetch is already running."""
+    def outdated(self) -> list[str]:
+        """FrostByte's own tools that have a newer copy out, as last checked."""
+        return [key for key in TOOLS if self.newer(key)]
+
+    def update(self, keys: list[str] | None = None) -> bool:
+        """Look again and fetch whichever tools are out of date. False if a fetch is already running.
+
+        With no keys, every tool: yt-dlp is also fetched when FrostByte has no
+        copy of its own yet (one on PATH, say), as "Update helper tools" always did.
+        """
+        wanted = list(keys) if keys is not None else list(TOOLS)
         with self._lock:
             if self.running:
                 return False
             for key in TOOLS:
                 self._progress[key] = _idle()
-            self._progress[YTDLP]["state"] = "waiting"
-            self._thread = threading.Thread(target=self._update, name="frostbyte-update", daemon=True)
+            for key in wanted:
+                self._progress[key]["state"] = "waiting"
+            self._thread = threading.Thread(target=self._update, args=(wanted,), name="frostbyte-update", daemon=True)
             self._thread.start()
             return True
 
-    def _update(self) -> None:
-        current = status(YTDLP)
-        try:
-            with self._client_factory() as client:
-                newest = latest_ytdlp(client)
-        except Exception:  # noqa: BLE001
-            newest = None
-        if newest:
-            self._latest = newest
-        if newest and current.source == "app" and current.version and not is_newer(newest, current.version):
-            self._set(YTDLP, state="done", note=f"yt-dlp is up to date ({current.version}).")
+    def _update(self, wanted: list[str]) -> None:
+        before = {key: status(key) for key in wanted}
+        self._check_quietly()
+        fetch: list[str] = []
+        for key in wanted:
+            current = before[key]
+            if current.source == "custom":
+                self._set(key, state="idle")  # the person keeps that copy up to date themselves
+            elif key == YTDLP and current.source != "app":
+                fetch.append(key)  # FrostByte's own copy, in place of one on PATH (or none)
+            elif current.state == "missing" and download_asset(key):
+                fetch.append(key)
+            elif current.source == "system":
+                self._set(key, state="idle")
+            elif self.newer(key):
+                fetch.append(key)
+            else:
+                self._set(key, state="done", note=_up_to_date(key, current.version))
+        if not fetch:
             return
-        self._run([YTDLP])
-        if self.snapshot()[YTDLP]["state"] == "done":
-            version = status(YTDLP).version
-            if version and (not self._latest or is_newer(version, self._latest)):
-                self._latest = version
-            self._set(YTDLP, note=f"Updated yt-dlp to {version}." if version else None)
+        self._run(fetch)
+        for key in fetch:
+            if self.snapshot()[key]["state"] != "done":
+                continue
+            version = status(key).version
+            if key in self._latest and version and (not self._latest[key] or is_newer(version, self._latest[key])):
+                self._latest[key] = version
+            program = TOOLS[key].program
+            self._set(key, note=f"Updated {program} to {version}." if version and key != FFMPEG else f"Updated {program}.")
+
+    def keep_up_to_date(
+        self,
+        automatic: Callable[[], bool],
+        idle: Callable[[], bool],
+        every: float = CHECK_EVERY,
+        soon: float = RETRY_SOON,
+    ) -> threading.Thread:
+        """Look for newer tools now and then once a day, in the background.
+
+        When `automatic()` (the "Keep helper tools up to date" setting) says so,
+        the out-of-date ones are fetched, but only while `idle()`: a running
+        download keeps using its yt-dlp, and Windows cannot replace a program
+        that is in use. If it has to wait, it tries again `soon`.
+        """
+
+        def run() -> None:
+            check = True
+            while not self._stopped.is_set():
+                if check:
+                    self._check_quietly()
+                pending = automatic() and bool(self.outdated())
+                if pending and idle() and not self.running:
+                    self.update(self.outdated())
+                    pending = False
+                check = not pending
+                self._wake.wait(soon if pending else every)
+                self._wake.clear()
+
+        thread = threading.Thread(target=run, name="frostbyte-keep-tools", daemon=True)
+        thread.start()
+        return thread
+
+    def check_soon(self) -> None:
+        """Look again without waiting for the day to pass, for when keeping up to date is turned on."""
+        self._wake.set()
+
+    def stop(self) -> None:
+        """End keep_up_to_date's checks."""
+        self._stopped.set()
+        self._wake.set()
 
     def snapshot(self) -> dict[str, dict]:
         with self._lock:

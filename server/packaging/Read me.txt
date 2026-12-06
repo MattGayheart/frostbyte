@@ -13,7 +13,8 @@ The first time:
   code-signed. Choose More info, then Run anyway.
 - FrostByte fetches the three helper tools it needs, yt-dlp, ffmpeg and
   deno (about 160 MB). Press "Get the helper tools" and wait for all three
-  to say Ready.
+  to say Ready. After that it keeps them up to date by itself, while
+  nothing is downloading. You can turn that off in Settings.
 
 Keep this folder together: FrostByte.exe needs the _internal folder next to
 it. You can put the folder anywhere, for example in Documents.

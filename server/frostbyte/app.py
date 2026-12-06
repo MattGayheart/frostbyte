@@ -80,16 +80,17 @@ def health_report(fetcher: tools.Fetcher, here: bool = True, update: dict | None
     for key in tools.TOOLS:
         entry = tools.status(key).as_dict()
         entry["download"] = progress[key]
-        entry["latest"] = None
-        entry["update_available"] = False
+        latest = fetcher.latest_version(key)
+        entry["latest"] = latest
+        if key == tools.FFMPEG:
+            entry["update_available"] = fetcher.ffmpeg_due()
+        else:
+            # A yt-dlp on PATH can be swapped for FrostByte's own newer copy; deno only updates its own.
+            replaceable = entry["source"] == "app" or (key == tools.YTDLP and entry["source"] == "system")
+            entry["update_available"] = bool(
+                latest and entry["version"] and replaceable and tools.is_newer(latest, entry["version"])
+            )
         report[key] = entry
-    ytdlp_entry = report[tools.YTDLP]
-    latest = fetcher.latest
-    if latest:
-        ytdlp_entry["latest"] = latest
-        ytdlp_entry["update_available"] = bool(
-            ytdlp_entry["version"] and ytdlp_entry["source"] != "custom" and tools.is_newer(latest, ytdlp_entry["version"])
-        )
     return {
         "app": {"name": paths.APP_NAME, "version": __version__, "packaged": releases.packaged(), "update": update},
         "ready": all(entry["state"] == "ready" for entry in report.values()),
@@ -138,6 +139,8 @@ class SettingsChange(BaseModel):
     signin_browser: str | None = None
     # Look for a newer FrostByte once a day.
     check_updates: bool | None = None
+    # Fetch newer helper tools by itself, while nothing is downloading.
+    auto_update_tools: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
     dismiss_update: str | None = None
 
@@ -199,6 +202,7 @@ def settings_report(running_port: int) -> dict:
         "theme": settings["theme"],
         "signin_browser": settings["signin_browser"],
         "check_updates": settings["check_updates"],
+        "auto_update_tools": settings["auto_update_tools"],
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
         "default_port": store.DEFAULT_PORT,
@@ -232,6 +236,8 @@ def create_app(
     app.state.port = port
     app.state.queue = queue or jobs.Queue()
     app.state.update_check = update_check or releases.UpdateCheck()
+    # No download starts while a helper tool is being replaced.
+    app.state.queue.held = lambda: app.state.fetcher.running
 
     def _health(request: Request) -> dict:
         settings = store.load_settings()
@@ -283,15 +289,14 @@ def create_app(
 
     @app.post("/api/tools/update", status_code=202)
     def update_downloader(request: Request) -> dict:
-        """Fetch the newest yt-dlp into FrostByte's tools folder. Progress shows in /api/health."""
-        current = tools.status(tools.YTDLP)
-        if current.source == "custom":
+        """Fetch whichever helper tools have a newer copy out. Progress shows in /api/health."""
+        if all(tools.status(key).source == "custom" for key in tools.TOOLS):
             raise HTTPException(
                 status_code=409,
-                detail=f"FrostByte is using the yt-dlp set in {tools.TOOLS[tools.YTDLP].env}. Update that copy yourself.",
+                detail="FrostByte is using your own copies of the helper tools. Update those yourself.",
             )
-        if app.state.queue.busy():
-            raise HTTPException(status_code=409, detail="Wait for the downloads to finish, then update yt-dlp.")
+        if app.state.queue.running():
+            raise HTTPException(status_code=409, detail="Wait for the download to finish, then update the helper tools.")
         if not app.state.fetcher.update():
             raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
         return _health(request)
@@ -483,6 +488,11 @@ def create_app(
             if change.signin_browser is not None and change.signin_browser not in browsers.KEYS:
                 raise HTTPException(status_code=422, detail="FrostByte cannot sign in through that browser.")
             store.save_settings({"signin_browser": change.signin_browser})
+        if change.auto_update_tools is not None:
+            _only_here(request)
+            store.save_settings({"auto_update_tools": change.auto_update_tools})
+            if change.auto_update_tools:
+                app.state.fetcher.check_soon()
         if change.check_updates is not None or change.dismiss_update is not None:
             # Only the computer can update FrostByte, so only it is told and asked.
             _only_here(request)

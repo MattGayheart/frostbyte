@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings } from '../api.ts'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { getSettings, isBusy, saveSettings, type DataKind, type Health, type Settings, type ToolStatus } from '../api.ts'
 import { THEMES } from '../theme/theme.ts'
 import type { Memory } from '../useMemory.ts'
 import { ClearData } from './ClearData.tsx'
@@ -10,7 +10,7 @@ import { SigninSetting } from './SigninSetting.tsx'
 interface SettingsPanelProps {
   memory: Memory
   health: Health | null
-  /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start. */
+  /** Fetch whichever helper tools have a newer copy out. Resolves to a reason when it cannot start. */
   onUpdate: () => Promise<string | null>
   /** Ask the server for its status again, after a change it reports on. */
   onHealthChanged: () => void
@@ -63,7 +63,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
-      {health && <HelperTools health={health} onUpdate={onUpdate} />}
+      {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
       <ClearData onCleared={cleared} />
     </section>
   )
@@ -182,15 +182,40 @@ function PortSetting() {
   )
 }
 
-/** The helper tools and their versions, and "Update downloader" for yt-dlp. */
-function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Promise<string | null> }) {
+/** One line about a tool for the helper tools list: fetching it, what an update did, or that a newer one is out. */
+function toolLine(tool: ToolStatus, asked: boolean): { text: string; newer: boolean } | null {
+  const progress = tool.download
+  const percent = progress.total > 0 ? Math.floor((progress.received / progress.total) * 100) : null
+  if (progress.state === 'waiting') return { text: `Checking for a newer ${tool.name}…`, newer: false }
+  if (progress.state === 'downloading') return { text: `Downloading ${tool.name}…${percent !== null ? ` ${percent}%` : ''}`, newer: false }
+  if (progress.state === 'unpacking') return { text: `Unpacking ${tool.name}…`, newer: false }
+  // "Updated ..." shows whoever started it; "up to date" only answers a press of the button.
+  if (progress.state === 'done' && progress.note && (asked || progress.note.startsWith('Updated'))) {
+    return { text: progress.note, newer: false }
+  }
+  if (tool.update_available) {
+    return { text: tool.latest ? `A newer ${tool.name} is out: ${tool.latest}.` : `A newer ${tool.name} build is out.`, newer: true }
+  }
+  return null
+}
+
+/** The helper tools and their versions, "Keep helper tools up to date", and "Update helper tools". */
+function HelperTools({
+  health,
+  onUpdate,
+  onChanged,
+}: {
+  health: Health
+  onUpdate: () => Promise<string | null>
+  /** Ask for the status again: turning the switch on can start an update. */
+  onChanged: () => void
+}) {
   const [problem, setProblem] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
-  const ytdlp = health.tools.ytdlp
-  const progress = ytdlp.download
-  const busy = isBusy(ytdlp)
-  const custom = ytdlp.source === 'custom'
-  const percent = progress.total > 0 ? Math.floor((progress.received / progress.total) * 100) : null
+  const list = [health.tools.ytdlp, health.tools.ffmpeg, health.tools.deno]
+  const busy = list.some(isBusy)
+  const allCustom = list.every((tool) => tool.source === 'custom')
+  const newer = list.some((tool) => tool.update_available)
 
   async function update() {
     setProblem(null)
@@ -198,16 +223,11 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
     setProblem(await onUpdate())
   }
 
-  let line: string | null = null
-  if (busy) line = progress.state === 'waiting' ? 'Checking for a newer yt-dlp…' : `Downloading yt-dlp…${percent !== null ? ` ${percent}%` : ''}`
-  else if (asked && progress.state === 'done' && progress.note) line = progress.note
-  else if (ytdlp.update_available && ytdlp.latest) line = `A newer yt-dlp is out: ${ytdlp.latest}.`
-
   return (
     <>
       <h3 className="panel-label">Helper tools</h3>
       <ul className="tool-list">
-        {[ytdlp, health.tools.ffmpeg, health.tools.deno].map((tool) => (
+        {list.map((tool) => (
           <li key={tool.key}>
             <span className="tool-name">{tool.name}</span>{' '}
             <span className="tool-version">
@@ -218,29 +238,54 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
       </ul>
       <p className="note">
         yt-dlp does the downloading, and deno answers the JavaScript checks YouTube uses. Sites change often and yt-dlp
-        keeps up with them, so if links stop working, update it.
+        keeps up with them, so if links stop working, update them.
       </p>
+      <SettingSwitch
+        id="auto-update-tools"
+        setting="auto_update_tools"
+        title="Keep helper tools up to date"
+        sub="FrostByte looks once a day and fetches newer ones while nothing is downloading."
+        here={health.here}
+        onChanged={() => {
+          // The server looks at once; ask again shortly to see an update it starts.
+          onChanged()
+          setTimeout(onChanged, 1500)
+        }}
+      />
       <div className="field-row">
         <button
           type="button"
-          className={ytdlp.update_available ? 'button button-primary' : 'button button-secondary'}
-          disabled={busy || custom || ytdlp.state === 'missing'}
+          className={newer ? 'button button-primary' : 'button button-secondary'}
+          disabled={busy || allCustom}
           onClick={() => void update()}
         >
-          {busy ? 'Updating…' : 'Update downloader'}
+          {busy ? 'Updating…' : 'Update helper tools'}
         </button>
       </div>
-      {custom && <p className="note">FrostByte is using your own copy of yt-dlp. Update that copy yourself.</p>}
-      {line && (
-        <p className={ytdlp.update_available && !busy && !asked ? 'note tone-warn' : 'note'} role="status">
-          {line}
-        </p>
-      )}
-      {asked && progress.state === 'failed' && progress.error && (
-        <p className="field-problem" role="alert">
-          {progress.error}
-        </p>
-      )}
+      {list.map((tool) => {
+        if (tool.source === 'custom') {
+          return (
+            <p key={tool.key} className="note">
+              FrostByte is using your own copy of {tool.name}. Update that copy yourself.
+            </p>
+          )
+        }
+        const line = toolLine(tool, asked)
+        return (
+          <div key={tool.key}>
+            {line && (
+              <p className={line.newer && !asked ? 'note tone-warn' : 'note'} role="status">
+                {line.text}
+              </p>
+            )}
+            {asked && tool.download.state === 'failed' && tool.download.error && (
+              <p className="field-problem" role="alert">
+                {tool.download.error}
+              </p>
+            )}
+          </div>
+        )
+      })}
       {problem && (
         <p className="field-problem" role="alert">
           {problem}
@@ -252,6 +297,54 @@ function HelperTools({ health, onUpdate }: { health: Health; onUpdate: () => Pro
 
 /** "Tell me when a new FrostByte is out": FrostByte looks once a day, and says so at the top of the page. */
 function NewVersions({ health, onChanged }: { health: Health; onChanged: () => void }) {
+  const update = health.app.update
+  return (
+    <section aria-labelledby="versions-title">
+      <h3 id="versions-title" className="panel-label">
+        New versions
+      </h3>
+      <SettingSwitch
+        id="check-updates"
+        setting="check_updates"
+        title="Tell me when a new FrostByte is out"
+        sub={`FrostByte looks once a day. You have ${health.app.version}.`}
+        here={health.here}
+        onChanged={onChanged}
+        extra={(on) =>
+          on &&
+          update && (
+            <p className="note" role="status">
+              FrostByte {update.version} is out.{' '}
+              <a href={update.url} target="_blank" rel="noreferrer">
+                See what’s new
+              </a>
+            </p>
+          )
+        }
+      />
+    </section>
+  )
+}
+
+/** An on/off setting kept on the computer, which only the computer can change. */
+function SettingSwitch({
+  id,
+  setting,
+  title,
+  sub,
+  here,
+  onChanged,
+  extra,
+}: {
+  id: string
+  setting: 'check_updates' | 'auto_update_tools'
+  title: string
+  sub: string
+  here: boolean
+  onChanged?: () => void
+  /** More to show under the switch, depending on whether it is on. */
+  extra?: (on: boolean) => ReactNode
+}) {
   const [on, setOn] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -259,21 +352,21 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
   useEffect(() => {
     let alive = true
     getSettings()
-      .then((answer) => alive && setOn(answer.check_updates))
+      .then((answer) => alive && setOn(answer[setting]))
       .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
     return () => {
       alive = false
     }
-  }, [])
+  }, [setting])
 
   async function flip() {
     if (on === null) return
     setProblem(null)
     setSaving(true)
     try {
-      const answer = await saveSettings({ check_updates: !on })
-      setOn(answer.check_updates)
-      onChanged()
+      const answer = await saveSettings({ [setting]: !on })
+      setOn(answer[setting])
+      onChanged?.()
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
     } finally {
@@ -281,19 +374,15 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
     }
   }
 
-  const update = health.app.update
   return (
-    <section aria-labelledby="versions-title">
-      <h3 id="versions-title" className="panel-label">
-        New versions
-      </h3>
-      <div className="extra-row">
+    <>
+      <div className="extra-row setting-switch">
         <div className="extra-text">
-          <div id="check-updates" className="extra-title">
-            Tell me when a new FrostByte is out
+          <div id={id} className="extra-title">
+            {title}
           </div>
-          <div id="check-updates-sub" className="extra-sub">
-            FrostByte looks once a day. You have {health.app.version}.
+          <div id={`${id}-sub`} className="extra-sub">
+            {sub}
           </div>
         </div>
         <button
@@ -301,9 +390,9 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
           role="switch"
           className="switch"
           aria-checked={on ?? false}
-          aria-labelledby="check-updates"
-          aria-describedby="check-updates-sub"
-          disabled={on === null || saving || !health.here}
+          aria-labelledby={id}
+          aria-describedby={`${id}-sub`}
+          disabled={on === null || saving || !here}
           onClick={() => void flip()}
         >
           <span className="switch-track">
@@ -311,20 +400,13 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
           </span>
         </button>
       </div>
-      {on && update && (
-        <p className="note" role="status">
-          FrostByte {update.version} is out.{' '}
-          <a href={update.url} target="_blank" rel="noreferrer">
-            See what’s new
-          </a>
-        </p>
-      )}
-      {!health.here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {extra?.(on ?? false)}
+      {!here && <p className="note">Change this on the computer running FrostByte.</p>}
       {problem && (
         <p className="field-problem" role="alert">
           {problem}
         </p>
       )}
-    </section>
+    </>
   )
 }

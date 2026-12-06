@@ -24,12 +24,14 @@ THEMES = ("color", "mono")
 
 # signin_browser:   the browser whose sign-ins yt-dlp uses (see browsers.py), or None.
 # check_updates:    look for a newer FrostByte once a day (see releases.py).
+# auto_update_tools: fetch newer helper tools by themselves, while nothing is downloading (see tools.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
 _DEFAULTS: dict = {
     "port": DEFAULT_PORT,
     "theme": "color",
     "signin_browser": None,
     "check_updates": True,
+    "auto_update_tools": True,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,
@@ -63,6 +65,8 @@ def load_settings() -> dict:
         settings["theme"] = saved["theme"]
     if isinstance(saved, dict) and saved.get("signin_browser") in browsers.KEYS:
         settings["signin_browser"] = saved["signin_browser"]
+    if isinstance(saved, dict) and isinstance(saved.get("auto_update_tools"), bool):
+        settings["auto_update_tools"] = saved["auto_update_tools"]
     if isinstance(saved, dict) and isinstance(saved.get("check_updates"), bool):
         settings["check_updates"] = saved["check_updates"]
     if isinstance(saved, dict) and isinstance(saved.get("update_dismissed"), str) and len(saved["update_dismissed"]) <= 32:

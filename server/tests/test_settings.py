@@ -23,7 +23,8 @@ def no_web(tmp_path: Path) -> Path:
 
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
-        "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "update_dismissed": None,
+        "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True,
+        "update_dismissed": None,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -56,6 +57,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "theme": "color",
         "signin_browser": None,
         "check_updates": True,
+        "auto_update_tools": True,
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
         "default_port": 8787,
@@ -165,3 +167,21 @@ def test_browsers_are_found_by_their_profile_folders(tmp_path: Path, monkeypatch
     })
     (tmp_path / "Profiles").mkdir()
     assert browsers.found() == {"firefox"}
+
+
+def test_keeping_helper_tools_up_to_date_can_be_turned_off_and_on(no_web: Path):
+    from frostbyte import tools
+
+    class Counting(tools.Fetcher):
+        asked = 0
+
+        def check_soon(self) -> None:
+            Counting.asked += 1
+
+    client = client_for(create_app(web_dir=no_web, fetcher=Counting()))
+    assert client.get("/api/settings").json()["auto_update_tools"] is True
+    assert client.put("/api/settings", json={"auto_update_tools": False}).json()["auto_update_tools"] is False
+    assert store.load_settings()["auto_update_tools"] is False
+    assert Counting.asked == 0
+    client.put("/api/settings", json={"auto_update_tools": True})
+    assert Counting.asked == 1  # turning it on looks without waiting a day

@@ -215,8 +215,12 @@ def main(argv: list[str] | None = None) -> int:
     listeners = network.Listeners(everywhere=phones_allowed)
     app = create_app(port=port, port_is_free=port_is_free, listeners=listeners)
     listeners.set_starter(_listener_starter(app, port))
-    # Sites change often and yt-dlp keeps up, so see whether a newer one is out.
-    app.state.fetcher.check_latest()
+    # Sites change often and yt-dlp keeps up, so look for newer helper tools now and once a
+    # day, and fetch them while nothing is downloading (unless turned off in Settings).
+    app.state.fetcher.keep_up_to_date(
+        lambda: store.load_settings()["auto_update_tools"],
+        lambda: not app.state.queue.running(),
+    )
     # And whether a newer FrostByte is out: now, then once a day, unless turned off in Settings.
     app.state.update_check.start(lambda: store.load_settings()["check_updates"])
     # Stop a running download's yt-dlp along with FrostByte, instead of leaving it behind.

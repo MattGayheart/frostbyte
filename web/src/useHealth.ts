@@ -16,9 +16,12 @@ export interface HealthState {
   /** Ask again without showing "checking", for small changes such as "Not now". */
   refresh: () => void
   getTools: () => void
-  /** Fetch the newest yt-dlp. Resolves to a reason when it cannot start, or null. */
+  /** Fetch whichever helper tools have a newer copy out. Resolves to a reason when it cannot start, or null. */
   update: () => Promise<string | null>
 }
+
+/** How often the status is checked when nothing is downloading. */
+const QUIET_CHECK_MS = 30_000
 
 /** Keeps the server's status up to date, checking more often while tools download. */
 export function useHealth(): HealthState {
@@ -58,8 +61,9 @@ export function useHealth(): HealthState {
     !!health && (health.fetching || Object.values(health.tools).some(isBusy))
 
   useEffect(() => {
-    if (!fetching) return
-    const timer = setInterval(() => void run(getHealth, true), 700)
+    // Quickly while tools download, and now and then otherwise: FrostByte can start
+    // updating them by itself, and a newer FrostByte can come out while the page is open.
+    const timer = setInterval(() => void run(getHealth, true), fetching ? 700 : QUIET_CHECK_MS)
     return () => clearInterval(timer)
   }, [fetching, run])
 
@@ -77,7 +81,7 @@ export function useHealth(): HealthState {
         if (alive.current) setHealth(answer)
         return null
       } catch (error) {
-        return error instanceof Error ? error.message : 'Could not update yt-dlp. Try again.'
+        return error instanceof Error ? error.message : 'Could not update the helper tools. Try again.'
       }
     }, []),
   }

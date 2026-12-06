@@ -457,6 +457,17 @@ def test_downloads_rest_a_moment_between_each_other(tmp_path: Path, fake_downloa
     assert queue._next() == (queue._jobs[0], None)
 
 
+def test_no_download_starts_while_a_helper_tool_is_being_replaced(tmp_path: Path, fake_downloads):
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    queued(tmp_path, queue)
+    updating = {"now": True}
+    queue.held = lambda: updating["now"]
+    assert queue._next() == (None, jobs.HELD_WAIT)
+    updating["now"] = False
+    assert queue._next() == (queue._jobs[0], None)
+    assert not queue.running()  # waiting is not running: the tools may be updated
+
+
 def test_clear_finished_keeps_failed_and_waiting_downloads(tmp_path: Path, fake_downloads):
     queue = jobs.Queue(runner=FakeDownload, autostart=False)
     for number in range(3):

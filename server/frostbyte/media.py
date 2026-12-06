@@ -40,16 +40,27 @@ def tag_arguments(tags: dict | None) -> list[str]:
     if not tags:
         return []
     out: list[str] = []
-    for key in ("title", "artist", "album"):
+    for key in ("title", "artist", "album", "album_artist"):
         if tags.get(key):
             out += ["-metadata", f"{key}={tags[key]}"]
-    if tags.get("album") and tags.get("artist"):
-        out += ["-metadata", f"album_artist={tags['artist']}"]
     if tags.get("track"):
         track = f"{tags['track']}/{tags['tracks']}" if tags.get("tracks") else str(tags["track"])
         out += ["-metadata", f"track={track}"]
+    if tags.get("disc"):
+        out += ["-metadata", f"disc={tags['disc']}"]
     if tags.get("year"):
         out += ["-metadata", f"date={tags['year']}"]
+    # yt-dlp already wrote the site's genre, the link as the comment (and as
+    # purl) and the description (and as synopsis). These replace them only when
+    # sent; sent empty, ffmpeg takes them out. A description replaces its
+    # synopsis copy too, and an emptied comment takes the link out altogether.
+    for key in ("genre", "comment", "description"):
+        if key in tags:
+            out += ["-metadata", f"{key}={tags[key]}"]
+    if "description" in tags:
+        out += ["-metadata", f"synopsis={tags['description']}"]
+    if tags.get("comment") == "":
+        out += ["-metadata", "purl="]
     return out
 
 

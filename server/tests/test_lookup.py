@@ -197,11 +197,21 @@ def test_naming_details_skip_broken_chapters_and_read_the_release_year():
     }
     details = lookup.naming_details(info)
     assert details["release_year"] == "1998"
+    assert details["genre"] is None
+    assert details["description"] is None
     assert details["upload_date"] == "2024-05-17"
     assert details["chapters"] == [
         {"title": "Chapter 1", "start": 0.0, "end": 30.0},
         {"title": "Second", "start": 30.0, "end": 60.0},
     ]
+
+
+def test_naming_details_carry_the_genre_and_description_written_into_the_file():
+    info = {"title": "Low Tide", "genres": ["Jazz", "Ambient"], "description": "Recorded live.\r\nThanks for listening.\n"}
+    details = lookup.naming_details(info)
+    assert details["genre"] == "Jazz, Ambient"
+    assert details["description"] == "Recorded live.\nThanks for listening."
+    assert lookup.naming_details({"title": "Low Tide", "genre": " Folk "})["genre"] == "Folk"
 
 
 def test_a_video_comes_with_its_naming_details_and_playlist_entries_with_their_channel():

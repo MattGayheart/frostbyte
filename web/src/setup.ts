@@ -1,5 +1,5 @@
 // A setup: the choices FrostByte reopens with (steps 1 to 3 with the name
-// clean-ups, whether step 4 writes the details inside the file, and the save
+// clean-ups, whether step 2 writes the details inside the file, and the save
 // location). Never the link, which videos are ticked, names or details typed by
 // hand, or an exact format, which all belong to one download.
 

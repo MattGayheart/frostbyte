@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Found } from '../api.ts'
+import type { Extras } from '../lookup/extras.ts'
 import { GripIcon } from '../components/icons.tsx'
 import type { DetailsCache, Naming, Prepared, Reading } from '../lookup/plan.ts'
 import {
@@ -28,6 +29,11 @@ interface NamingCardProps {
   details: DetailsCache
   /** While a playlist's videos are read: how many are done, of how many, and why it takes a while. */
   reading: Reading | null
+  /** Step 2's switches: whether details are written inside the files. */
+  extras: Extras
+  onExtras: (extras: Extras) => void
+  /** The picture saved as cover art, shown in a file's player preview. */
+  cover?: string | null
 }
 
 const SEPARATORS: { value: Separator; label: string; example: string }[] = [
@@ -38,9 +44,10 @@ const SEPARATORS: { value: Separator; label: string; example: string }[] = [
 
 /**
  * Step 3, "Split and name your files": what becomes a file, the folder and
- * name builder, and "Your files", where any name can be renamed.
+ * name builder, and "Your files", where any folder or file can be renamed and
+ * the details inside a file changed.
  */
-export function NamingCard({ found, prepared, naming, onNaming, saveFolder, details, reading }: NamingCardProps) {
+export function NamingCard({ found, prepared, naming, onNaming, saveFolder, details, reading, extras, onExtras, cover = null }: NamingCardProps) {
   const [open, setOpen] = useState<RowKey | null>(null)
   const { context, videos } = prepared
   const layout = prepared.layout
@@ -214,6 +221,9 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
         labels={labels}
         details={details}
         reading={reading}
+        extras={extras}
+        onExtras={onExtras}
+        cover={cover}
       />
     </section>
   )

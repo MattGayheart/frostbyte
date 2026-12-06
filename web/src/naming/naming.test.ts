@@ -12,7 +12,15 @@ import {
   pieceLabels,
   splitArtistTitle,
   tidyCapitals,
-  fileLines,
+  fileChanged,
+  fileTree,
+  filesIn,
+  detailSource,
+  folderFields,
+  moreDetails,
+  ownDetails,
+  sharedDetails,
+  typeDetail,
   moveFolder,
   movePiece,
   needsDetails,
@@ -26,6 +34,7 @@ import {
   type Layout,
   type NamingContext,
   type NamingVideo,
+  type Part,
 } from './naming.ts'
 import { safeName } from './safe.ts'
 import cases from './cases.json'
@@ -102,7 +111,7 @@ describe('files', () => {
       'Mara Lindqvist Trio/Harbor Lights/03 - Who Knows',
     ])
     // Tags keep what file names cannot have.
-    expect(files[2].tags).toEqual({ title: 'Who Knows?', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', track: 3, tracks: 3, year: '2024' })
+    expect(files[2].tags).toEqual({ title: 'Who Knows?', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', album_artist: 'Mara Lindqvist Trio', track: 3, tracks: 3, disc: '', year: '2024' })
     expect(files[0].rawName).toBe('01 - 01. low tide')
   })
 
@@ -172,18 +181,22 @@ describe('checks and previews', () => {
     expect(yearInTitle({ ...ALBUM, title: 'Something (2019)' }, '2019')).toBeNull()
   })
 
-  it('lists each folder once, in parts that can be renamed', () => {
+  it('lists each folder once, in parts that can be renamed, with the files inside it', () => {
     const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
-    const lines = fileLines(videoFiles(names, SPLIT, AUDIO_PLAYLIST).slice(0, 2))
-    const show = (l: (typeof lines)[number]) =>
-      '  '.repeat(l.depth) + l.parts.map((p) => (p.type === 'name' ? `[${partText(p)}]` : partText(p))).join('')
-    expect(lines.map(show)).toEqual([
-      '  [Mara Lindqvist Trio]',
-      '    [Harbor Lights]',
-      '      01 - [low tide]',
-      '      02 - [Salt And Brass (Remastered)]',
+    const files = videoFiles(names, SPLIT, AUDIO_PLAYLIST).slice(0, 2)
+    // A second album by the same artist goes in the same folder.
+    const other = videoNames({ ...ALBUM, url: 'https://example.com/b', title: 'Mara Lindqvist Trio - Low Tides (Full Album)' }, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const tree = fileTree([...files, ...videoFiles(other, SPLIT, AUDIO_PLAYLIST).slice(0, 1)])
+    const text = (parts: Part[]) => parts.map((p) => (p.type === 'name' ? `[${partText(p)}]` : partText(p))).join('')
+    expect(tree.files).toEqual([])
+    expect(tree.folders.map((f) => text(f.parts))).toEqual(['[Mara Lindqvist Trio]'])
+    const [artist] = tree.folders
+    expect(artist.folders.map((f) => [f.depth, text(f.parts)])).toEqual([
+      [1, '[Harbor Lights]'],
+      [1, '[Low Tides]'],
     ])
-    expect(lines[2].file.name).toBe('01 - low tide')
+    expect(artist.folders[0].files.map((f) => text(f.nameParts))).toEqual(['01 - [low tide]', '02 - [Salt And Brass (Remastered)]'])
+    expect(filesIn(artist)).toHaveLength(3)
   })
 
   it('words layouts by media type', () => {
@@ -231,12 +244,82 @@ describe('details inside the file', () => {
     expect(first.details.title).toMatchObject({ value: 'low tide', follows: 'low tide', typed: false })
     expect(first.tags).toMatchObject({ title: 'low tide', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', track: 1 })
 
-    const typed = { [tagKey(ALBUM.url, 0)]: 'Low Tide (Intro)', [tagKey(ALBUM.url, 'album')]: 'Harbor Lights (Deluxe)' }
-    const [changed] = videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)
+    const typed = { [tagKey(ALBUM.url, 'title', 0)]: 'Low Tide (Intro)', [tagKey(ALBUM.url, 'album')]: 'Harbor Lights (Deluxe)' }
+    const [changed, second] = videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)
     expect(changed.details.title).toMatchObject({ value: 'Low Tide (Intro)', follows: 'low tide', typed: true })
     expect(changed.tags).toMatchObject({ title: 'Low Tide (Intro)', album: 'Harbor Lights (Deluxe)' })
     expect(changed.name).toBe(first.name)
     expect(changed.folders).toEqual(first.folders)
+    // The album is the album's: every song has it. The title is the song's own.
+    expect(second.tags).toMatchObject({ title: 'Salt And Brass (Remastered)', album: 'Harbor Lights (Deluxe)' })
+    expect(fileChanged(changed)).toBe(true)
+    expect(fileChanged(first)).toBe(false)
+  })
+
+  it('say where each comes from, and keep a song\'s artist apart from the album artist', () => {
+    const video = { ...ALBUM, genre: 'Jazz', description: 'Recorded live.' }
+    const names = videoNames(video, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const [first, second] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
+    const d = first.details
+    expect(ownDetails(d).map((x) => [x.field, detailSource(x)])).toEqual([
+      ['title', 'Same as the name'],
+      ['artist', 'Same as the name'],
+    ])
+    expect(sharedDetails(d).map((x) => [x.field, x.value, detailSource(x)])).toEqual([
+      ['album', 'Harbor Lights', 'Same as the name'],
+      ['albumArtist', 'Mara Lindqvist Trio', 'Same as the artist'],
+      ['year', '2024', 'From the upload date'],
+      ['genre', 'Jazz', 'From the site'],
+      ['disc', '', 'Empty: one disc'],
+    ])
+    expect(moreDetails(d).map((x) => [x.field, x.value, detailSource(x)])).toEqual([
+      ['comment', ALBUM.url, 'The link it came from'],
+      ['description', 'Recorded live.', 'From the video'],
+    ])
+    expect(folderFields(d)).toEqual(['album', 'albumArtist', 'year', 'genre', 'disc'])
+
+    // "feat." on one song leaves the album artist and the other songs as they were.
+    const typed = typeDetail({}, second.details.artist, 'Mara Lindqvist Trio feat. Ines')
+    const [, featured] = videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)
+    expect(featured.tags).toMatchObject({ artist: 'Mara Lindqvist Trio feat. Ines', album_artist: 'Mara Lindqvist Trio' })
+    expect(videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)[0].tags.artist).toBe('Mara Lindqvist Trio')
+    // Typing the value it follows joins it back.
+    expect(typeDetail(typed, featured.details.artist, 'Mara Lindqvist Trio')).toEqual({})
+  })
+
+  it('send the genre, comment and description only when they were changed, as yt-dlp writes them', () => {
+    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const [first] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
+    expect(first.tags).toMatchObject({ genre: undefined, comment: undefined, description: undefined, disc: '' })
+    expect(detailSource(first.details.description)).toBe("The video's own, kept as it is")
+    const typed = {
+      ...typeDetail({}, first.details.comment, ''),
+      ...typeDetail({}, first.details.genre, 'Jazz'),
+      ...typeDetail({}, first.details.disc!, '1/2'),
+    }
+    const [changed] = videoFiles(names, SPLIT, AUDIO_PLAYLIST, typed)
+    // An emptied comment is sent empty, which takes the link out of the file.
+    expect(changed.tags).toMatchObject({ comment: '', genre: 'Jazz', disc: '1/2', description: undefined })
+  })
+
+  it('for one file per video: the artist and year are its own, and say where they come from', () => {
+    const plain = { ...AUDIO_PLAYLIST }
+    const names = videoNames({ ...ALBUM, chapters: [] }, DEFAULT_LAYOUT, plain, DEFAULT_CLEANUPS, {})
+    const [file] = videoFiles(names, DEFAULT_LAYOUT, plain)
+    expect(ownDetails(file.details).map((x) => [x.field, detailSource(x)])).toEqual([
+      ['title', 'Same as the name'],
+      ['artist', 'From the title'],
+      ['year', 'From the upload date'],
+      ['genre', 'Empty: the site gives none'],
+    ])
+    expect(sharedDetails(file.details)).toEqual([])
+    expect(folderFields(file.details)).toEqual(['artist', 'genre'])
+    expect(file.tags).toMatchObject({ album: '', album_artist: '', disc: '' })
+    // A playlist's list has no dates: the year waits for yt-dlp, which writes the upload date.
+    const unread = videoNames({ ...ALBUM, chapters: null, uploadDate: null }, DEFAULT_LAYOUT, plain, DEFAULT_CLEANUPS, {})
+    const [listed] = videoFiles(unread, DEFAULT_LAYOUT, plain)
+    expect([listed.details.year.value, detailSource(listed.details.year)]).toEqual(['', 'Empty here: the upload date is written'])
+    expect(listed.tags.year).toBe('')
   })
 })
 

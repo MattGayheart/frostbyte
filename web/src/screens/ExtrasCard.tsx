@@ -26,11 +26,11 @@ interface ExtrasCardProps {
   onExtras: (extras: Extras) => void
 }
 
-// "Details inside the file (metadata)" has its own step, 4, next to the names it follows.
-const ORDER: ExtraId[] = ['cover', 'subtitles', 'chapters', 'sponsors']
+// What is written inside each file, changed for any file in step 3, comes first.
+const ORDER: ExtraId[] = ['details', 'cover', 'subtitles', 'chapters', 'sponsors']
 
 /**
- * Step 2, "Add the extras": up to four switches. One that never applies to what
+ * Step 2, "Add the extras": up to five switches. One that never applies to what
  * is saved or to the site is left out; one this link lacks is off and says why.
  */
 export function ExtrasCard({ found, choice, split, extras, onExtras }: ExtrasCardProps) {

@@ -897,6 +897,7 @@ describe('extras, the summary and downloading', () => {
     serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
     const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
     await screen.findByText('Found a video')
+    await user.click(row('Restoring a 1968 Wooden Sailboat'))
     const art = () => screen.getByRole('group', { name: 'What your player will show' }).querySelector('img')
     expect(art()?.getAttribute('src')).toBe('https://i.ytimg.com/vi/abc/hqdefault.jpg')
     await user.click(switchFor('Cover picture'))
@@ -957,6 +958,7 @@ describe('extras, the summary and downloading', () => {
 
     // The same names cannot go twice by accident; changing one allows it again.
     expect((screen.getByRole('button', { name: 'Added to Downloads' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(row('Restoring a 1968 Wooden Sailboat'))
     await user.clear(screen.getByLabelText(/^Year/))
     await user.type(screen.getByLabelText(/^Year/), '1968')
     expect(screen.getByText(/You changed something since adding them/)).toBeTruthy()
@@ -1070,15 +1072,25 @@ const ALBUM_DETAILS: Record<string, unknown> = {
   },
 }
 
+/** The folder and file names in "Your files", without the counts beside them. */
 const treeText = () =>
-  Array.from(screen.getByRole('group', { name: 'Your files' }).querySelectorAll('.tree-line')).map((l) => l.textContent)
+  Array.from(screen.getByRole('group', { name: 'Your files' }).querySelectorAll('.tree-line')).map(
+    (l) => (l.querySelector('.row-button') ?? l).textContent,
+  )
 
-/** Clicks a name in "Your files" and types over it. */
+/** The folder or file in "Your files" whose name has this in it. */
+const row = (text: string) =>
+  within(screen.getByRole('group', { name: 'Your files' }))
+    .getAllByRole('button')
+    .find((b) => b.classList.contains('row-button') && b.textContent?.includes(text)) as HTMLElement
+
+/** Opens a file's editor in "Your files", types over a name in its file name, and closes it. */
 async function rename(user: ReturnType<typeof userEvent.setup>, label: string, from: string, to: string) {
-  await user.click(screen.getByRole('button', { name: `Rename ${label}: ${from}` }))
-  const box = screen.getByRole('textbox', { name: `Rename ${label}` })
+  await user.click(row(from))
+  const box = screen.getByRole('textbox', { name: `${label} in the file name` })
   await user.clear(box)
-  await user.type(box, `${to}{Enter}`)
+  await user.type(box, to)
+  await user.click(screen.getByRole('button', { name: 'Done' }))
 }
 
 /** A link with sound only, like SoundCloud: no picture quality, only sound. */
@@ -1162,26 +1174,41 @@ describe('splitting and naming', () => {
     await user.click(screen.getByRole('button', { name: /^Remove text in brackets/ }))
     expect(treeText()).toContain('02 - Salt And Brass.mp3')
     await rename(user, 'Song', 'Salt And Brass', 'Salt and Brass')
-    const renamed = screen.getByRole('button', { name: 'Rename Song: Salt and Brass' })
-    expect(renamed.className).toContain('tok-changed')
-    expect(renamed.title).toContain('It was: 02. Salt And Brass (Remastered)')
+    expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull()
+    const renamed = row('Salt and Brass')
+    expect(renamed.textContent).toBe('02 - Salt and Brass.mp3')
+    expect(renamed.querySelector('.name-changed')?.textContent).toBe('Salt and Brass')
+    expect(renamed.parentElement?.textContent).toContain('Changed')
     expect(screen.getByRole('button', { name: 'Put every name back' })).toBeTruthy()
 
-    // Step 4: the details inside the files follow the names, and the player preview follows the field in use.
-    const step4 = screen.getByRole('region', { name: 'Details inside the file (metadata)' })
-    const songTitle = within(step4).getByRole('textbox', { name: 'Title of track 2' }) as HTMLInputElement
-    expect(songTitle.value).toBe('Salt and Brass')
-    await user.click(songTitle)
-    const player = within(step4).getByRole('group', { name: 'What your player will show' })
+    // A song's editor: the details inside it follow the names.
+    await user.click(renamed)
+    const editor = screen.getByRole('group', { name: 'Edit 02 - Salt and Brass.mp3' })
+    expect((within(editor).getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Salt and Brass')
+    const player = within(editor).getByRole('group', { name: 'What your player will show' })
     expect(player.textContent).toContain('Salt and Brass')
     expect(player.textContent).toContain('Track 2 of 2 · 2024')
 
-    // A detail typed here changes what the player shows, not the folders.
-    const album = within(step4).getByRole('textbox', { name: 'Album' })
+    // A song has its own artist, so "feat." on one leaves the album artist and the others as they are.
+    await user.type(within(editor).getByRole('textbox', { name: 'Artist' }), ' feat. Ines')
+    expect(within(editor).getByText(/Only inside the file. The name is "Mara Lindqvist Trio"./)).toBeTruthy()
+
+    // The album is every song's: a change here changes them all, and not the folders.
+    const shared = within(editor).getByRole('group', { name: 'Same for the whole album' })
+    expect(shared.textContent).toContain('Same for all 2 songs in "Harbor Lights": a change here changes them all')
+    expect(within(shared).getByText('Same as the artist')).toBeTruthy()
+    const album = within(shared).getByRole('textbox', { name: 'Album' })
     await user.clear(album)
     await user.type(album, 'Harbor Lights (Deluxe)')
-    expect(within(step4).getByText(/Only inside the file. The name says "Harbor Lights"./)).toBeTruthy()
+    expect(within(shared).getByText(/Only inside the file. The name is "Harbor Lights"./)).toBeTruthy()
     expect(treeText()[2]).toBe('Harbor Lights')
+
+    // Previous goes to the song before, which has the album too, and its own artist.
+    await user.click(within(editor).getByRole('button', { name: /Previous/ }))
+    const before = screen.getByRole('group', { name: 'Edit 01 - low tide.mp3' })
+    expect((within(before).getByRole('textbox', { name: 'Album' }) as HTMLInputElement).value).toBe('Harbor Lights (Deluxe)')
+    expect((within(before).getByRole('textbox', { name: 'Artist' }) as HTMLInputElement).value).toBe('Mara Lindqvist Trio')
+    await user.click(within(before).getByRole('button', { name: 'Done' }))
 
     await user.click(screen.getByRole('button', { name: 'Download 4 songs' }))
     await screen.findByText('Added to the Downloads list.')
@@ -1193,8 +1220,17 @@ describe('splitting and naming', () => {
     expect(first.chapters[1]).toMatchObject({
       start: 50,
       end: 100,
-      tags: { title: 'Salt and Brass', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights (Deluxe)', track: 2, tracks: 2, year: '2024' },
+      tags: {
+        title: 'Salt and Brass',
+        artist: 'Mara Lindqvist Trio feat. Ines',
+        album: 'Harbor Lights (Deluxe)',
+        album_artist: 'Mara Lindqvist Trio',
+        track: 2,
+        tracks: 2,
+        year: '2024',
+      },
     })
+    expect(first.chapters[0].tags).toMatchObject({ artist: 'Mara Lindqvist Trio', album: 'Harbor Lights (Deluxe)' })
     expect(other.chapters[1].folders).toEqual(['Mara Lindqvist Trio', 'Northern Line'])
     expect(other.chapters[1].tags?.title).toBe('Platform Two?') // tags keep what names cannot
   })
@@ -1277,8 +1313,9 @@ describe('splitting and naming', () => {
     expect(plans[0].items.map((i) => i.folders)).toEqual([['2024'], ['2021']])
   })
 
-  it('shows the details of the first 7 videos of a long playlist, then all of them on request', async () => {
-    const entries = Array.from({ length: 9 }, (_, i) => ({
+  it('shows a long list a folder at a time: the first 7 files, all of them, found by name, or folded shut', async () => {
+    const plans: DownloadPlan[] = []
+    const entries = Array.from({ length: 24 }, (_, i) => ({
       index: i + 1,
       title: `Episode ${i + 1}`,
       channel: null,
@@ -1286,15 +1323,59 @@ describe('splitting and naming', () => {
       url: `v${i + 1}`,
       available: true,
     }))
-    serverAnswers(READY, { onLookup: () => json({ ...FOUND_PLAYLIST, entries }) })
+    serverAnswers(READY, {
+      onLookup: () => json({ ...FOUND_PLAYLIST, entries }),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [] }, 202)
+      },
+    })
     const user = await lookUpLink('https://www.youtube.com/playlist?list=xyz')
-    const step4 = await screen.findByRole('region', { name: 'Details inside the file (metadata)' })
-    const heads = () => within(step4).getAllByRole('button', { name: /^Episode \d+/ })
-    expect(heads()).toHaveLength(7)
-    await user.click(within(step4).getByRole('button', { name: 'Show all 9 videos' }))
-    expect(heads()).toHaveLength(9)
-    await user.click(within(step4).getByRole('button', { name: 'Show fewer' }))
-    expect(heads()).toHaveLength(7)
+    await screen.findByText('Found a playlist')
+    const tree = screen.getByRole('group', { name: 'Your files' })
+    const files = () => treeText().filter((t) => t?.startsWith('Episode'))
+    expect(files()).toHaveLength(7)
+    await user.click(within(tree).getByRole('button', { name: 'Show all 24 files' }))
+    expect(files()).toHaveLength(24)
+    await user.click(within(tree).getByRole('button', { name: 'Show fewer' }))
+    expect(files()).toHaveLength(7)
+
+    // Next goes past the first few, and the open file stays in the list.
+    await user.click(row('Episode 7.mp4'))
+    await user.click(screen.getByRole('button', { name: /Next/ }))
+    expect(screen.getByRole('group', { name: 'Edit Episode 8.mp4' })).toBeTruthy()
+    expect(files()).toHaveLength(8)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(files()).toHaveLength(7)
+
+    // Past 20 files, a box finds one by name, and says where it is.
+    await user.type(screen.getByRole('searchbox', { name: 'Find a file' }), 'episode 2')
+    expect(files()).toEqual(['Episode 2.mp4', 'Episode 20.mp4', 'Episode 21.mp4', 'Episode 22.mp4', 'Episode 23.mp4', 'Episode 24.mp4'])
+    await user.type(screen.getByRole('searchbox', { name: 'Find a file' }), '5')
+    expect(within(tree).getByText('No file name has "episode 25" in it.')).toBeTruthy()
+    await user.clear(screen.getByRole('searchbox', { name: 'Find a file' }))
+
+    // A folder folds shut and opens again.
+    await user.click(screen.getByRole('button', { name: '+ Add a folder' }))
+    await user.click(screen.getByRole('button', { name: /^\+ Playlist/ }))
+    expect(treeText()[1]).toBe('Late Night Jazz Albums')
+    await user.click(within(tree).getByRole('button', { name: 'Fold Late Night Jazz Albums' }))
+    expect(files()).toHaveLength(0)
+    await user.click(within(tree).getByRole('button', { name: 'Open Late Night Jazz Albums' }))
+    expect(files()).toHaveLength(7)
+
+    // A folder's editor sets a detail for every file inside it.
+    await user.click(row('Late Night Jazz Albums'))
+    const folder = screen.getByRole('group', { name: 'Edit the folder Late Night Jazz Albums' })
+    expect(within(folder).getByText('This folder\'s name comes from the link and stays as it is.')).toBeTruthy()
+    const everyFile = within(folder).getByRole('group', { name: 'For all 24 files' })
+    await user.type(within(everyFile).getByRole('textbox', { name: 'Genre' }), 'Jazz')
+    expect(within(everyFile).getByRole('button', { name: 'Undo Genre' })).toBeTruthy()
+    await user.click(within(folder).getByRole('button', { name: 'Done' }))
+    expect(within(tree).getAllByText('Changed')).toHaveLength(7)
+    await user.click(screen.getByRole('button', { name: 'Download 24 files' }))
+    await waitFor(() => expect(plans).toHaveLength(1))
+    expect(plans[0].items.map((i) => i.tags?.genre)).toEqual(Array(24).fill('Jazz'))
   })
 
   it('says plainly why reading many videos takes a while, and stops once the names no longer need it', async () => {
@@ -1385,7 +1466,7 @@ describe('splitting and naming', () => {
     )
   })
 
-  it('renames from the file list, and keeps the details inside the file apart in step 4', async () => {
+  it("renames a file in its editor, and keeps the details inside it apart from its name", async () => {
     const plans: DownloadPlan[] = []
     serverAnswers(READY, {
       onLookup: () => json(FOUND_VIDEO),
@@ -1396,46 +1477,75 @@ describe('splitting and naming', () => {
     })
     const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
     await screen.findByText('Found a video')
-    const step4 = screen.getByRole('region', { name: 'Details inside the file (metadata)' })
-    const field = (name: string) => within(step4).getByRole('textbox', { name }) as HTMLInputElement
+    const tree = screen.getByRole('group', { name: 'Your files' })
+    await user.click(row('Restoring a 1968 Wooden Sailboat'))
+    const editor = screen.getByRole('group', { name: 'Edit Restoring a 1968 Wooden Sailboat.mp4' })
+    const field = (name: string) => within(editor).getByRole('textbox', { name }) as HTMLInputElement
 
-    // Escape leaves a name as it was; Enter keeps what was typed.
-    await user.click(screen.getByRole('button', { name: 'Rename Title: Restoring a 1968 Wooden Sailboat' }))
-    await user.type(screen.getByRole('textbox', { name: 'Rename Title' }), ' (Part 1){Escape}')
-    expect(treeText()[1]).toBe('Restoring a 1968 Wooden Sailboat.mp4')
-    await rename(user, 'Title', 'Restoring a 1968 Wooden Sailboat', 'Sailboat: Part 1')
+    // The name changes as it is typed. The title keeps what a file name cannot.
+    const name = within(editor).getByRole('textbox', { name: 'Title in the file name' })
+    await user.clear(name)
+    await user.type(name, 'Sailboat: Part 1')
     expect(treeText()[1]).toBe('Sailboat Part 1.mp4')
-
-    // The details follow the names: the title keeps what a file name cannot.
+    expect(within(editor).getByText('C:\\Users\\me\\Downloads\\Sailboat Part 1.mp4')).toBeTruthy()
     expect(field('Title').value).toBe('Sailboat: Part 1')
     expect(field('Artist').value).toBe('Harbor Light Workshop')
     expect(field('Year').value).toBe('2026')
-    expect(within(step4).getAllByText('Same as the name')).toHaveLength(3)
+    expect(field('Genre').value).toBe('')
 
-    // Typed over here, a detail only changes what the player shows.
+    // Each detail says where it comes from.
+    expect(within(editor).getByText('Same as the name')).toBeTruthy()
+    expect(within(editor).getByText('From the channel')).toBeTruthy()
+    expect(within(editor).getByText('From the upload date')).toBeTruthy()
+    expect(within(editor).getByText('Empty: the site gives none')).toBeTruthy()
+
+    // Typed over, a detail only changes what the player shows.
     await user.clear(field('Artist'))
     await user.type(field('Artist'), 'Harbor Light')
-    expect(within(step4).getByText(/Only inside the file. The name says "Harbor Light Workshop"./)).toBeTruthy()
+    expect(within(editor).getByRole('button', { name: 'Undo Artist' })).toBeTruthy()
+    expect(within(editor).getByRole('group', { name: 'What your player will show' }).textContent).toContain('Harbor Light')
+
+    // More details: the link is the comment, and the description can be written over.
+    await user.click(within(editor).getByRole('button', { name: 'More details (comment, description)' }))
+    expect(field('Comment').value).toBe(FOUND_VIDEO.url)
+    expect(within(editor).getByText('The link it came from')).toBeTruthy()
+    await user.type(field('Description'), 'Part one of the restoration.')
     expect(treeText()[1]).toBe('Sailboat Part 1.mp4')
+    await user.click(within(editor).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull()
+    expect(within(tree).getByText('Changed')).toBeTruthy()
+
     await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
     await waitFor(() => expect(plans).toHaveLength(1))
     expect(plans[0].items[0]).toMatchObject({
       name: 'Sailboat Part 1',
-      tags: { title: 'Sailboat: Part 1', artist: 'Harbor Light', year: '2026' },
+      tags: { title: 'Sailboat: Part 1', artist: 'Harbor Light', year: '2026', description: 'Part one of the restoration.' },
     })
-    await user.click(within(step4).getByRole('button', { name: 'Use the name' }))
-    expect(field('Artist').value).toBe('Harbor Light Workshop')
+    // The link and genre are left for yt-dlp, which writes them itself.
+    expect(plans[0].items[0].tags?.comment).toBeUndefined()
+    expect(plans[0].items[0].tags?.genre).toBeUndefined()
 
-    // "Put back" undoes a name typed by hand.
-    await user.click(screen.getByRole('button', { name: 'Rename Title: Sailboat Part 1' }))
-    await user.click(screen.getByRole('button', { name: 'Put back' }))
+    // Undo, and the name as it was.
+    await user.click(row('Sailboat Part 1'))
+    const again = screen.getByRole('group', { name: 'Edit Sailboat Part 1.mp4' })
+    await user.click(within(again).getByRole('button', { name: 'Undo Artist' }))
+    expect((within(again).getByRole('textbox', { name: 'Artist' }) as HTMLInputElement).value).toBe('Harbor Light Workshop')
+    await user.click(within(again).getByRole('button', { name: 'Use "Restoring a 1968 Wooden Sailboat"' }))
     expect(treeText()[1]).toBe('Restoring a 1968 Wooden Sailboat.mp4')
 
-    // Off, only the names are saved.
+    // Off in step 2, only the names are saved: the editor says so, and turns it back on.
     await user.click(screen.getByRole('switch', { name: 'Details inside the file (metadata)' }))
-    expect(within(step4).queryByRole('textbox')).toBeNull()
-    expect(within(step4).getByText(/^Off: only the folder and file names are saved/)).toBeTruthy()
+    expect(within(again).queryByRole('textbox', { name: 'Artist' })).toBeNull()
+    expect(within(again).getByText(/^Off in step 2: only the folder and file names are saved/)).toBeTruthy()
     expect(summaryValue('Metadata')).toBe('Off')
+    await user.click(within(again).getByRole('button', { name: 'Turn it on' }))
+    expect(summaryValue('Metadata')).toBe('On')
+
+    // Escape closes the editor and goes back to the file it was for.
+    await user.click(within(again).getByRole('textbox', { name: 'Title' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull()
+    expect(document.activeElement).toBe(row('Restoring a 1968 Wooden Sailboat'))
   })
 })
 

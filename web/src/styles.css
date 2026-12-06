@@ -568,9 +568,8 @@ a.button {
   padding: 0;
 }
 
-/* "Show all 127 downloads" under a long list, and the same under step 4's videos. */
-.downloads-more,
-.details-more {
+/* "Show all 127 downloads" under a long list. */
+.downloads-more {
   font-size: 13px;
 }
 
@@ -1029,105 +1028,285 @@ a.button {
   min-height: 40px;
 }
 
-/* A name in the file list. The underlined parts can be typed over. */
+/* A name in the file list: the whole folder or file name is one thing to
+   click, which opens its editor. Names the clean-ups changed are green. */
 .tree-line {
   align-items: center;
 }
-/* A name that can be renamed: a tinted pill with a pencil, so it reads as
-   something to click, unlike the fixed parts (numbers, quality, dates). */
-.tok {
+.tree-name {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  margin: 1px 0;
-  padding: 2px 7px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.tok svg {
-  flex: 0 0 auto;
-  color: var(--accent);
-}
-
-/* A name sits in a line of text, so it stays small, but a finger gets a
-   taller area to tap than the outline shows. */
-@media (pointer: coarse) {
-  .tok {
-    position: relative;
-  }
-
-  .tok::after {
-    content: '';
-    position: absolute;
-    inset: -4px -3px; /* names in a list sit 34px apart: no overlap */
-  }
-}
-.tok:hover,
-.tok:focus-visible {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  border-color: var(--accent);
-}
-.tok-changed {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
-}
-.tok-changed svg {
-  color: var(--ok);
-}
-:root[data-theme='mono'] .tok-changed {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.rename-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-soft);
-}
-.rename-hint .tok {
-  pointer-events: none;
-  font-size: 13px;
+  gap: 2px 8px;
+  min-width: 0;
 }
 .fixed {
   color: var(--text-muted);
   font-weight: 400;
 }
-.tok-edit {
+.name-changed {
+  color: var(--ok);
+}
+:root[data-theme='mono'] .name-changed {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.row-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-height: 32px;
+  padding: 2px 8px;
+  margin: 0 0 0 -8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.tok-edit-label {
+.row-button:hover,
+.row-button[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.row-button .pen {
+  margin-top: 0;
+  color: var(--accent);
+  opacity: 0;
+}
+.row-button:hover .pen,
+.row-button:focus-visible .pen,
+.row-button[aria-expanded='true'] .pen {
+  opacity: 1;
+}
+/* No hover on a touch screen: the pencil always shows there. */
+@media (pointer: coarse) {
+  .row-button .pen {
+    opacity: 1;
+  }
+}
+.tree-line .ext {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.tree-line .count,
+.found-in {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.tree-line .count {
+  white-space: nowrap;
+}
+.changed-mark {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--accent);
+  white-space: nowrap;
 }
-.tok-edit input {
-  box-sizing: border-box;
-  min-width: 10ch;
-  max-width: 100%;
-  height: 34px;
-  padding: 0 8px;
-  border-radius: 8px;
-  border: 1.5px solid var(--accent);
-  background: var(--surface-raised);
+/* A folder's fold arrow, before its name. */
+.fold {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 -6px 0 -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.fold:hover {
   color: var(--text);
-  font: inherit;
 }
-.tok-edit .link-button {
-  min-height: 30px;
-  padding: 2px 4px;
+.tree-line .fold svg {
+  margin-top: 0;
+  transition: transform 0.15s;
+}
+.fold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-line .fold svg {
+    transition: none;
+  }
+}
+.files-find {
+  height: 40px;
+  font-weight: 400;
+  background: var(--surface);
+}
+
+/* ---------- The editor that opens under a folder or file ---------- */
+.editor {
+  margin: 6px 0 10px;
+  padding: 14px 16px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text);
+}
+.editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+}
+.editor-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.editor-title .ext {
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.editor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.editor-nav .button {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.editor-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+.editor-col {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.editor-col .panel-label {
+  margin: 0;
+}
+/* In a column, a field's own grow would stretch it downward. */
+.editor-col > .tag-field {
+  flex: 0 0 auto;
+}
+.editor-more {
+  align-self: flex-start;
+}
+.name-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.name-build .fixed {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.name-build .field {
+  flex: 1 1 180px;
+  height: 44px;
+  font-weight: 400;
+}
+.name-build .field.overridden,
+.tag-field > .field.overridden {
+  border-color: var(--accent);
+}
+.saved-as {
+  font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+/* Details an album's songs share, or every file in a folder has. */
+.shared {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-bright);
+}
+.shared-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tag-field textarea.field {
+  height: 96px;
+  padding-top: 10px;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+}
+.tag-field-wide {
+  flex-basis: 100%;
+}
+.track-value {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+/* On a phone the editor is a sheet from the bottom, over the page. */
+.sheet-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 45%);
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line-bright);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet .editor {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sheet-grip {
+  width: 40px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: var(--line-bright);
 }
 .tree .tree-more button {
   margin-top: 4px;
@@ -1247,24 +1426,7 @@ body.is-dragging * {
   }
 }
 
-/* Step 4 */
-.details-video {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-}
-.details-video-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-.details-video-title .note {
-  font-weight: 400;
-}
+/* The details inside a file, in its editor */
 .tag-field {
   display: flex;
   flex-direction: column;
@@ -1278,9 +1440,6 @@ body.is-dragging * {
 .tag-field .field {
   height: 44px;
   font-weight: 400;
-}
-.tag-field .field.overridden {
-  border-color: var(--accent);
 }
 .tag-label {
   font-size: 13px;
@@ -1302,27 +1461,6 @@ body.is-dragging * {
   min-height: 28px;
   padding: 0 2px;
   font-size: 12px;
-}
-.tag-songs {
-  display: flex;
-  flex-direction: column;
-}
-.tag-song {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-}
-.tag-song-number {
-  flex: 0 0 64px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.tag-song .tag-field {
-  flex: 1 1 240px;
 }
 .player {
   display: flex;
@@ -1361,7 +1499,7 @@ body.is-dragging * {
   overflow-wrap: anywhere;
 }
 
-/* ---------- Checks and step 4 ---------- */
+/* ---------- Checks ---------- */
 
 .files-legend {
   display: flex;
@@ -1373,37 +1511,6 @@ body.is-dragging * {
 .files-legend .link-button {
   min-height: 0;
   padding: 0 4px;
-}
-
-.metadata .extra-row {
-  align-items: center;
-}
-
-.metadata .step-head {
-  flex: 1;
-}
-
-.metadata .panel-intro {
-  margin: 0;
-}
-
-.details-video-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.player-note {
-  margin-top: 6px;
 }
 
 .notice {
@@ -1457,12 +1564,6 @@ body.is-dragging * {
   background: var(--warn);
   color: var(--on-warn);
   text-align: left;
-}
-
-.video-card-toggle {
-  flex: 0 0 auto;
-  color: var(--accent);
-  font-weight: 600;
 }
 
 .name-fields {

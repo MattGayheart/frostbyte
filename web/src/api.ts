@@ -284,6 +284,10 @@ export interface VideoDetails {
   /** The release year, when the site gives one apart from the upload date. */
   release_year: string | null
   chapters: Chapter[]
+  /** The genre, on the few sites that give one. */
+  genre?: string | null
+  /** The description, which yt-dlp writes into the file. */
+  description?: string | null
 }
 
 /** What went wrong, worded for people. Mirrors server/frostbyte/errors.py. */
@@ -370,9 +374,16 @@ export interface Tags {
   title: string
   artist: string
   album: string
+  album_artist: string
   track: number | null
   tracks: number | null
+  /** "1", or "1/2". */
+  disc: string
   year: string
+  /** Left out to keep what yt-dlp wrote; empty to take it out of the file. */
+  genre?: string
+  comment?: string
+  description?: string
 }
 
 export interface ChapterFile {
@@ -672,7 +683,7 @@ export function listFolders(path?: string): Promise<FolderListing> {
 
 export type PieceName = 'artist' | 'title' | 'movie' | 'track' | 'song' | 'year' | 'date' | 'playlist' | 'plnum' | 'quality'
 
-/** The setup: steps 1 to 3 with the name clean-ups, step 4's switch and the save location, as the server keeps them. */
+/** The setup: steps 1 to 3 with the name clean-ups and the save location, as the server keeps them. */
 export interface SetupWire {
   kind: 'video' | 'audio'
   quality: 'best' | '1080' | '720' | '480'

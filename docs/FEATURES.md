@@ -6,7 +6,7 @@ The people using FrostByte are not expected to be technical. Every label is plai
 
 ## The flow
 
-One screen and a single Download button: paste a link, choose what to save (step 1), add extras (step 2), decide how files are split and named and fix any name in the list of files (step 3), check the details inside the files (step 4), then press Download in "Ready to go". What step 3 shows is exactly what is saved, so there is no separate screen to check the names. Nothing downloads until the user presses Download.
+One screen and a single Download button: paste a link, choose what to save (step 1), add extras (step 2), decide how files are split and named, then rename any folder or file and change the details inside any file from the list of files (step 3), then press Download in "Ready to go". What step 3 shows is exactly what is saved, so there is no separate screen to check the names. Nothing downloads until the user presses Download.
 
 ## Always on screen
 
@@ -43,10 +43,11 @@ One screen and a single Download button: paste a link, choose what to save (step
 
 ### Step 2: Add the extras
 
-Up to four switches. "Details inside the file (metadata)" has its own step, 4.
+Up to five switches.
 
 | Switch | What it does | Shown | Off, with the reason, when |
 | --- | --- | --- | --- |
+| Details inside the file (metadata) | Writes the title, artist, album, year, genre and more into each file, for a music or video player. Each file's details are changed from step 3's list | Always | |
 | Cover picture | Embeds the thumbnail as cover art | Always | The file type is WebM, or the video has no picture |
 | Subtitles | Embeds subtitles, with a choice of languages | Video only | The video (or a playlist's first video) has no subtitles |
 | Chapters | Embeds chapter markers | Always | The video has no chapters, or each chapter is its own file (step 3) |
@@ -66,25 +67,20 @@ The rule: a switch that can never apply to what is being saved or to the site is
   - Pieces: Artist or Channel, Title or Album, Title (Year), Track or Chapter number, Song or Chapter title, Year, Date, Playlist, Number in playlist, Quality.
   - Wording follows the media type: Artist, Album and Song for audio; Channel, Title and Chapter for video.
 - **Join pieces with:** dash, underscore or space.
-- **Your files:** the folders and files exactly as they will be created, using the real names.
-  - **Every name from the link is a pill with a pencil.** Click it and type over it: Enter or leaving the box keeps it, Escape does not, and "Put back" undoes a hand edit. Fixed parts (numbers, dates, quality) are plain text. Changed names are green (underlined in Monochrome), and hovering shows the original.
+- **Your files:** the folders and files exactly as they will be created, using the real names, as a tree.
+  - **Click a folder or a file** to open its editor right under it (on a phone, a sheet from the bottom of the screen). Done, or Escape, closes it. Fixed parts of a name (numbers, dates, quality) are grey. Names the clean-ups or a hand edit changed are green (underlined in Monochrome), and a file with anything typed by hand says "Changed".
+  - **A file's editor:** the names in its file name, each in its own box, with the fixed parts between them and the full path it is saved at. A name changes as it is typed; "Renamed. Use …" puts it back. **Previous** and **Next** step through every file, opening folded folders on the way.
+  - **Inside the file (metadata),** in the same editor: Title, Artist, Year and Genre for a whole video. A song of an album has its own Title and Artist (so one song can say "feat."), its track number, and a dashed box of what every song of the album shares: Album, Album artist, Year, Genre and Disc number, where "a change here changes them all". **More details** adds the Comment (the link it came from) and the Description (the video's own). Under each box, where its value comes from: "Same as the name", "Same as the artist", "From the channel", "From the upload date", "The link it came from", "Empty: the site gives none". Typed over, it changes only what the player shows, never a file name, and says "Only inside the file. The name is …" with **Use the name**, or "Changed" with **Undo**. Typing the value it follows joins it back. **What your player will show** previews it, with the video's picture as the cover while Cover picture is on (for a single video). Characters Windows does not allow are dropped from file names but kept in the details. With the switch off in step 2, the editor says so, with **Turn it on**.
+  - **A folder's editor:** the names its name is built from, renamed for every file inside, even from different videos. And the details every file inside has (an album's Album, Album artist, Year, Genre and Disc number, or for single videos the Artist and Genre): typed once, set for all of them. Where they differ, the box says so.
+  - **Long lists:** each folder folds shut with its arrow and shows its first 7 files, with "Show all" for the rest. Past 20 files, "Find a file" lists the files whose names have what is typed, and the folder each is in.
   - **Quick clean-ups** that apply to every name at once: remove leading numbers, remove text in brackets, tidy capital letters.
   - **Find and replace** across every name. Each replacement is listed and can be removed.
   - **Anything typed by hand always wins** over clean-ups and replacements. "Put every name back" undoes all hand edits.
-  - The first 7 files show, with "Show all" for the rest.
   - **Checks:**
     - *Two (or some) files would get the same name,* naming up to three of them, with a "Fix it for me" button.
     - *One artist, two spellings:* when the same artist appears with different capitalisation, which would create two folders, with a one-tap fix.
     - *Check the year:* when the layout uses a year. The year comes from the upload date, which is often not the release year. If the title contains a year in brackets, it is offered.
   - For a playlist, the names come from the playlist's list (each video's title, channel and place), so Download is ready straight away, even for a channel with thousands of videos. Only when the names need what the list leaves out (one file per chapter, or a Year, Date or Title (Year) piece) is each picked video read for its chapters, dates and year, three at a time, with "Reading the videos: 3 of 7" until done. Taking those pieces out again stops the reading. With more than 50 videos to read, step 3 and "Ready to go" say plainly that it takes a while, why (each one is a lookup on the site, and so many in a row can make the site ask FrostByte to prove it is not a robot), and what to take out to download straight away. A video that cannot be read is named from the playlist, and the list says so.
-
-### Step 4: Details inside the file (metadata)
-
-- **A switch** at the top. Off, only the folder and file names are saved.
-- The title, artist, album, track number and year a music or video player shows. They are filled in from the names in step 3 and **follow them** ("Same as the name").
-- Typing over one changes only what the player shows, never a file name: it then says "Only inside the file. The name says …" with **Use the name** to follow the name again. Typing the name's own value joins it back too.
-- One block per video, the first one open. The first 7 show, with "Show all" for the rest, as in step 3. A whole video has Title, Artist and Year. For a playlist whose names use no year, the videos are not read, so Year starts empty (with the switch on, yt-dlp still writes each video's upload date). A video split into chapters has Artist, Album and Year shared by all its files, and a Title for each track.
-- **What your player will show:** the details of the file whose field was used last, and its file name, with the video's picture as the cover while Cover picture is on (for a single video). Characters Windows does not allow are dropped from file names but kept in the details.
 
 ### Ready to go
 

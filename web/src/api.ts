@@ -183,6 +183,16 @@ export function saveSettings(change: {
   })
 }
 
+/** What the server said no with, and its status, such as 409 for "already there". */
+export class ServerSaid extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   noticeLocked(response)
@@ -194,7 +204,7 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the general message.
     }
-    throw new Error(message)
+    throw new ServerSaid(message, response.status)
   }
   return (await response.json()) as T
 }
@@ -908,6 +918,31 @@ export interface NewWatch {
   known: string[]
   playlist_size: number
   setup: WatchSetup
+  /** Told it is already watched, the person chose to watch it again. */
+  again?: boolean
+}
+
+/** What a watch saves new videos as, and where: what Edit starts from. */
+export interface WatchChoices {
+  kind: 'video' | 'audio'
+  quality: string
+  container: string
+  sound: SoundChoice
+  /** The save location's id, or null if it was removed. */
+  place: string | null
+}
+
+/** What Edit can change. Left out, it stays as it is. */
+export interface WatchChange {
+  title?: string
+  every?: Every
+  mode?: WatchMode
+  paused?: boolean
+  place?: string
+  kind?: 'video' | 'audio'
+  quality?: string
+  container?: string
+  sound?: SoundChoice
 }
 
 export interface Watch {
@@ -932,6 +967,7 @@ export interface Watch {
   what: string
   /** The save location's name, or null if it was removed. */
   place: string | null
+  choices: WatchChoices
 }
 
 export function listWatches(): Promise<{ watches: Watch[]; shortest_minutes: number }> {
@@ -942,7 +978,12 @@ export function startWatching(watch: NewWatch): Promise<Watch> {
   return send<Watch>('/api/watches', jsonBody('POST', watch))
 }
 
-export function changeWatch(id: string, change: { every?: Every; mode?: WatchMode; paused?: boolean }): Promise<Watch> {
+/** The watches of this link already, however it was written. */
+export function sameWatches(url: string): Promise<{ watches: Watch[] }> {
+  return send('/api/watches/same', jsonBody('POST', { url }))
+}
+
+export function changeWatch(id: string, change: WatchChange): Promise<Watch> {
   return send<Watch>(`/api/watches/${encodeURIComponent(id)}`, jsonBody('PUT', change))
 }
 

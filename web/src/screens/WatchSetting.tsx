@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
+import { lookUp, ServerSaid, startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
 import type { Prepared } from '../lookup/plan.ts'
-import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch } from '../lookup/watching.ts'
+import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch, watchLink } from '../lookup/watching.ts'
 import type { Cleanups } from '../naming/naming.ts'
 
 interface EveryPickerProps {
@@ -91,6 +91,10 @@ interface WatchSettingProps {
   choice: Choice
   prepared: Prepared
   cleanups: Cleanups
+  /** Set when the link came from Add on the Watching page: the switch starts on. */
+  adding?: { again: boolean } | null
+  /** Called once the watch has started. */
+  onWatching?: () => void
   onShowWatching: () => void
 }
 
@@ -99,30 +103,51 @@ interface WatchSettingProps {
  * Watching starts with its own button, apart from Download, so a channel can
  * be watched without downloading what it has now.
  */
-export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching }: WatchSettingProps) {
-  const [on, setOn] = useState(false)
+export function WatchSetting({ found, choice, prepared, cleanups, adding = null, onWatching, onShowWatching }: WatchSettingProps) {
+  const [on, setOn] = useState(adding !== null)
   const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
   const [mode, setMode] = useState<WatchMode>('download')
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [watching, setWatching] = useState<Every | null>(null)
+  // The server said this is already watched: ask before watching it a second time.
+  const [already, setAlready] = useState(false)
+  // A YouTube channel's own address lists its tabs, which never change: its Videos tab is watched.
+  const tab = watchLink(found.url)
+  const viaTab = tab !== found.url
 
   // A new link starts afresh.
   useEffect(() => {
-    setOn(false)
+    setOn(adding !== null)
     setWatching(null)
     setProblem(null)
+    setAlready(false)
+    // Only for a new link: `adding` is cleared once watching starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [found.url])
 
-  async function start() {
+  // Add on the Watching page, for the link already shown: start over, switched on.
+  useEffect(() => {
+    if (!adding) return
+    setOn(true)
+    setWatching(null)
+    setAlready(false)
+  }, [adding])
+
+  async function start(again = adding?.again ?? false) {
     if (!every) return
     setStarting(true)
     setProblem(null)
+    setAlready(false)
     try {
-      await startWatching(newWatch(found, choice, prepared, cleanups, every, mode))
+      // What the Videos tab lists now is what counts as seen.
+      const source = viaTab ? await lookUp(tab) : found
+      await startWatching({ ...newWatch(source, choice, prepared, cleanups, every, mode), again })
       setWatching(every)
+      onWatching?.()
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'FrostByte could not start watching this.')
+      if (error instanceof ServerSaid && error.status === 409) setAlready(true)
+      else setProblem(error instanceof Error ? error.message : 'FrostByte could not start watching this.')
     } finally {
       setStarting(false)
     }
@@ -160,15 +185,37 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
           <div className="panel-label">When there are new videos</div>
           <ModePicker mode={mode} onMode={setMode} />
           <p className="note">{modeNote(mode)}</p>
+          {viaTab && (
+            <p className="note">This is the channel’s own address, which lists its tabs. FrostByte watches its Videos tab for new videos.</p>
+          )}
           {mode === 'download' && (
             <p className="note">
               Names follow the layout and clean-ups above. Names you typed yourself belong to these videos, so new ones do not use them.
               {choice.exact ? ' An exact format belongs to one video, so new ones use the quality card picked instead.' : ''}
             </p>
           )}
-          <button type="button" className="button button-secondary" disabled={!every || starting} onClick={() => void start()}>
-            {starting ? 'Starting…' : 'Start watching'}
-          </button>
+          {already ? (
+            <div className="watch-confirm" role="group" aria-label="Already watched">
+              <p className="note tone-warn">
+                FrostByte already watches this. Watch it a second time with these choices, such as once as video and once as audio?
+              </p>
+              <div className="field-row">
+                <button type="button" className="button button-secondary" disabled={starting} onClick={() => void start(true)}>
+                  Watch it again
+                </button>
+                <button type="button" className="button button-quiet" onClick={() => setAlready(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="link-button" onClick={onShowWatching}>
+                  See what is watched
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="button button-secondary" disabled={!every || starting} onClick={() => void start()}>
+              {starting ? 'Starting…' : 'Start watching'}
+            </button>
+          )}
           {problem && (
             <p className="field-problem" role="alert">
               {problem}

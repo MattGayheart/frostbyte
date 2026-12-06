@@ -1944,6 +1944,80 @@ body.is-dragging * {
   margin: 4px 0 0;
 }
 
+/* ---------- Settings ---------- */
+
+/* One group of settings: its heading, then what it sets, with room between
+   them and a line above, so each group stands apart from the next. */
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* The first group sits right under the panel's title. */
+.panel-head + .setting-group {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.setting-group .panel-label {
+  margin: 0;
+}
+
+/* A short row of numbers to pick one from, joined as one control. */
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.segment {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-left: 1.5px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segment:first-child {
+  border-left: 0;
+}
+
+.segment:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.segment[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segment:disabled {
+  cursor: default;
+}
+
+.segment:disabled:not([aria-pressed='true']) {
+  color: var(--text-muted);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.segment[aria-pressed='true']:focus-visible {
+  outline-color: var(--on-accent);
+}
+
 .field-row {
   display: flex;
   flex-wrap: wrap;

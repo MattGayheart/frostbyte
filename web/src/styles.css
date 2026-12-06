@@ -3129,6 +3129,31 @@ body.is-dragging * {
   list-style: none;
 }
 
+/* Add, second step: what the link is, before how often and from when. */
+.watch-found {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.watch-thumb {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.check-time {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-time-input {
+  width: 9em;
+}
+
 .watch-paused .saved-name {
   color: var(--text-soft);
 }
@@ -3141,18 +3166,3 @@ body.is-dragging * {
   width: 100%;
 }
 
-/* Above the steps while a link from Add on the Watching page is set up. */
-.adding-note {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  border-color: var(--accent);
-}
-
-.adding-note .note {
-  flex: 1 1 280px;
-  margin: 0;
-}

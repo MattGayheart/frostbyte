@@ -28,23 +28,37 @@ class Site:
         self.problem: errors.Problem | None = None
         self.details: dict[str, dict] = {}
         self.looked_up: list[str] = []
+        self.asked_newest: list[int | None] = []
+        self.upcoming: set[str] = set()
+        self.kind = "playlist"
 
     @staticmethod
     def url(title: str) -> str:
         return f"https://example.com/watch?v={title.replace(' ', '-')}"
 
-    def look_up(self, url: str) -> dict:
+    def look_up(self, url: str, newest: int | None = None) -> dict:
+        """Oldest first, like a playlist. Asked for the newest few, newest first, like a channel's tab."""
         self.looked_up.append(url)
+        self.asked_newest.append(newest)
         if self.problem:
             raise ytdlp.LinkProblem(self.problem)
+        titles = list(reversed(self.titles))[:newest] if newest else self.titles
         return {
-            "kind": "playlist",
+            "kind": self.kind,
             "url": url,
             "title": "Road Trips",
             "channel": "Wanderer",
             "entries": [
-                {"index": i, "title": t, "channel": None, "duration": 60, "url": self.url(t), "available": True}
-                for i, t in enumerate(self.titles, 1)
+                {
+                    "index": i,
+                    "title": t,
+                    "channel": None,
+                    "duration": 60,
+                    "url": self.url(t),
+                    "available": True,
+                    "upcoming": t in self.upcoming,
+                }
+                for i, t in enumerate(titles, 1)
             ],
         }
 
@@ -408,9 +422,6 @@ def test_the_watching_api(place: str):
     assert made.status_code == 201
     watch_id = made.json()["id"]
     assert client.post("/api/watches", json=body).status_code == 409
-    same = client.post("/api/watches/same", json={"url": "example.com/@wanderer/videos/"}).json()
-    assert [w["id"] for w in same["watches"]] == [watch_id]
-    assert client.post("/api/watches/same", json={"url": "nope"}).status_code == 422
     too_often = {**body, "url": "https://example.com/other", "every": {"count": 5, "unit": "minutes"}}
     assert "15 minutes" in client.post("/api/watches", json=too_often).json()["detail"]
 
@@ -429,3 +440,174 @@ def test_the_watching_api(place: str):
     assert client.delete(f"/api/watches/{watch_id}").json() == {"watches": []}
     assert client.delete(f"/api/watches/{watch_id}").status_code == 404
     assert client.put(f"/api/watches/{watch_id}", json={"paused": False}).status_code == 404
+
+
+# --- Add from a link: only what is posted from now on ---------------------------------
+
+CHANNEL = "https://www.youtube.com/@wanderer"
+
+
+def link_watch(**changes) -> watch.LinkWatch:
+    fields = {"url": CHANNEL, "every": {"count": 1, "unit": "days"}}
+    fields.update(changes)
+    return watch.LinkWatch(**fields)
+
+
+def test_a_channel_added_by_link_lists_only_its_newest_videos(tmp_path: Path, place: str, sent: list):
+    site, clock = Site([f"Old {n}" for n in range(1, 5001)]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+
+    preview = watcher.preview("youtube.com/@wanderer")
+    assert preview["url"] == "https://youtube.com/@wanderer/videos"
+    assert preview["newest_first"] is True
+    assert preview["latest"] == {"title": "Old 5000", "url": site.url("Old 5000")}
+    assert preview["same"] == []
+
+    added = watcher.add_link(link_watch(title="Wanderer", place=place, kind="audio", sound="m4a"))
+    assert site.asked_newest == [5, watch.NEWEST]  # never the thousands already there
+    assert added["url"] == CHANNEL + "/videos"
+    assert added["title"] == "Wanderer"
+    assert added["what"] == "Audio · M4A"
+    assert queue.snapshot() == []
+
+    watcher.check(added["id"])  # nothing posted since
+    assert queue.snapshot() == []
+    assert site.asked_newest[-1] == watch.NEWEST
+
+    site.titles += ["New A", "New B"]
+    watcher.check(added["id"])
+    assert [j["title"] for j in queue.snapshot()] == ["New A", "New B"]  # in the order they were posted
+    first = queue._jobs[0]
+    # In a folder named after the watch, named by the video's title.
+    assert Path(first.target) == tmp_path / "videos" / "Wanderer" / "New A"
+    assert sent == [("New from Wanderer", "2 new videos: New A and New B. They are downloading.")]
+
+
+def test_a_video_taken_down_does_not_make_an_older_one_new(place: str, sent: list):
+    site, clock = Site([f"Old {n}" for n in range(1, 101)]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    added = watcher.add_link(link_watch(place=place))
+    site.titles.remove("Old 90")  # "Old 70" moves up into the newest 30
+    watcher.check(added["id"])
+    assert queue.snapshot() == []
+
+
+def test_a_premiere_is_new_once_it_can_be_saved(place: str, sent: list):
+    site, clock = Site(["Old 1", "Old 2"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    site.titles.append("Premiere")
+    site.upcoming.add("Premiere")
+    added = watcher.add_link(link_watch(place=place))
+    assert watcher.preview(CHANNEL)["latest"]["title"] == "Old 2"
+
+    watcher.check(added["id"])
+    assert queue.snapshot() == []
+    site.upcoming.clear()
+    watcher.check(added["id"])
+    assert [j["title"] for j in queue.snapshot()] == ["Premiere"]
+
+
+def test_a_playlist_added_by_link_is_read_in_full(place: str, sent: list):
+    site, clock = Site(["One", "Two"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    preview = watcher.preview("https://www.youtube.com/playlist?list=PLabc")
+    assert (preview["newest_first"], preview["latest"]) == (False, None)
+    added = watcher.add_link(link_watch(url="https://www.youtube.com/playlist?list=PLabc", place=place, mode="tell"))
+    assert site.asked_newest[-1] is None
+    site.titles.append("Three")
+    watcher.check(added["id"])
+    assert [v["title"] for v in watcher.get(added["id"])["waiting"]] == ["Three"]
+    assert queue.snapshot() == []
+
+
+def test_adding_by_link_says_what_is_wrong(place: str, sent: list):
+    site, clock = Site(["One"]), Clock()
+    watcher, _ = make_watcher(site, clock, sent)
+    with pytest.raises(watch.WatchProblem):
+        watcher.preview("not a link")
+    site.kind = "video"
+    with pytest.raises(watch.WatchProblem) as one_video:
+        watcher.add_link(link_watch(place=place))
+    assert "one video" in one_video.value.message
+    site.kind = "playlist"
+    site.problem = errors.TIMED_OUT
+    with pytest.raises(watch.WatchProblem) as failed:
+        watcher.preview(CHANNEL)
+    assert failed.value.status == 502
+
+    site.problem = None
+    watcher.add_link(link_watch(place=place))
+    with pytest.raises(watch.WatchProblem) as twice:
+        watcher.add_link(link_watch(url=CHANNEL + "/videos/", place=place))
+    assert twice.value.status == 409
+    assert watcher.preview(CHANNEL)["same"][0]["url"] == CHANNEL + "/videos"
+    assert watcher.add_link(link_watch(place=place, again=True, kind="audio"))["what"] == "Audio · MP3"
+
+
+def test_new_videos_use_the_extras_and_clean_ups_saved_last(place: str, sent: list):
+    saved = memory.remembered()["setup"]
+    saved["extras"]["subtitles"] = True
+    saved["extras"]["subtitle_languages"] = None
+    saved["cleanups"]["brackets"] = True
+    memory.save_setup(memory.Setup(**saved))
+    site, clock = Site(["Old"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    added = watcher.add_link(link_watch(place=place))
+    setup = watcher._watches[0]["setup"]
+    assert setup["extras"]["subtitle_languages"] == ["en"]
+    assert setup["cleanups"]["brackets"] is True
+    site.titles.append("Trailer (Official Video)")
+    watcher.check(added["id"])
+    assert Path(queue._jobs[0].target).name == "Trailer"
+
+
+@pytest.mark.parametrize(
+    "start, every, now, expected",
+    [
+        (5000.0, {"count": 1, "unit": "days"}, 1000.0, 5000.0),  # not yet: the start itself
+        (1000.0, {"count": 2, "unit": "hours"}, 1000.0 + 5 * 3600, 1000.0 + 6 * 3600),
+        (1000.0, {"count": 15, "unit": "minutes"}, 1000.0 + 900, 1000.0 + 1800),
+        (1000.0, {"count": 1, "unit": "days"}, 1000.0 + 3.5 * 86400, 1000.0 + 4 * 86400),
+        (1000.0, {"count": 1, "unit": "weeks"}, 1000.0 + 7 * 86400, 1000.0 + 14 * 86400),
+    ],
+)
+def test_checks_keep_to_the_time_set(start: float, every: dict, now: float, expected: float):
+    assert watch.next_check(start, watch.Every(**every), now) == expected
+
+
+def test_a_set_time_is_kept_after_each_check_and_can_be_taken_away(place: str, sent: list):
+    site, clock = Site(["Old"]), Clock()
+    watcher, _ = make_watcher(site, clock, sent)
+    six = clock.now + 5 * 3600
+    added = watcher.add_link(link_watch(place=place, start=six))
+    assert (added["next_check"], added["start"]) == (six, six)
+    assert watcher.due() == []
+
+    clock.now = six + 40  # checked a little late
+    assert watcher.due() == [added["id"]]
+    watcher.check(added["id"])
+    assert watcher.get(added["id"])["next_check"] == six + 86400
+
+    changed = watcher.change(added["id"], watch.WatchChange(every=watch.Every(count=12, unit="hours")))
+    assert changed["next_check"] == six + 12 * 3600
+    cleared = watcher.change(added["id"], watch.WatchChange(start=0))
+    assert cleared["start"] is None
+    assert cleared["next_check"] == clock.now + 12 * 3600
+
+
+def test_adding_by_link_through_the_api(place: str):
+    site = Site(["Old 1", "Old 2"])
+    queue = jobs.Queue(autostart=False)
+    notifier = notify.Notifier(enabled=lambda: True)
+    watcher = watch.Watcher(queue, notifier, look_up=site.look_up, details=site.look_up_details)
+    client = TestClient(create_app(queue=queue, notifier=notifier, watcher=watcher), base_url="http://localhost")
+
+    preview = client.post("/api/watches/preview", json={"url": "youtube.com/@wanderer"}).json()
+    assert (preview["title"], preview["latest"]["title"]) == ("Road Trips", "Old 2")
+    made = client.post("/api/watches/link", json={"url": preview["url"], "title": "Wanderer", "every": {"count": 1, "unit": "days"}, "place": place})
+    assert made.status_code == 201
+    assert made.json()["title"] == "Wanderer"
+    again = client.post("/api/watches/link", json={"url": CHANNEL, "every": {"count": 1, "unit": "days"}})
+    assert again.status_code == 409
+    assert client.post("/api/watches/preview", json={"url": "nope"}).status_code == 422
+    assert queue.snapshot() == []

@@ -59,6 +59,34 @@ export function watchLink(url: string): string {
   return match ? `${match[1]}/videos` : url
 }
 
+/** "18:30", the time of day of a moment in seconds since 1970, on this device's clock. */
+export function timeOfDay(seconds: number): string {
+  const at = new Date(seconds * 1000)
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+}
+
+/** The next time the clock says `time` ("18:30"): today if it is still ahead, otherwise tomorrow. In seconds since 1970. */
+export function nextAt(time: string, now: number = Date.now()): number {
+  const [hours, minutes] = time.split(':').map(Number)
+  const at = new Date(now)
+  at.setHours(hours, minutes, 0, 0)
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1)
+  return at.getTime() / 1000
+}
+
+/** "6:30 PM", or however this device writes times. */
+export function timeWords(time: string): string {
+  const [hours, minutes] = time.split(':').map(Number)
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+/** "every day at 6:30 PM", "every 2 hours from 6:30 PM", or "every day" with no set time. */
+export function checkWords(every: Every, start: number | null): string {
+  if (!start) return everyWords(every)
+  const at = timeWords(timeOfDay(start))
+  return every.unit === 'minutes' || every.unit === 'hours' ? `${everyWords(every)} from ${at}` : `${everyWords(every)} at ${at}`
+}
+
 /** "in 5 hours", "in 3 minutes", "any moment now". */
 export function untilWords(seconds: number): string {
   if (seconds < 60) return 'any moment now'

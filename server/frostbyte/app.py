@@ -438,11 +438,19 @@ def create_app(
         except watch.WatchProblem as problem:
             raise _watch_problem(problem) from problem
 
-    @app.post("/api/watches/same")
-    def same_watches(link: watch.SameLink) -> dict:
-        """The watches of this link already, so the Watching page can ask before adding it again."""
+    @app.post("/api/watches/preview")
+    def preview_watch(link: watch.JustALink) -> dict:
+        """Add, first step: what the link is, its newest video, and whether it is watched already."""
         try:
-            return {"watches": app.state.watcher.same(link.url)}
+            return app.state.watcher.preview(link.url)
+        except watch.WatchProblem as problem:
+            raise _watch_problem(problem) from problem
+
+    @app.post("/api/watches/link", status_code=201)
+    def watch_link(new: watch.LinkWatch) -> dict:
+        """Add, second step: watch it from now on. Nothing already there is downloaded."""
+        try:
+            return app.state.watcher.add_link(new)
         except watch.WatchProblem as problem:
             raise _watch_problem(problem) from problem
 

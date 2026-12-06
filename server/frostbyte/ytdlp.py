@@ -100,9 +100,9 @@ def js_options(deno: Path | None) -> list[str]:
     return ["--js-runtimes", f"deno:{deno}"] if deno else []
 
 
-def _dump(program: Path, link: str, browser: str | None = None) -> dict:
+def _dump(program: Path, link: str, browser: str | None = None, extra: tuple[str, ...] = ()) -> dict:
     # "--" ends the options, so a link can never be read as one.
-    command = [str(program), *_LOOKUP_OPTIONS, *signin_options(browser), *js_options(deno_path()), "--", link]
+    command = [str(program), *_LOOKUP_OPTIONS, *extra, *signin_options(browser), *js_options(deno_path()), "--", link]
     try:
         done = subprocess.run(
             command,
@@ -152,6 +152,20 @@ def look_up(text: str) -> dict:
                 # The list itself is still useful. The screens explain that the
                 # formats could not be read.
                 found["media"] = None
+    return found
+
+
+def list_videos(text: str, newest: int | None = None) -> dict:
+    """What a channel or playlist lists, for a watch: no formats, so it stays quick.
+
+    With ``newest``, only that many from the top of the list, which on a channel's
+    Videos tab are its newest videos: a channel with thousands of them is listed
+    in a moment.
+    """
+    link = clean_link(text)
+    extra = ("--playlist-items", f"1:{newest}") if newest else ()
+    found = lookup.describe(_dump(_program(), link, signin_browser(), extra))
+    found["url"] = found["url"] or link
     return found
 
 

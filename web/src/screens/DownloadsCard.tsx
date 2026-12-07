@@ -261,7 +261,7 @@ function totalWords(downloads: Job[], paused: boolean) {
   let left = ''
   if (!finished) {
     if (totals.secondsLeft !== null) left = totals.secondsLeft < 1 ? 'Almost done' : `About ${timeLeft(totals.secondsLeft)}`
-    else if (paused || downloads.every((job) => job.held || job.state === 'done' || job.state === 'failed')) left = 'Paused'
+    else if (paused || downloads.every((job) => job.held || job.retry_at !== null || job.state === 'done' || job.state === 'failed')) left = 'Paused'
     else if (!downloads.some((job) => job.state === 'downloading' || job.state === 'finishing')) left = 'Waiting'
   }
   return { totals, finished, percent, size, status: left ? `${percent}% · ${left}` : `${percent}%` }
@@ -276,6 +276,7 @@ function BatchCard({ batch, paused, children }: { batch: Batch; paused: boolean;
   const [open, setOpen] = useState(false)
   const { totals, finished, percent, size, status } = totalWords(batch.jobs, paused)
   const failed = batch.jobs.filter((job) => job.state === 'failed').length
+  const held = batch.jobs.filter((job) => job.state === 'waiting' && (job.held || job.retry_at !== null)).length
   const title = batch.title || `${batch.jobs.length} downloads`
   const tone = finished && !failed ? 'ok' : failed ? 'bad' : 'accent'
   const listId = `batch-${batch.id}`
@@ -290,7 +291,8 @@ function BatchCard({ batch, paused, children }: { batch: Batch; paused: boolean;
             <div className="download-title">{title}</div>
             <div className="download-line">
               {totals.saved} of {totals.count} saved
-              {failed > 0 && <span className="tone-bad"> · {failed} failed</span>} · {size}
+              {failed > 0 && <span className="tone-bad"> · {failed} failed</span>}
+              {held > 0 && <span className="tone-warn"> · {held} paused</span>} · {size}
             </div>
           </div>
           <span className={`download-status tone-${tone}`}>{finished && !failed ? 'Saved' : status}</span>

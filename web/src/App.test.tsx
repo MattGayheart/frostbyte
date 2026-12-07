@@ -2159,18 +2159,20 @@ describe('the Downloads list', () => {
     expect(screen.queryByRole('list', { name: 'The downloads of Road Trips' })).toBeNull()
   })
 
-  it('says how many of a batch failed, and that it is saved once all are', async () => {
+  it('says how many of a batch failed or are paused', async () => {
     const batch = { batch: 'b1', batch_title: '' }
     const broken = { what: 'The site said no', todo: 'Try again later.', details: '', retry: true }
     serverAnswers(READY, {
       downloads: [
         job({ id: 'd1', title: 'One', state: 'done', percent: 100, file: 'C:\a.mp4', ...batch }),
         job({ id: 'f1', title: 'Two', state: 'failed', problem: broken, ...batch }),
+        job({ id: 'p1', title: 'Three', retry_at: 2_000_000_000, problem: broken, ...batch }),
       ],
     })
     render(<App />)
-    const card = await screen.findByRole('button', { name: /^2 downloads/ })
+    const card = await screen.findByRole('button', { name: /^3 downloads/ })
     expect(within(card).getByText(/1 failed/)).toBeTruthy()
+    expect(within(card).getByText(/1 paused/)).toBeTruthy()
     // One batch is the whole list, so there is no second total above it.
     expect(screen.queryByRole('group', { name: 'All downloads' })).toBeNull()
   })

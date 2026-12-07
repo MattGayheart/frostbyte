@@ -115,6 +115,8 @@ export function PhoneAccess({ computer }: { computer: string | null }) {
   }
 
   const address = state.addresses[Math.min(shown, state.addresses.length - 1)]
+  // On the phone itself, the address it opened FrostByte with is the one to share to.
+  const shareBase = state.local ? address?.url : window.location.origin
 
   return (
     <section className="phones setting-group" aria-labelledby="phones-title">
@@ -236,6 +238,7 @@ export function PhoneAccess({ computer }: { computer: string | null }) {
 
       {state.allowed && (state.local ? <PinSetting state={state} busy={busy} onChange={change} /> : <PinStatus state={state} />)}
       {state.allowed && <HomeScreenTip local={state.local} />}
+      {state.allowed && shareBase && <ShareTip base={shareBase} />}
 
       {problem && (
         <p className="field-problem" role="alert">
@@ -564,6 +567,42 @@ function HomeScreenTip({ local }: { local: boolean }) {
           <strong>Android:</strong> in Chrome, tap the ⋮ menu, then Add to Home screen.
         </li>
       </ul>
+    </div>
+  )
+}
+
+/**
+ * Sharing a link straight to FrostByte from a phone's Share menu. Phones reach
+ * FrostByte over http, where a web app cannot join the Share menu itself, so a
+ * shortcut on the phone opens FrostByte with the link in its address (see
+ * lookup/shared.ts). Over https, installing it from Chrome is enough.
+ */
+function ShareTip({ base }: { base: string }) {
+  const start = `${base}/?url=`
+  return (
+    <div className="phone-home">
+      <h4 className="remembered-title">Share links straight to FrostByte</h4>
+      <p className="note">
+        Set this up once on the phone. Then tap Share in the YouTube app or a browser, pick FrostByte, and the link opens here
+        already looked up. It starts with this address:
+      </p>
+      <p className="phone-url">{start}</p>
+      <ul className="phone-home-steps">
+        <li>
+          <strong>iPhone or iPad:</strong> in the Shortcuts app, make a new shortcut and add the Open URLs action. Type the
+          address above into it, then add Shortcut Input right after it. In the shortcut&apos;s details, turn on Show in Share
+          Sheet, and name it FrostByte.
+        </li>
+        <li>
+          <strong>Android:</strong> install the free HTTP Shortcuts app. Make a text variable and let it receive values from
+          the Share dialog. Then make a Browser shortcut that opens the address above with that variable at the end, and name
+          it FrostByte. The menu names can differ a little between versions.
+        </li>
+      </ul>
+      <p className="extra-sub">
+        Where FrostByte is reached over https, adding it to the home screen from Chrome on Android puts it in the Share menu
+        by itself.
+      </p>
     </div>
   )
 }

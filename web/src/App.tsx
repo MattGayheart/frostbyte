@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { openDownload, showDownload } from './api.ts'
 import { AccessGate } from './access/AccessGate.tsx'
 import { Header } from './components/Header.tsx'
@@ -9,6 +9,7 @@ import { Watching } from './screens/Watching.tsx'
 import { SettingsPanel } from './screens/SettingsPanel.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { failedCount } from './lookup/progress.ts'
+import { sharedLink } from './lookup/shared.ts'
 import { useDownloads } from './useDownloads.ts'
 import { useBrowserNotifications } from './useBrowserNotifications.ts'
 import { useHealth } from './useHealth.ts'
@@ -33,8 +34,16 @@ function Main() {
   const { health, error, checking, fetching, check, refresh: refreshHealth, getTools, update } = useHealth()
   // Settings, Saved files and Watching open at the top, one at a time.
   const [panel, setPanel] = useState<'settings' | 'saved' | 'watching' | null>(null)
-  // A link from Saved files' "Download again", for the link box.
-  const [asked, setAsked] = useState<{ link: string; key: number } | null>(null)
+  // A link for the link box, looked up straight away: one shared from a phone
+  // (see lookup/shared.ts), or from Saved files' "Download again".
+  const [asked, setAsked] = useState<{ link: string; key: number } | null>(() => {
+    const link = sharedLink(window.location.search)
+    return link ? { link, key: 1 } : null
+  })
+  useEffect(() => {
+    // The shared link is in the link box now: a reload must not look it up again.
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
+  }, [])
   const ready = !!health?.ready
   useBrowserNotifications(!!health?.here)
   const { downloads, refresh, retry, remove, clearFinished, ...queue } = useDownloads(ready)

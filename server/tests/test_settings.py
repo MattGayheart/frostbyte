@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True,
+        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True, "speed_limit": 0,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -61,6 +61,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "notifications": True,
         "downloads_at_once": 0,
         "one_step_finish": True,
+        "speed_limit": 0,
         "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
@@ -207,6 +208,18 @@ def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
         response = client.put("/api/settings", json={"downloads_at_once": bad})
         assert response.status_code == 422
     assert store.load_settings()["downloads_at_once"] == 3
+
+
+def test_a_speed_limit_is_saved_in_mb_a_second(no_web: Path):
+    client = client_for(create_app(web_dir=no_web, port=8787))
+    assert client.put("/api/settings", json={"speed_limit": 2.5}).json()["speed_limit"] == 2.5
+    assert client.app.state.queue.speed_limit() == 2.5
+    for bad in (-1, store.MAX_SPEED_LIMIT + 1, "fast"):
+        response = client.put("/api/settings", json={"speed_limit": bad})
+        assert response.status_code == 422, bad
+    assert client.put("/api/settings", json={"speed_limit": 0}).json()["speed_limit"] == 0
+    store.settings_path().write_text('{"speed_limit": -4}', encoding="utf-8")
+    assert store.load_settings()["speed_limit"] == 0
 
 
 def test_finishing_in_one_step_can_be_turned_off_and_on(no_web: Path):

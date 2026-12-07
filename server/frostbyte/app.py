@@ -152,6 +152,8 @@ class SettingsChange(BaseModel):
     downloads_at_once: int | None = None
     # Add a download's details, subtitles and cover in one copy of the file (see finish.py).
     one_step_finish: bool | None = None
+    # The most all downloads together may use, in MB/s, or 0 for no limit.
+    speed_limit: float | None = None
     # Start the packaged app with the computer (see autostart.py).
     start_with_computer: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
@@ -227,6 +229,7 @@ def settings_report(running_port: int) -> dict:
         "notifications": settings["notifications"],
         "downloads_at_once": settings["downloads_at_once"],
         "one_step_finish": settings["one_step_finish"],
+        "speed_limit": settings["speed_limit"],
         "start_with_computer": autostart.state().as_dict(),
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
@@ -266,6 +269,7 @@ def create_app(
     # No download starts while a helper tool is being replaced.
     app.state.queue.held = lambda: app.state.fetcher.running
     app.state.queue.at_once = lambda: store.load_settings()["downloads_at_once"]
+    app.state.queue.speed_limit = lambda: store.load_settings()["speed_limit"]
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
     app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
@@ -702,6 +706,11 @@ def create_app(
                 raise HTTPException(status_code=422, detail="Type a whole number of downloads at once, or 0 to download them all at the same time.")
             store.save_settings({"downloads_at_once": change.downloads_at_once})
             app.state.queue.wake()
+        if change.speed_limit is not None:
+            _only_here(request)
+            if not store.valid_speed_limit(change.speed_limit):
+                raise HTTPException(status_code=422, detail="Type a speed in MB/s, such as 5 or 2.5, or 0 for no limit.")
+            store.save_settings({"speed_limit": change.speed_limit})
         if change.one_step_finish is not None:
             _only_here(request)
             store.save_settings({"one_step_finish": change.one_step_finish})

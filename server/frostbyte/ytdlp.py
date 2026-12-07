@@ -220,8 +220,11 @@ def download_command(
     browser: str | None = None,
     deno: Path | None = None,
     one_step: bool = False,
+    limit_rate: int | None = None,
 ) -> list[str]:
     """The yt-dlp command for one video of a checked plan.
+
+    With limit_rate, the download uses at most that many bytes a second.
 
     With one_step, yt-dlp saves the subtitles and the cover next to the file and
     FrostByte adds them, the details and the chapters in one go (see finish.py).
@@ -256,6 +259,8 @@ def download_command(
         command += js_options(deno)
     command += signin_options(browser)
     command += ["--no-mtime"]  # the file's date is when it was saved, not when it was uploaded
+    if limit_rate:
+        command += ["--limit-rate", str(limit_rate)]
 
     if plan.kind == "video":
         if plan.exact:

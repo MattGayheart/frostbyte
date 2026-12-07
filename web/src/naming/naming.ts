@@ -12,13 +12,10 @@ import { safeName } from './safe.ts'
 
 export type PieceId = 'artist' | 'title' | 'movie' | 'track' | 'song' | 'year' | 'date' | 'playlist' | 'plnum' | 'quality'
 export type Separator = ' - ' | '_' | ' '
-export type Source = 'title' | 'channel'
 
 export interface Layout {
   /** One file per chapter instead of one file per video. */
   split: boolean
-  /** Where artist and album come from, for audio. */
-  source: Source
   /** Folder rows, outermost first. Each row joins its pieces. */
   folders: PieceId[][]
   file: PieceId[]
@@ -38,7 +35,7 @@ export type Edits = Record<string, string>
 /** Details typed in a file's or folder's editor, by key (see tagKey). They change what a player shows, never a file name. */
 export type TagEdits = Record<string, string>
 
-export const DEFAULT_LAYOUT: Layout = { split: false, source: 'title', folders: [], file: ['title'], separator: ' - ' }
+export const DEFAULT_LAYOUT: Layout = { split: false, folders: [], file: ['title'], separator: ' - ' }
 export const SPLIT_LAYOUT: Pick<Layout, 'folders' | 'file'> = { folders: [['artist'], ['title']], file: ['track', 'song'] }
 export const DEFAULT_CLEANUPS: Cleanups = { numbers: true, brackets: false, capitals: false, replacements: [] }
 
@@ -254,9 +251,38 @@ export function splitArtistTitle(title: string): { artist: string; title: string
   return { artist: match[1].trim(), title: match[2].trim() }
 }
 
-/** Whether artist and album come from the video title (audio only). */
-export function fromTitle(layout: Layout, context: NamingContext): boolean {
-  return context.kind === 'audio' && layout.source === 'title'
+// YouTube's automatic channels for an artist's music are called "Artist - Topic".
+const TOPIC = /\s+[-–—]\s+topic$/i
+
+/** The channel's name without YouTube's " - Topic", and whether it had it. */
+export function channelName(channel: string | null): { name: string; topic: boolean } {
+  const name = channel?.trim() || 'Unknown'
+  const topic = TOPIC.test(name)
+  return { name: topic ? name.replace(TOPIC, '') : name, topic }
+}
+
+const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase()
+
+/**
+ * Artist and album (or song) for audio, worked out from each video:
+ * - a "Topic" channel's titles are only the name, so the channel is the artist;
+ * - "Artist - Album" is split in two, or "Album - Artist" when the channel is the second part;
+ * - otherwise (no dash, or only a number before it, like "02 - Song") the channel is the artist.
+ * Video keeps the channel as the artist and the whole title.
+ */
+export function artistAndTitle(
+  video: Pick<NamingVideo, 'title' | 'channel'>,
+  context: Pick<NamingContext, 'kind'>,
+): { artist: string; title: string; from: 'title' | 'channel' } {
+  const channel = channelName(video.channel)
+  const parsed = context.kind === 'audio' && !channel.topic ? splitArtistTitle(video.title) : null
+  if (parsed && /\p{L}/u.test(parsed.artist)) {
+    if (sameName(parsed.title, channel.name) && !sameName(parsed.artist, channel.name)) {
+      return { artist: parsed.title, title: parsed.artist, from: 'title' }
+    }
+    return { artist: parsed.artist, title: parsed.title, from: 'title' }
+  }
+  return { artist: channel.name, title: withoutUploadExtras(video.title), from: 'channel' }
 }
 
 export interface RawNames {
@@ -270,16 +296,15 @@ export interface RawNames {
   songs: string[]
 }
 
-export function rawNames(video: NamingVideo, layout: Layout, context: NamingContext): RawNames {
-  const channel = video.channel?.trim() || 'Unknown'
-  const parsed = fromTitle(layout, context) ? splitArtistTitle(video.title) : null
+export function rawNames(video: NamingVideo, context: NamingContext): RawNames {
+  const found = artistAndTitle(video, context)
   const year = video.releaseYear ?? video.uploadDate?.slice(0, 4) ?? ''
   return {
-    artist: parsed ? parsed.artist : channel,
-    title: parsed ? parsed.title : withoutUploadExtras(video.title),
+    artist: found.artist,
+    title: found.title,
     year,
     yearFromUpload: !video.releaseYear && year !== '',
-    artistFrom: parsed ? 'title' : 'channel',
+    artistFrom: found.from,
     songs: (video.chapters ?? []).map((c) => c.title),
   }
 }
@@ -311,10 +336,9 @@ export function cleanName(raw: string, cleanups: Cleanups, isSong: boolean): str
 
 export type NameField = 'artist' | 'title' | 'year'
 
-/** Hand edits are kept per video, and artist and album per source, so switching back finds them again. */
-export function nameKey(url: string, field: NameField | number, source: Source): string {
-  if (typeof field === 'number') return `${url}|song|${field}`
-  return field === 'year' ? `${url}|year` : `${url}|${field}|${source}`
+/** Hand edits are kept per video. */
+export function nameKey(url: string, field: NameField | number): string {
+  return typeof field === 'number' ? `${url}|song|${field}` : `${url}|${field}`
 }
 
 export interface Name {
@@ -340,12 +364,11 @@ export interface VideoNames {
 
 export function videoNames(
   video: NamingVideo,
-  layout: Layout,
   context: NamingContext,
   cleanups: Cleanups,
   edits: Edits,
 ): VideoNames {
-  const raw = rawNames(video, layout, context)
+  const raw = rawNames(video, context)
   const name = (key: string, value: string, isSong: boolean, asIs = false): Name => {
     const manual = Object.prototype.hasOwnProperty.call(edits, key)
     const auto = asIs ? value : cleanName(value, cleanups, isSong)
@@ -354,12 +377,12 @@ export function videoNames(
   }
   return {
     video,
-    artist: name(nameKey(video.url, 'artist', layout.source), raw.artist, false),
-    title: name(nameKey(video.url, 'title', layout.source), raw.title, false),
-    year: name(nameKey(video.url, 'year', layout.source), raw.year, false, true),
+    artist: name(nameKey(video.url, 'artist'), raw.artist, false),
+    title: name(nameKey(video.url, 'title'), raw.title, false),
+    year: name(nameKey(video.url, 'year'), raw.year, false, true),
     yearFromUpload: raw.yearFromUpload,
     artistFrom: raw.artistFrom,
-    songs: raw.songs.map((song, j) => name(nameKey(video.url, j, layout.source), song, true)),
+    songs: raw.songs.map((song, j) => name(nameKey(video.url, j), song, true)),
   }
 }
 

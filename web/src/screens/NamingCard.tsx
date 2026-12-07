@@ -11,7 +11,6 @@ import {
   pieceLabels,
   recipes,
   sameRows,
-  splitArtistTitle,
   type Layout,
   type RowKey,
   type Separator,
@@ -92,20 +91,6 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
     setLayout(split ? { split, ...SPLIT_LAYOUT } : { split, folders: DEFAULT_LAYOUT.folders, file: DEFAULT_LAYOUT.file })
   }
 
-  const parsed = first ? splitArtistTitle(first.video.title) : null
-  const sources = [
-    {
-      id: 'title' as const,
-      title: `From the ${item.one} title`,
-      sub: parsed ? `"${first?.video.title}" gives ${parsed.artist} and ${parsed.title}` : 'A title like "Artist - Album" is split in two',
-    },
-    {
-      id: 'channel' as const,
-      title: 'From the channel',
-      sub: first?.video.channel ? `${first.video.channel} is the artist, the title is the album` : 'The channel is the artist, the title is the album',
-    },
-  ]
-
   const offered = availablePieces(layout, context)
 
   return (
@@ -135,27 +120,6 @@ export function NamingCard({ found, prepared, naming, onNaming, saveFolder, deta
           </button>
         ))}
       </div>
-
-      {isAudio && (
-        <>
-          <h3 className="panel-label">Where do the artist and album names come from?</h3>
-          <div className="choices" role="group" aria-label="Where names come from">
-            {sources.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="choice"
-                aria-pressed={naming.layout.source === s.id}
-                onClick={() => setLayout({ source: s.id })}
-              >
-                <div className="choice-title">{s.title}</div>
-                <div className="choice-sub">{s.sub}</div>
-              </button>
-            ))}
-          </div>
-          <p className="choice-note">Extras like "(Full Album)" are removed from the names.</p>
-        </>
-      )}
 
       <h3 className="panel-label">Build the folders and the file name</h3>
       <p className="choice-note">

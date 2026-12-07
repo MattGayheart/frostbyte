@@ -162,7 +162,7 @@ export function prepare(
 ): Prepared {
   const context = namingContext(found, choice)
   const layout = usableLayout(naming.layout, context)
-  const videos = namingVideos(found, picked, cache).map((v) => videoNames(v, layout, context, naming.cleanups, naming.edits))
+  const videos = namingVideos(found, picked, cache).map((v) => videoNames(v, context, naming.cleanups, naming.edits))
   const perVideo = videos.map((names) => videoFiles(names, layout, context, naming.tags))
   const files = perVideo.flat()
   const length = found.duration ?? found.media?.duration ?? null

@@ -750,7 +750,6 @@ export interface SetupWire {
     sponsor_segments: string[]
   }
   split: boolean
-  source: 'title' | 'channel'
   folders: PieceName[][]
   file: PieceName[]
   separator: ' - ' | '_' | ' '
@@ -952,7 +951,7 @@ export interface WatchSetup {
   sound: SoundChoice
   extras: ExtrasPlan
   place: string | null
-  layout: { split: boolean; source: 'title' | 'channel'; folders: PieceName[][]; file: PieceName[]; separator: string }
+  layout: { split: boolean; folders: PieceName[][]; file: PieceName[]; separator: string }
   cleanups: { numbers: boolean; brackets: boolean; capitals: boolean; replacements: { find: string; replace: string }[] }
   /** "1080p", for the Quality piece. */
   quality_label: string

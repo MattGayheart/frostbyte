@@ -37,7 +37,7 @@ export function fromWire(wire: SetupWire): Setup {
       sponsors: wire.extras.sponsors,
       sponsorSegments: wire.extras.sponsor_segments,
     },
-    layout: { split: wire.split, source: wire.source, folders: wire.folders, file: wire.file, separator: wire.separator },
+    layout: { split: wire.split, folders: wire.folders, file: wire.file, separator: wire.separator },
     cleanups: wire.cleanups,
     place: wire.place,
   }
@@ -60,7 +60,6 @@ export function toWire(setup: Setup): SetupWire {
       sponsor_segments: extras.sponsorSegments,
     },
     split: layout.split,
-    source: layout.source,
     folders: layout.folders,
     file: layout.file,
     separator: layout.separator,

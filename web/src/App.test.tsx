@@ -1230,7 +1230,6 @@ describe('links with sound only', () => {
     expect(await screen.findByText('Found a track')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Video/ })).toBeNull()
     expect(screen.getByRole('button', { name: /^One file per track/ }).textContent).toContain('Each track becomes one sound file')
-    expect(screen.getByRole('button', { name: /^From the track title/ })).toBeTruthy()
     expect(screen.getByText('This track has no chapters.')).toBeTruthy()
     expect(screen.queryByText(/\bvideos?\b/i, { selector: 'h2, h3, .choice-title, .extra-sub, .eyebrow' })).toBeNull()
   })

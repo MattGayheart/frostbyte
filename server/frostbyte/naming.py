@@ -26,7 +26,6 @@ MAX_NAME = 180
 
 class Layout(BaseModel):
     split: bool = False
-    source: Literal["title", "channel"] = "title"
     folders: list[list[PieceId]] = Field(default_factory=list, max_length=10)
     file: list[PieceId] = Field(default_factory=lambda: ["title"], max_length=10)
     separator: Separator = " - "
@@ -162,6 +161,34 @@ def split_artist_title(title: str) -> tuple[str, str] | None:
     return (match[1].strip(), match[2].strip()) if match else None
 
 
+# YouTube's automatic channels for an artist's music are called "Artist - Topic".
+_TOPIC = re.compile(r"\s+[-–—]\s+topic$", re.IGNORECASE)
+_LETTER = re.compile(r"[^\W\d_]")
+
+
+def channel_name(channel: str | None) -> tuple[str, bool]:
+    """The channel's name without YouTube's " - Topic", and whether it had it."""
+    name = (channel or "").strip() or "Unknown"
+    topic = bool(_TOPIC.search(name))
+    return (_TOPIC.sub("", name) if topic else name), topic
+
+
+def _same_name(a: str, b: str) -> bool:
+    return " ".join(a.split()).lower() == " ".join(b.split()).lower()
+
+
+def artist_and_title(video: Video, context: Context) -> tuple[str, str]:
+    """Artist and album (or song), worked out from each video: see artistAndTitle in naming.ts."""
+    channel, topic = channel_name(video.channel)
+    parsed = split_artist_title(video.title) if context.kind == "audio" and not topic else None
+    if parsed and _LETTER.search(parsed[0]):
+        artist, title = parsed
+        if _same_name(title, channel) and not _same_name(artist, channel):
+            return title, artist
+        return artist, title
+    return channel, without_upload_extras(video.title)
+
+
 def tidy_capitals(text: str) -> str:
     return _WORD_START.sub(lambda m: m[1] + m[2].upper(), text.lower())
 
@@ -189,12 +216,11 @@ class Names:
 
 
 def names(video: Video, layout: Layout, context: Context, cleanups: Cleanups) -> Names:
-    channel = (video.channel or "").strip() or "Unknown"
-    parsed = split_artist_title(video.title) if context.kind == "audio" and layout.source == "title" else None
+    artist, title = artist_and_title(video, context)
     year = video.release_year if video.release_year is not None else (video.upload_date or "")[:4]
     return Names(
-        artist=clean_name(parsed[0] if parsed else channel, cleanups, False),
-        title=clean_name(parsed[1] if parsed else without_upload_extras(video.title), cleanups, False),
+        artist=clean_name(artist, cleanups, False),
+        title=clean_name(title, cleanups, False),
         year=year,
         songs=tuple(clean_name(str(c.get("title", "")), cleanups, True) for c in video.chapters or ()),
     )

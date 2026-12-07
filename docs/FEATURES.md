@@ -62,7 +62,7 @@ The rule: a switch that can never apply to what is being saved or to the site is
 ### Step 3: Split and name your files
 
 - **What becomes a file:** one file per video, or one file per chapter. "Per chapter" is unavailable, with an explanation, when the link has no chapters.
-- **Where artist and album come from** (audio playlists): from the video title ("Artist - Album"), or channel as artist and title as album. Extras such as "(Full Album)" are removed.
+- **Artist and album** (audio) are worked out for each video, with nothing to choose: a title like "Artist - Album" is split in two (or "Album - Artist", when the channel is the second part); otherwise the channel is the artist and the title is the album or song. YouTube's automatic "Artist - Topic" channels give the artist without " - Topic". Extras such as "(Full Album)" are removed. Anything it gets wrong is renamed under **Your files**.
 - **Ready-made layouts** to start from, including a movie layout: `Title (Year) / Title (Year)`.
 - **The builder:** one row per level. Folder rows sit inside each other from top to bottom, and the last row is the file name.
   - Add pieces to any row and remove them with their ×, add or remove folder rows.
@@ -232,7 +232,7 @@ FrostByte always reopens with the settings used last, saved as they change. Ther
 
 ### What the last settings hold
 
-Video or audio, picture quality, file type, sound format, the four extras and their options, one file per video or per chapter, the folder and file layout, the joiner, where artist and album come from, the quick clean-ups, find-and-replace rules, whether the details go inside the file, and the save location.
+Video or audio, picture quality, file type, sound format, the four extras and their options, one file per video or per chapter, the folder and file layout, the joiner, the quick clean-ups, find-and-replace rules, whether the details go inside the file, and the save location.
 
 ## Decided against
 

@@ -11,6 +11,8 @@ import {
   layoutLabel,
   pieceLabels,
   splitArtistTitle,
+  artistAndTitle,
+  channelName,
   tidyCapitals,
   fileChanged,
   fileTree,
@@ -83,7 +85,7 @@ describe('names from the link', () => {
     expect(cleanName('02. SALT AND Brass (Remastered)', all, true)).toBe('Salt And Copper')
     expect(tidyCapitals("HARBOR LIGHTS (live) o'clock")).toBe("Harbor Lights (Live) O'clock")
 
-    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, { [`${ALBUM.url}|song|2`]: 'Who knows' })
+    const names = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, { [`${ALBUM.url}|song|2`]: 'Who knows' })
     expect(names.artist.value).toBe('Mara Lindqvist Trio')
     expect(names.title.value).toBe('Harbor Lights')
     expect(names.songs.map((s) => s.value)).toEqual(['low tide', 'Salt And Brass (Remastered)', 'Who knows'])
@@ -92,18 +94,35 @@ describe('names from the link', () => {
     expect(names.yearFromUpload).toBe(true)
   })
 
-  it('uses the channel as artist when asked, or when the title has no dash', () => {
-    const channelFirst = videoNames(ALBUM, { ...SPLIT, source: 'channel' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
-    expect(channelFirst.artist.value).toBe('Blue Hour Records')
-    expect(channelFirst.title.value).toBe('Mara Lindqvist Trio - Harbor Lights')
-    const noDash = videoNames({ ...ALBUM, title: 'Paper Moons' }, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
-    expect(noDash.artist.value).toBe('Blue Hour Records')
+  it('uses the channel as artist when the title has no dash, or only a number before it', () => {
+    const noDash = videoNames({ ...ALBUM, title: 'Paper Moons' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    expect([noDash.artist.value, noDash.title.value, noDash.artistFrom]).toEqual(['Blue Hour Records', 'Paper Moons', 'channel'])
+    const numbered = videoNames({ ...ALBUM, title: '02 - Low Tide' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    expect([numbered.artist.value, numbered.title.value]).toEqual(['Blue Hour Records', '02 - Low Tide'])
+  })
+
+  it("drops ' - Topic' and keeps a Topic channel's titles whole", () => {
+    const topic = { ...ALBUM, title: 'Iron Hymns - Remastered', channel: 'Steel Nation - Topic' }
+    const names = videoNames(topic, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    expect([names.artist.value, names.title.value, names.artistFrom]).toEqual(['Steel Nation', 'Iron Hymns - Remastered', 'channel'])
+    expect(channelName('Steel Nation - Topic')).toEqual({ name: 'Steel Nation', topic: true })
+    expect(channelName('Topic Records')).toEqual({ name: 'Topic Records', topic: false })
+  })
+
+  it('reads "Album - Artist" the other way round when the channel is the artist', () => {
+    const own = videoNames({ ...ALBUM, title: 'Iron Hymns - Steel Nation', channel: 'Steel Nation' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    expect([own.artist.value, own.title.value]).toEqual(['Steel Nation', 'Iron Hymns'])
+  })
+
+  it('keeps the channel and the whole title for video', () => {
+    const video = artistAndTitle({ title: 'Steel Nation - Iron Hymns', channel: 'Steel Nation - Topic' }, { kind: 'video' })
+    expect(video).toEqual({ artist: 'Steel Nation', title: 'Steel Nation - Iron Hymns', from: 'channel' })
   })
 })
 
 describe('files', () => {
   it('makes Artist / Album / 01 - Song with tags', () => {
-    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const names = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const files = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
     expect(files.map((f) => [...f.folders, f.name].join('/'))).toEqual([
       'Mara Lindqvist Trio/Harbor Lights/01 - low tide',
@@ -118,7 +137,7 @@ describe('files', () => {
   it('keeps a video without chapters whole, and skips empty folders', () => {
     const plain = { ...ALBUM, chapters: [], uploadDate: null }
     const layout: Layout = { ...SPLIT, folders: [['year'], ['artist'], ['title']] }
-    const files = videoFiles(videoNames(plain, layout, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {}), layout, AUDIO_PLAYLIST)
+    const files = videoFiles(videoNames(plain, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {}), layout, AUDIO_PLAYLIST)
     expect(files).toHaveLength(1)
     expect([...files[0].folders, files[0].name].join('/')).toBe('Mara Lindqvist Trio/Harbor Lights/Harbor Lights')
     expect(files[0].tags.track).toBeNull()
@@ -127,13 +146,13 @@ describe('files', () => {
   it('builds names from any pieces, joined as asked', () => {
     const context: NamingContext = { ...AUDIO_PLAYLIST, kind: 'video', quality: '1080p' }
     const layout: Layout = { ...DEFAULT_LAYOUT, folders: [['playlist']], file: ['plnum', 'title', 'quality'], separator: '_' }
-    const files = videoFiles(videoNames({ ...ALBUM, index: 3 }, layout, context, DEFAULT_CLEANUPS, {}), layout, context)
+    const files = videoFiles(videoNames({ ...ALBUM, index: 3 }, context, DEFAULT_CLEANUPS, {}), layout, context)
     expect([...files[0].folders, files[0].name].join('/')).toBe(
       'Late Night Jazz Albums/03_Mara Lindqvist Trio - Harbor Lights_1080p',
     )
     const movie: Layout = { ...DEFAULT_LAYOUT, folders: [['movie']], file: ['movie'] }
     const film = { ...ALBUM, title: "The Keeper's Daughter: A Film (1925)", releaseYear: '1925' }
-    const movieFiles = videoFiles(videoNames(film, movie, context, DEFAULT_CLEANUPS, {}), movie, context)
+    const movieFiles = videoFiles(videoNames(film, context, DEFAULT_CLEANUPS, {}), movie, context)
     expect(movieFiles[0].name).toBe("The Keeper's Daughter A Film (1925) (1925)")
   })
 
@@ -141,7 +160,7 @@ describe('files', () => {
     const single: NamingContext = { ...AUDIO_PLAYLIST, isPlaylist: false }
     const layout = usableLayout({ ...DEFAULT_LAYOUT, file: ['plnum', 'track'] }, single)
     expect(layout.file).toEqual([])
-    const files = videoFiles(videoNames(ALBUM, layout, single, DEFAULT_CLEANUPS, {}), layout, single)
+    const files = videoFiles(videoNames(ALBUM, single, DEFAULT_CLEANUPS, {}), layout, single)
     expect(files[0].name).toBe('Harbor Lights')
   })
 
@@ -149,7 +168,7 @@ describe('files', () => {
     const plain: NamingContext = { ...AUDIO_PLAYLIST, kind: 'video', isPlaylist: false, canSplit: false, quality: '1080p' }
     const layout = usableLayout({ ...SPLIT, folders: [['artist'], ['song']], file: ['track', 'song', 'quality'] }, plain)
     expect(layout).toMatchObject({ split: false, folders: [['artist'], ['title']], file: ['title', 'quality'] })
-    const files = videoFiles(videoNames({ ...ALBUM, chapters: [] }, layout, plain, DEFAULT_CLEANUPS, {}), layout, plain)
+    const files = videoFiles(videoNames({ ...ALBUM, chapters: [] }, plain, DEFAULT_CLEANUPS, {}), layout, plain)
     expect(files[0].name).toBe('Mara Lindqvist Trio - Harbor Lights - 1080p')
     // Where chapters can apply, the layout is left as it is.
     expect(usableLayout({ ...SPLIT, file: ['track', 'song', 'quality'] }, { ...plain, canSplit: true }).split).toBe(true)
@@ -158,7 +177,7 @@ describe('files', () => {
   it('finds names that clash and fixes them', () => {
     const layout: Layout = { ...DEFAULT_LAYOUT, folders: [['artist']], file: ['artist'] }
     const video = (n: number): NamingVideo => ({ ...ALBUM, url: `u${n}`, index: n, title: `Mara Lindqvist Trio - Album ${n}` })
-    const files = [video(1), video(2)].flatMap((v) => videoFiles(videoNames(v, layout, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {}), layout, AUDIO_PLAYLIST))
+    const files = [video(1), video(2)].flatMap((v) => videoFiles(videoNames(v, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {}), layout, AUDIO_PLAYLIST))
     expect(clashes(files)).toHaveLength(1)
     const fixed = fixClashes(layout, AUDIO_PLAYLIST)
     expect(fixed.file).toEqual(['plnum', 'artist', 'title'])
@@ -168,8 +187,8 @@ describe('files', () => {
 
 describe('checks and previews', () => {
   it('spots one artist with two spellings', () => {
-    const a = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
-    const b = videoNames({ ...ALBUM, url: 'b', title: 'MARA LINDQVIST TRIO - Northern Line' }, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const a = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const b = videoNames({ ...ALBUM, url: 'b', title: 'MARA LINDQVIST TRIO - Northern Line' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const found = artistSpellings([a, b])
     expect(found?.use).toBe('Mara Lindqvist Trio')
     expect(found?.others.map((n) => n.artist.value)).toEqual(['MARA LINDQVIST TRIO'])
@@ -182,10 +201,10 @@ describe('checks and previews', () => {
   })
 
   it('lists each folder once, in parts that can be renamed, with the files inside it', () => {
-    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const names = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const files = videoFiles(names, SPLIT, AUDIO_PLAYLIST).slice(0, 2)
     // A second album by the same artist goes in the same folder.
-    const other = videoNames({ ...ALBUM, url: 'https://example.com/b', title: 'Mara Lindqvist Trio - Low Tides (Full Album)' }, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const other = videoNames({ ...ALBUM, url: 'https://example.com/b', title: 'Mara Lindqvist Trio - Low Tides (Full Album)' }, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const tree = fileTree([...files, ...videoFiles(other, SPLIT, AUDIO_PLAYLIST).slice(0, 1)])
     const text = (parts: Part[]) => parts.map((p) => (p.type === 'name' ? `[${partText(p)}]` : partText(p))).join('')
     expect(tree.files).toEqual([])
@@ -239,7 +258,7 @@ describe('moving pieces and folders', () => {
 
 describe('details inside the file', () => {
   it('follow the names until something else is typed, without changing the file name', () => {
-    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const names = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const [first] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
     expect(first.details.title).toMatchObject({ value: 'low tide', follows: 'low tide', typed: false })
     expect(first.tags).toMatchObject({ title: 'low tide', artist: 'Mara Lindqvist Trio', album: 'Harbor Lights', track: 1 })
@@ -258,7 +277,7 @@ describe('details inside the file', () => {
 
   it('say where each comes from, and keep a song\'s artist apart from the album artist', () => {
     const video = { ...ALBUM, genre: 'Jazz', description: 'Recorded live.' }
-    const names = videoNames(video, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const names = videoNames(video, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const [first, second] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
     const d = first.details
     expect(ownDetails(d).map((x) => [x.field, detailSource(x)])).toEqual([
@@ -288,7 +307,7 @@ describe('details inside the file', () => {
   })
 
   it('send the genre, comment and description only when they were changed, as yt-dlp writes them', () => {
-    const names = videoNames(ALBUM, SPLIT, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
+    const names = videoNames(ALBUM, AUDIO_PLAYLIST, DEFAULT_CLEANUPS, {})
     const [first] = videoFiles(names, SPLIT, AUDIO_PLAYLIST)
     expect(first.tags).toMatchObject({ genre: undefined, comment: undefined, description: undefined, disc: '' })
     expect(detailSource(first.details.description)).toBe("The video's own, kept as it is")
@@ -304,7 +323,7 @@ describe('details inside the file', () => {
 
   it('for one file per video: the artist and year are its own, and say where they come from', () => {
     const plain = { ...AUDIO_PLAYLIST }
-    const names = videoNames({ ...ALBUM, chapters: [] }, DEFAULT_LAYOUT, plain, DEFAULT_CLEANUPS, {})
+    const names = videoNames({ ...ALBUM, chapters: [] }, plain, DEFAULT_CLEANUPS, {})
     const [file] = videoFiles(names, DEFAULT_LAYOUT, plain)
     expect(ownDetails(file.details).map((x) => [x.field, detailSource(x)])).toEqual([
       ['title', 'Same as the name'],
@@ -316,7 +335,7 @@ describe('details inside the file', () => {
     expect(folderFields(file.details)).toEqual(['artist', 'genre'])
     expect(file.tags).toMatchObject({ album: '', album_artist: '', disc: '' })
     // A playlist's list has no dates: the year waits for yt-dlp, which writes the upload date.
-    const unread = videoNames({ ...ALBUM, chapters: null, uploadDate: null }, DEFAULT_LAYOUT, plain, DEFAULT_CLEANUPS, {})
+    const unread = videoNames({ ...ALBUM, chapters: null, uploadDate: null }, plain, DEFAULT_CLEANUPS, {})
     const [listed] = videoFiles(unread, DEFAULT_LAYOUT, plain)
     expect([listed.details.year.value, detailSource(listed.details.year)]).toEqual(['', 'Empty here: the upload date is written'])
     expect(listed.tags.year).toBe('')
@@ -358,7 +377,7 @@ describe('the cases the server shares', () => {
         extension: null,
       }
       const layout = usableLayout(c.layout as Layout, context)
-      const names = videoNames(c.video as NamingVideo, layout, context, c.cleanups, {})
+      const names = videoNames(c.video as NamingVideo, context, c.cleanups, {})
       const files = videoFiles(names, layout, context).map((f) => ({ chapter: f.chapter, folders: f.folders, name: f.name, tags: f.tags }))
       expect(files).toEqual(c.files)
     })

@@ -32,7 +32,7 @@ interface SettingsScreenProps {
   onRemove: (id: string) => Promise<void>
   onClearFinished: () => Promise<void>
   /** Pause all, and pausing and moving one download. */
-  queue: Pick<DownloadsState, 'paused' | 'pauseAll' | 'hold' | 'move'>
+  queue: Pick<DownloadsState, 'paused' | 'pauseAll' | 'cancelAll' | 'hold' | 'move'>
   /** Open the file manager at a saved file. Only on the computer FrostByte runs on. */
   onShowFile?: (id: string) => Promise<void>
   /** Open a saved file in the computer's own app. Only on the computer FrostByte runs on. */
@@ -296,6 +296,7 @@ export function SettingsScreen({
                 onOpen={onOpenFile}
                 paused={queue.paused}
                 onPauseAll={queue.pauseAll}
+                onCancelAll={queue.cancelAll}
                 onHold={queue.hold}
                 onMove={queue.move}
               />

@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 1,
+        "update_dismissed": None, "downloads_at_once": 5,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -59,7 +59,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "check_updates": True,
         "auto_update_tools": True,
         "notifications": True,
-        "downloads_at_once": 1,
+        "downloads_at_once": 5,
         "max_at_once": store.MAX_AT_ONCE,
         "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
@@ -202,7 +202,7 @@ def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
     assert store.load_settings()["downloads_at_once"] == 3
 
 
-def test_a_bad_downloads_at_once_in_the_file_goes_back_to_one():
+def test_a_bad_downloads_at_once_in_the_file_goes_back_to_five():
     store.settings_path().parent.mkdir(parents=True, exist_ok=True)
     store.settings_path().write_text('{"downloads_at_once": 40}', encoding="utf-8")
-    assert store.load_settings()["downloads_at_once"] == 1
+    assert store.load_settings()["downloads_at_once"] == 5

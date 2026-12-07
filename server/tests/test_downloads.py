@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -914,6 +915,73 @@ def test_pause_all_stops_running_downloads_and_they_wait_with_what_they_have(tmp
     assert queue.snapshot()[0]["problem"] is None
 
 
+def test_cancel_all_takes_off_every_download_that_has_not_finished(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}3", title="Video 3", name="Video 3")])
+    queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}4", title="Video 4", name="Video 4")])
+    saved, running, held, finishing, broken = queue._jobs
+    queue.run_one(saved)
+    downloading = FakeDownload([])
+    queue._running[running.id] = downloading
+    running.state = "downloading"
+    queue.hold(held.id, True)
+    finishing.state = "finishing"
+    broken.state = "failed"
+    queue.pause_all(True)
+
+    assert queue.cancel_all() == 3
+    assert downloading.cancelled
+    # Saved and failed ones stay; Pause all ends, so the next one added starts.
+    assert titles(queue) == ["Video 0", "Video 4"]
+    assert queue.paused is False
+    assert [job["title"] for job in store.load_downloads()] == ["Video 0", "Video 4"]
+    assert queue.cancel_all() == 0
+
+
+def test_a_cancelled_download_leaves_nothing_behind(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    first, second, _ = queue._jobs
+    folder = Path(first.target).parent
+    # Paused part of the way: yt-dlp's piece and the cover it fetched are there.
+    first.began = time.time()
+    pieces = [Path(f"{first.target}.avi.part"), Path(f"{first.target}.jpg"), Path(f"{first.target}.f137.mp4")]
+    for piece in pieces:
+        piece.write_bytes(b"x")
+    older = Path(f"{first.target}.mp4")  # there before it began, such as a file it was to replace
+    older.write_bytes(b"old")
+    os.utime(older, (first.began - 3600, first.began - 3600))
+    other = Path(f"{second.target}.avi.part")  # another download's
+    other.write_bytes(b"x")
+
+    assert queue.remove(first.id)
+    assert not any(piece.exists() for piece in pieces)
+    assert older.exists() and other.exists()
+
+    # Cancel all does the same, for every one it cancels.
+    second.began = time.time()
+    assert queue.cancel_all() == 2
+    assert not other.exists()
+    assert sorted(path.name for path in folder.iterdir() if path.is_file()) == [older.name]
+
+
+def test_a_running_download_cleans_up_once_cancelled(tmp_path: Path, fake_downloads):
+    queue = three_waiting(tmp_path)
+    job = queue._jobs[0]
+    piece = Path(f"{job.target}.mp4.part")
+
+    class Cancelled(FakeDownload):
+        def run(self, on_progress) -> ytdlp.Progress:
+            piece.write_bytes(b"x")  # part of the way through
+            queue.cancel_all()  # Cancel all, while yt-dlp is running
+            assert self.cancelled and piece.exists()  # it goes once yt-dlp has stopped
+            return ytdlp.Progress(phase="downloading", percent=30.0)
+
+    queue._runner = Cancelled
+    queue.run_one(job)
+    assert not piece.exists()
+    assert queue.snapshot() == []
+
+
 def test_a_download_paused_while_getting_ready_does_not_start(tmp_path: Path, fake_downloads):
     queue = three_waiting(tmp_path)
     job = queue._jobs[0]
@@ -1017,6 +1085,10 @@ def test_queue_control_through_the_api(client: TestClient):
     assert [job["id"] for job in moved] == [third, first, second]
     assert client.post(f"/api/downloads/{third}/move", json={"where": "sideways"}).status_code == 422
     assert client.post("/api/downloads/nothing/move", json={"where": "up"}).status_code == 404
+
+    client.put("/api/downloads/queue", json={"paused": True})
+    cancelled = client.post("/api/downloads/cancel").json()
+    assert (cancelled["cancelled"], cancelled["downloads"], cancelled["paused"]) == (3, [], False)
 
 
 def test_a_download_paused_just_as_its_file_was_saved_goes_on_without_that_file_in_the_way(tmp_path: Path, fake_downloads):

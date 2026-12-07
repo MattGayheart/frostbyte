@@ -19,6 +19,8 @@ interface DownloadsCardProps {
   /** "Pause all" is on. */
   paused: boolean
   onPauseAll: (paused: boolean) => Promise<void>
+  /** Take every download that has not finished off the list. */
+  onCancelAll: () => Promise<void>
   /** Pause one download, or let it go on. */
   onHold: (id: string, held: boolean) => Promise<void>
   onMove: (id: string, where: MoveTo) => Promise<void>
@@ -68,6 +70,7 @@ export function DownloadsCard({
   onOpen,
   paused,
   onPauseAll,
+  onCancelAll,
   onHold,
   onMove,
 }: DownloadsCardProps) {
@@ -76,6 +79,9 @@ export function DownloadsCard({
   const waiting = ordered.filter((job) => job.state === 'waiting')
   const unfinished = downloads.some((job) => job.state === 'waiting' || job.state === 'downloading')
   const finished = downloads.filter((job) => job.state === 'done').length
+  // What Cancel all takes off: everything not saved or failed, paused ones too.
+  const going = downloads.filter((job) => job.state !== 'done' && job.state !== 'failed').length
+  const [asking, setAsking] = useState(false)
   const [chosen, setChosen] = useState<Filter>('all')
   const chips = downloads.length > FILTER_FROM
   const counts: Record<Filter, number> = { all: downloads.length, going: 0, failed: 0, done: 0 }
@@ -111,6 +117,11 @@ export function DownloadsCard({
             {paused ? 'Resume all' : 'Pause all'}
           </button>
         )}
+        {going > 0 && (
+          <button type="button" className="link-button downloads-cancel" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+            Cancel all
+          </button>
+        )}
         {finished > 0 && (
           <button
             type="button"
@@ -126,6 +137,31 @@ export function DownloadsCard({
         <p className="note tone-bad" role="alert">
           {problem.what}. {problem.todo}
         </p>
+      )}
+      {asking && going > 0 && (
+        <div className="downloads-confirm" role="group" aria-label="Cancel all downloads?">
+          <p className="note">
+            Cancel {going === 1 ? 'the 1 download' : `all ${going} downloads`} that {going === 1 ? 'has' : 'have'} not finished? They come off
+            the list and stop where they are. Saved and failed ones stay. To stop for a while and carry on later, press Pause all instead.
+          </p>
+          <div className="field-row">
+            <button
+              type="button"
+              className="button button-danger"
+              onClick={() =>
+                void act(async () => {
+                  await onCancelAll()
+                  setAsking(false)
+                })
+              }
+            >
+              Cancel {going === 1 ? 'it' : `all ${going}`}
+            </button>
+            <button type="button" className="button button-quiet" onClick={() => setAsking(false)}>
+              Keep them
+            </button>
+          </div>
+        </div>
       )}
       {paused && (
         <p className="note tone-warn" role="status">

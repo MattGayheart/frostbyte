@@ -36,7 +36,7 @@ _DEFAULTS: dict = {
     "check_updates": True,
     "auto_update_tools": True,
     "notifications": True,
-    "downloads_at_once": 1,
+    "downloads_at_once": 5,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,

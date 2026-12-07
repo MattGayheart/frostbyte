@@ -342,6 +342,12 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       }
       return json({ downloads, paused: queuePaused })
     }
+    if (path === '/api/downloads/cancel') {
+      const going = downloads.filter((d) => d.state !== 'done' && d.state !== 'failed')
+      for (const d of going) downloads.splice(downloads.indexOf(d), 1)
+      queuePaused = false
+      return json({ cancelled: going.length, downloads, paused: queuePaused })
+    }
     if (path === '/api/downloads/clear') {
       const done = downloads.filter((d) => d.state === 'done')
       for (const d of done) downloads.splice(downloads.indexOf(d), 1)
@@ -1886,6 +1892,37 @@ describe('the Downloads list', () => {
     await user.click(screen.getByRole('button', { name: 'Resume all' }))
     await waitFor(() => expect(screen.queryByText(/^Downloads are paused/)).toBeNull())
     expect(screen.getByRole('button', { name: 'Pause all' })).toBeTruthy()
+  })
+
+  it('cancels every download that has not finished, after asking', async () => {
+    const failure = { what: 'The site said no', todo: 'Try again later.', details: '', retry: true }
+    const downloads = [
+      job({ id: 'a', title: 'Saved one', state: 'done', percent: 100, file: 'C:\\a.mp4' }),
+      job({ id: 'b', title: 'Broken one', state: 'failed', problem: failure }),
+      job({ id: 'c', title: 'Running one', state: 'downloading', percent: 10 }),
+      job({ id: 'd', title: 'Next one' }),
+      job({ id: 'e', title: 'Paused one', held: true }),
+    ]
+    const fetchMock = serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Cancel all' }))
+    const asking = screen.getByRole('group', { name: 'Cancel all downloads?' })
+    expect(within(asking).getByText(/^Cancel all 3 downloads that have not finished\? They come off the list/)).toBeTruthy()
+
+    // Keep them changes nothing.
+    await user.click(within(asking).getByRole('button', { name: 'Keep them' }))
+    expect(screen.queryByRole('group', { name: 'Cancel all downloads?' })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/downloads/cancel', expect.anything())
+
+    await user.click(screen.getByRole('button', { name: 'Cancel all' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel all 3' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/downloads/cancel', expect.objectContaining({ method: 'POST' }))
+    // Saved and failed ones stay, and there is nothing left to cancel.
+    await waitFor(() => expect(screen.queryByText('Running one')).toBeNull())
+    expect([...document.querySelectorAll('.download-title')].map((title) => title.textContent)).toEqual(['Broken one', 'Saved one'])
+    expect(screen.queryByRole('button', { name: 'Cancel all' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Cancel all downloads?' })).toBeNull()
   })
 
   it('pauses one download, and it waits until resumed', async () => {

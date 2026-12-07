@@ -550,6 +550,19 @@ a.button {
 
 .downloads-head .panel-title {
   margin-bottom: 0;
+  margin-right: auto; /* Pause all, Cancel all and Clear finished sit together on the right */
+}
+
+/* "Cancel all", asked before it happens. */
+.downloads-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.downloads-confirm .note {
+  margin: 0;
 }
 
 .downloads-clear {

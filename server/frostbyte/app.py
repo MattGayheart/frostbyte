@@ -499,6 +499,12 @@ def create_app(
         app.state.queue.pause_all(change.paused)
         return _queue_report()
 
+    @app.post("/api/downloads/cancel")
+    def cancel_all() -> dict:
+        """"Cancel all": every download that has not finished comes off the list. Saved and failed ones stay."""
+        cancelled = app.state.queue.cancel_all()
+        return {"cancelled": cancelled, **_queue_report()}
+
     @app.post("/api/downloads/{job_id}/pause")
     def pause_download(job_id: str) -> dict:
         if not app.state.queue.hold(job_id, True):

@@ -552,6 +552,11 @@ export function pauseQueue(paused: boolean): Promise<DownloadsAnswer> {
   return call('/api/downloads/queue', { ...asJson({ paused }), method: 'PUT' })
 }
 
+/** "Cancel all": every download that has not finished comes off the list. Saved and failed ones stay. */
+export function cancelAll(): Promise<DownloadsAnswer & { cancelled: number }> {
+  return call('/api/downloads/cancel', { method: 'POST' })
+}
+
 /** Pause one download, or let it go on. */
 export function holdDownload(id: string, held: boolean): Promise<DownloadsAnswer> {
   return call(`/api/downloads/${encodeURIComponent(id)}/${held ? 'pause' : 'resume'}`, { method: 'POST' })

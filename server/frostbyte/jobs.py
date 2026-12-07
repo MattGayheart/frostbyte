@@ -2,8 +2,8 @@
 
 Downloads run in the order of the list, one at a time or as many at once as
 "Downloads at once" in Settings says, on background threads, so the phone that
-started them can be closed. The person can pause all of them or one, and move
-a waiting one up or down the list. The list is saved to the
+started them can be closed. The person can pause all of them or one, cancel all
+of them or one, and move a waiting one up or down the list. The list is saved to the
 data folder whenever a download starts, finishes or fails, so it is still there
 after FrostByte restarts.
 
@@ -90,6 +90,9 @@ class Job:
     # Its size in bytes: about, from Ready to go, until yt-dlp says the real one.
     estimate: float | None = None
     size: float | None = None
+    # When yt-dlp first started on it (time.time()), so that once it is cancelled,
+    # what it left beside its file can go without touching anything older.
+    began: float | None = None
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -120,6 +123,31 @@ class Job:
 
 
 Runner = Callable[[list[str]], ytdlp.Download]
+
+
+def remove_leftovers(job: Job) -> None:
+    """Delete what a cancelled download left beside its file: yt-dlp's half-finished
+    pieces (".part"), and the cover picture and subtitles it fetched to put inside.
+
+    Only files with its name written since it began, so a file that was there
+    before, such as one it was to replace, stays. A video split into chapters
+    downloads to its own work folder instead, which goes as a whole.
+    """
+    if job.began is None or job.chapters:
+        return
+    target = Path(job.target)
+    prefix = target.name + "."
+    try:
+        found = [path for path in target.parent.iterdir() if path.name.startswith(prefix)]
+    except OSError:
+        return
+    for path in found:
+        try:
+            # Two seconds' slack: some drives keep times only to the nearest two seconds.
+            if path.is_file() and path.stat().st_mtime >= job.began - 2:
+                path.unlink()
+        except OSError:
+            pass  # in use or already gone: it is only tidying
 
 
 def _bytes_on_disk(files: list[Path]) -> float | None:
@@ -261,7 +289,9 @@ class Queue:
                 return False
             running = self._running.get(job.id)
             if running is not None:
-                running.cancel()
+                running.cancel()  # it cleans up after itself once yt-dlp has stopped
+            else:
+                remove_leftovers(job)
             self._jobs.remove(job)
             self._changed(save=True)
             return True
@@ -292,6 +322,24 @@ class Queue:
                     running.cancel()
             self._changed()
             self._wake.notify_all()
+
+    def cancel_all(self) -> int:
+        """"Cancel all": take every download that has not finished off the list, stopping
+        the running ones, as Cancel does for one. Saved and failed ones stay. Pause all
+        ends too, so the next download added starts. Returns how many were cancelled."""
+        with self._wake:
+            going = [job for job in self._jobs if job.state not in ("done", "failed")]
+            for job in going:
+                running = self._running.get(job.id)
+                if running is not None:
+                    running.cancel()  # it cleans up after itself once yt-dlp has stopped
+                else:
+                    remove_leftovers(job)
+                self._jobs.remove(job)
+            self.paused = False
+            self._changed(save=bool(going))
+            self._wake.notify_all()
+            return len(going)
 
     def move(self, job_id: str, where: str) -> bool:
         """Move a waiting download "up", "down", to the "top" (next) or the "bottom" of those waiting."""
@@ -458,6 +506,8 @@ class Queue:
                 return
             self._running[job.id] = download
             job.started = True
+            if job.began is None:
+                job.began = time.time()
 
         def report(progress: ytdlp.Progress) -> None:
             with self._lock:
@@ -474,6 +524,7 @@ class Queue:
                 # Removed: what it had downloaded goes too.
                 self._changed(save=True)
                 shutil.rmtree(work, ignore_errors=True)
+                remove_leftovers(job)
                 return
             if download.cancelled:
                 # Paused: it waits with what it has, and yt-dlp carries on from there.

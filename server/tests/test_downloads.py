@@ -971,6 +971,33 @@ def test_one_step_adds_every_extra_in_one_copy_of_the_file(tmp_path: Path, fake_
     assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Sintel.mp4"]
 
 
+def test_downloads_finish_one_at_a_time(tmp_path: Path, fake_downloads, monkeypatch):
+    import threading
+
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    monkeypatch.setattr(media.subprocess, "run", FakeFfmpeg())
+    printed, _ = one_step_download(tmp_path)
+    FakeDownload.outcome = {"file": str(tmp_path / "Sintel.mp4"), "write": b"video", "printed": printed}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    queue.add(*plans.check(make_plan(extras=ALL_EXTRAS), tmp_path))
+    job = queue._jobs[0]
+
+    queue._finishing.acquire()  # another download is finishing
+    worker = threading.Thread(target=queue.run_one, args=(job,))
+    worker.start()
+    deadline = time.time() + 5
+    while job.step != "WaitToFinish" and time.time() < deadline:
+        time.sleep(0.01)
+    assert (job.state, job.step) == ("finishing", "WaitToFinish")
+    queue._finishing.release()  # its turn
+    worker.join(5)
+    assert queue.snapshot()[0]["state"] == "done"
+    assert queue._finishing.acquire(blocking=False)  # and it gave the turn back
+    queue._finishing.release()
+
+
 def test_one_step_failing_says_so_and_leaves_no_side_files(tmp_path: Path, fake_downloads, monkeypatch):
     from frostbyte import media
 

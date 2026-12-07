@@ -29,6 +29,7 @@ export function stepWords(step: string | null): string {
   const split = /^Split (\d+)\/(\d+)$/.exec(step)
   if (split) return `Splitting into chapters: ${split[1]} of ${split[2]}`
   if (step === 'OneStep') return 'Adding the extras'
+  if (step === 'WaitToFinish') return 'Waiting for another download to finish'
   const name = step.replace(/^FFmpeg/, '')
   if (STEPS[name]) return STEPS[name]
   return /^Fixup|^CopyStream/.test(name) ? 'Tidying the file' : 'Finishing'

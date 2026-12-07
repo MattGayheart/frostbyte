@@ -1,4 +1,5 @@
-"""The only module that runs ffmpeg: splitting a download into chapters, and tags.
+"""The only module that runs ffmpeg: splitting a download into chapters, each
+with its tags. A single file's tags are written by yt-dlp (see ytdlp.tag_options).
 
 yt-dlp could split by chapters itself, but FrostByte splits with ffmpeg so each
 file gets the name and the tags approved on the "Check the names" screen.
@@ -80,16 +81,6 @@ def split_command(ffmpeg: Path, source: Path, part: Part, output: Path) -> list[
     ]
 
 
-def tag_command(ffmpeg: Path, source: Path, tags: dict | None, output: Path) -> list[str]:
-    return [
-        str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-        "-i", str(source),
-        *_STREAMS,
-        *tag_arguments(tags),
-        str(output),
-    ]
-
-
 def _run(command: list[str], what: str) -> None:
     try:
         done = subprocess.run(
@@ -129,15 +120,3 @@ def split(
             temporary.unlink(missing_ok=True)
         saved.append(final)
     return saved
-
-
-def retag(ffmpeg: Path, file: Path, tags: dict | None) -> None:
-    """Write the approved tags into a saved file, in place."""
-    if not tags:
-        return
-    temporary = _temporary(file)
-    try:
-        _run(tag_command(ffmpeg, file, tags, temporary), "FrostByte could not write the tags")
-        os.replace(temporary, file)
-    finally:
-        temporary.unlink(missing_ok=True)

@@ -28,7 +28,6 @@ export function stepWords(step: string | null): string {
   // FrostByte's own steps, after yt-dlp is done.
   const split = /^Split (\d+)\/(\d+)$/.exec(step)
   if (split) return `Splitting into chapters: ${split[1]} of ${split[2]}`
-  if (step === 'Tags') return 'Writing the tags'
   const name = step.replace(/^FFmpeg/, '')
   if (STEPS[name]) return STEPS[name]
   return /^Fixup|^CopyStream/.test(name) ? 'Tidying the file' : 'Finishing'

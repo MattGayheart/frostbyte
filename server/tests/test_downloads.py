@@ -363,6 +363,22 @@ def queued(tmp_path: Path, queue: jobs.Queue, **changes) -> list[dict]:
     return queue.add(plan, items)
 
 
+def test_the_videos_of_one_download_share_a_batch_under_its_title(tmp_path: Path):
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    two = [
+        {"url": VIDEO, "title": "Sintel", "folders": [], "name": "Sintel"},
+        {"url": VIDEO + "&2", "title": "Tears of Steel", "folders": [], "name": "Tears of Steel"},
+    ]
+    first = queued(tmp_path, queue, items=two, title="Open Movies")
+    later = queued(tmp_path, queue, items=[{"url": VIDEO, "title": "Sintel", "folders": ["again"], "name": "Sintel"}])
+    assert first[0]["batch"] == first[1]["batch"] != later[0]["batch"]
+    assert [j["batch_title"] for j in first + later] == ["Open Movies", "Open Movies", ""]
+    assert "title" not in queue._jobs[0].plan  # the plan kept for running has no use for it
+    # A download saved before batches stands alone.
+    old = {k: v for k, v in queue._jobs[0].saved().items() if k not in ("batch", "batch_title")}
+    assert jobs.Job(**old).public()["batch"] == old["id"]
+
+
 def test_a_download_runs_and_is_saved_to_the_list(tmp_path: Path, fake_downloads):
     queue = jobs.Queue(runner=FakeDownload, autostart=False)
     added = queued(tmp_path, queue)

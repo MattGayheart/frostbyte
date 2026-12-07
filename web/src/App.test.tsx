@@ -899,6 +899,9 @@ const job = (over: Partial<Job>): Job => ({
   size: null,
   size_exact: false,
   ...over,
+  // Each stands alone unless a test puts some in one batch.
+  batch: over.batch ?? over.id ?? 'j1',
+  batch_title: over.batch_title ?? '',
 })
 
 const switchFor = (name: string) => screen.getByRole('switch', { name })
@@ -2119,6 +2122,58 @@ describe('the Downloads list', () => {
     // Each download says its own size.
     expect(screen.getByText('Video · Best quality · MP4 · 150 MB of about 300 MB · 2 MB/s')).toBeTruthy()
     expect(screen.getByText('Video · Best quality · MP4 · about 100 MB')).toBeTruthy()
+  })
+
+  it('shows a playlist as one card that opens to show each of its downloads', async () => {
+    const batch = { batch: 'b1', batch_title: 'Road Trips' }
+    const downloads = [
+      job({ id: 'd1', title: 'Coastline', state: 'done', percent: 100, size: 100_000_000, size_exact: true, file: 'C:\a.mp4', ...batch }),
+      job({ id: 'r1', title: 'Desert', state: 'downloading', percent: 50, speed: 2_000_000, eta: 75, size: 300_000_000, ...batch }),
+      job({ id: 'w1', title: 'Forest', size: 100_000_000, ...batch }),
+      job({ id: 's1', title: 'On its own', size: 50_000_000 }),
+    ]
+    serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    const card = await screen.findByRole('button', { name: /^Road Trips/ })
+    expect(card.getAttribute('aria-expanded')).toBe('false')
+    expect(within(card).getByText(/1 of 3 saved/)).toBeTruthy()
+    expect(within(card).getByText(/About 500 MB in all/)).toBeTruthy()
+    expect(within(card).getByText('50% · About 2 min left')).toBeTruthy()
+    expect(within(card).getByRole('progressbar', { name: 'Road Trips' }).getAttribute('aria-valuenow')).toBe('50')
+    // Shut, its downloads are not listed; the one on its own is, and so is the whole list's total.
+    expect(screen.queryByRole('progressbar', { name: 'Desert' })).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'On its own' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'All downloads' })).toBeTruthy()
+
+    await user.click(card)
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    const inside = screen.getByRole('list', { name: 'The downloads of Road Trips' })
+    expect(within(inside).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))).toEqual(['Desert', 'Forest', 'Coastline'])
+    expect(within(inside).getByText('50% · 1 min left')).toBeTruthy()
+    expect(within(inside).getByText('Video · Best quality · MP4 · 150 MB of about 300 MB · 2 MB/s')).toBeTruthy()
+    expect(within(inside).getByRole('button', { name: 'Pause: Desert' })).toBeTruthy()
+
+    await user.click(card)
+    expect(screen.queryByRole('list', { name: 'The downloads of Road Trips' })).toBeNull()
+  })
+
+  it('says how many of a batch failed or are paused', async () => {
+    const batch = { batch: 'b1', batch_title: '' }
+    const broken = { what: 'The site said no', todo: 'Try again later.', details: '', retry: true }
+    serverAnswers(READY, {
+      downloads: [
+        job({ id: 'd1', title: 'One', state: 'done', percent: 100, file: 'C:\a.mp4', ...batch }),
+        job({ id: 'f1', title: 'Two', state: 'failed', problem: broken, ...batch }),
+        job({ id: 'p1', title: 'Three', retry_at: 2_000_000_000, problem: broken, ...batch }),
+      ],
+    })
+    render(<App />)
+    const card = await screen.findByRole('button', { name: /^3 downloads/ })
+    expect(within(card).getByText(/1 failed/)).toBeTruthy()
+    expect(within(card).getByText(/1 paused/)).toBeTruthy()
+    // One batch is the whole list, so there is no second total above it.
+    expect(screen.queryByRole('group', { name: 'All downloads' })).toBeNull()
   })
 
   it('leaves the summary off for a single download', async () => {

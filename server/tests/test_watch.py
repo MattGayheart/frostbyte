@@ -128,6 +128,7 @@ def test_only_videos_added_later_are_new_and_they_download(tmp_path: Path, place
     job = queue._jobs[0]
     assert Path(job.target) == tmp_path / "videos" / "Road Trips" / "03 - Mountain Pass"
     assert job.plan["quality"] == "1080"
+    assert jobs_now[0]["batch_title"] == "New from Road Trips"
     assert sent == [("New from Road Trips", "1 new video: Mountain Pass (Official Video). It is downloading.")]
     after = watcher.get(added["id"])
     assert after["last_new"] == {"count": 1, "at": clock.now}

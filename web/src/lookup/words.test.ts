@@ -179,7 +179,7 @@ describe('download progress words', () => {
 
 const sized = (over: Partial<Job>): Job => ({
   id: 'a', title: 'A', what: 'Video · MP4', state: 'waiting', percent: 0, speed: null, eta: null, step: null, file: null,
-  files: 1, problem: null, retry_at: null, retries: 0, held: false, size: null, size_exact: false, ...over,
+  files: 1, problem: null, retry_at: null, retries: 0, held: false, size: null, size_exact: false, batch: 'a', batch_title: '', ...over,
 })
 
 describe('download sizes', () => {
@@ -251,7 +251,7 @@ describe('split download words', () => {
     const job = {
       id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
       step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null, retry_at: null, retries: 0, held: false,
-      size: null, size_exact: false,
+      size: null, size_exact: false, batch: 'a', batch_title: '',
     }
     expect(jobLine(job)).toBe('Audio · MP3 · 8 files in C:\\Music\\Mara\\Harbor Lights')
   })

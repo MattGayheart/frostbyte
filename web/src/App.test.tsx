@@ -2543,6 +2543,28 @@ describe('phones and tablets', () => {
     expect(screen.getByText(`${window.location.origin}/?url=`)).toBeTruthy()
   })
 
+  it('runs as a server: any device may change the settings, with no desktop-only ones', async () => {
+    serverAnswers(
+      { ...READY, here: false, server: true },
+      { network: { state: { ...OFF_NETWORK, allowed: true, listening: true, local: false, server: true } } },
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText(/FrostByte runs as a server here, so every phone, tablet and computer/)).toBeTruthy()
+    expect(screen.getByText('Set a PIN to keep other people on your network out.')).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Allow phones on my network' })).toBeNull()
+    expect(screen.getByText('Share links straight to FrostByte')).toBeTruthy()
+    expect(((await screen.findByLabelText('Downloads at once')) as HTMLInputElement).disabled).toBe(false)
+    await user.click(screen.getByRole('button', { name: /Add a save location/ }))
+    expect(screen.getByRole('button', { name: 'Browse…' })).toBeTruthy()
+    for (const gone of ['Sign in through your browser', 'Port', 'Tell me when downloads finish', 'Quit FrostByte']) {
+      expect(screen.queryByText(gone)).toBeNull()
+    }
+    expect(screen.queryByRole('switch', { name: /^Start FrostByte with/ })).toBeNull()
+    expect(screen.queryByText('Change this on the computer running FrostByte.')).toBeNull()
+  })
+
   it('asks a phone for the PIN, then opens FrostByte', async () => {
     serverAnswers(READY, { network: { state: { ...OFF_NETWORK, allowed: true, pin_set: true, local: false }, pin: '4821' } })
     const user = userEvent.setup()

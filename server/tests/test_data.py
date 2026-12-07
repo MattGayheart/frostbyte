@@ -29,7 +29,7 @@ def app(tmp_path: Path, queue: jobs.Queue):
     return create_app(web_dir=tmp_path / "no-web", queue=queue, listeners=FakeListeners())
 
 
-NOTHING = {"local": True, "downloads": 0, "saved": 0, "settings": False, "places": 0, "phones": False, "log": 0}
+NOTHING = {"local": True, "downloads": 0, "saved": 0, "settings": False, "places": 0, "phones": False, "log": 0, "server": False}
 
 
 def test_a_fresh_start_keeps_nothing(app):
@@ -58,7 +58,7 @@ def test_each_kind_is_counted_and_cleared_on_its_own(app, queue, tmp_path: Path)
     saved_file = fill(app, queue, tmp_path)
     client = computer(app)
     report = client.get("/api/data").json()
-    assert report == {"local": True, "downloads": 1, "saved": 1, "settings": True, "places": 1, "phones": True, "log": 18}
+    assert report == {"local": True, "downloads": 1, "saved": 1, "settings": True, "places": 1, "phones": True, "log": 18, "server": False}
 
     assert client.post("/api/data/clear", json={"items": ["downloads"]}).json()["downloads"] == 0
     assert [job["title"] for job in queue.snapshot()] == ["Next"]  # waiting ones stay

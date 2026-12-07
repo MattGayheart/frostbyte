@@ -240,3 +240,17 @@ def test_only_the_computer_can_quit_frostbyte(tmp_path):
     assert stopped == []
     assert here.post("/api/quit").json() == {"quitting": True}
     assert stopped == [True]
+
+
+def test_a_server_listens_on_the_network_with_no_browser_or_icon(fake_start, monkeypatch: pytest.MonkeyPatch, capsys):
+    from frostbyte import paths
+
+    monkeypatch.setenv(paths.SERVER_ENV, "1")
+    monkeypatch.setattr(entry, "_packaged", lambda: True)  # even packaged, a server shows no icon
+    monkeypatch.setattr(entry, "_log_to_file", lambda: None)
+    monkeypatch.setattr(entry, "_run_with_tray", lambda *args: pytest.fail("a server has no icon"))
+    assert entry.main([]) == 0
+    assert FakeServer.last.config.host == "0.0.0.0"
+    assert FakeServer.last.ran
+    assert FakeThread.jobs == []  # no browser to open
+    assert "running as a server on port 8787" in capsys.readouterr().out

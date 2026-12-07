@@ -11,13 +11,15 @@ interface SaveLocationsProps {
   computer: string | null
   /** True when this page is open on that computer. */
   here: boolean
+  /** Whether Browse… can list the folders there: on the computer itself, or on a server. */
+  canBrowse?: boolean
 }
 
 /**
  * Save locations, the first part of Settings: named folders on the computer.
  * Pick one, add one, or remove any but the last.
  */
-export function SaveLocations({ memory, computer, here }: SaveLocationsProps) {
+export function SaveLocations({ memory, computer, here, canBrowse = here }: SaveLocationsProps) {
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [adding, setAdding] = useState(false)
@@ -154,7 +156,7 @@ export function SaveLocations({ memory, computer, here }: SaveLocationsProps) {
                     setProblem(null)
                   }}
                 />
-                {here && (
+                {canBrowse && (
                   <button
                     type="button"
                     className="button button-quiet"

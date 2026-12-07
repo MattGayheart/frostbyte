@@ -45,9 +45,11 @@ const KINDS: Kind[] = [
     id: 'phones',
     title: 'Phones and tablets',
     sub: (r) =>
-      r.local
-        ? 'Turns phone access off, removes the PIN and signs every phone out.'
-        : 'Only on the computer FrostByte runs on.',
+      r.server
+        ? 'Removes the PIN and signs every device out. Devices on your network can still open FrostByte.'
+        : r.local
+          ? 'Turns phone access off, removes the PIN and signs every phone out.'
+          : 'Only on the computer FrostByte runs on.',
     kept: (r) => r.phones,
   },
   {
@@ -114,7 +116,10 @@ export function ClearData({ onCleared }: { onCleared: (items: DataKind[]) => voi
       <h3 id="clear-data-title" className="panel-label">
         Clear what FrostByte keeps
       </h3>
-      <p className="note">Saved files are never deleted, only FrostByte's own records. Everything here is kept on this computer.</p>
+      <p className="note">
+        Saved files are never deleted, only FrostByte&apos;s own records. Everything here is kept on{' '}
+        {report?.server ? 'the server' : 'this computer'}.
+      </p>
       {!report && !problem && <p className="note">Loading…</p>}
       {report && (
         <>

@@ -1,0 +1,25 @@
+# FrostByte on a home server or NAS. How to use this: docs/DOCKER.md.
+#
+#   docker compose up -d
+#
+# Then open http://<the server's address>:8787 on any device on your network.
+services:
+  frostbyte:
+    image: ghcr.io/mattgayheart/frostbyte:latest
+    container_name: frostbyte
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      # Settings, save locations and the helper tools.
+      - ./frostbyte-data:/data
+      # Where files are saved, until other save locations are added in Settings.
+      - ./downloads:/downloads
+    environment:
+      # Your time zone, so "every day at 6 PM" means 6 PM where you are.
+      TZ: Etc/UTC
+      # Other names you open FrostByte by, besides its IP address, split by commas.
+      # FROSTBYTE_HOSTS: nas.local
+    # To save files as your own user rather than as root, make both folders first,
+    # then uncomment this with your user and group ids (run "id" to see them):
+    # user: "1000:1000"

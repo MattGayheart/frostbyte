@@ -52,6 +52,8 @@ This is the route for most people. Go to the [latest release](https://github.com
 | Linux, 64-bit PC | **FrostByte-linux-x64.tar.gz** |
 | Linux, 64-bit ARM (such as a Raspberry Pi 4 or 5) | **FrostByte-linux-arm64.tar.gz** |
 
+**On a home server or NAS,** run the Docker image instead, so FrostByte keeps watching channels while your computer is off: see [docs/DOCKER.md](docs/DOCKER.md).
+
 Not sure which Mac you have? Open the Apple menu and choose **About This Mac**: "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel.
 
 #### On Windows
@@ -182,7 +184,8 @@ npm test
 | `server/` | The program that runs on the computer and does the downloading |
 | `web/` | The screens you see in the browser |
 | `scripts/` | The start scripts, the release build and the icon drawing script |
-| `.github/workflows/` | The release workflow that builds the Windows, macOS and Linux downloads |
+| `.github/workflows/` | The release workflow that builds the Windows, macOS and Linux downloads and the Docker image |
+| `Dockerfile`, `compose.yaml` | The Docker image for a home server or NAS, and how to run it |
 
 ## Roadmap
 

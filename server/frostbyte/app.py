@@ -103,6 +103,7 @@ def health_report(fetcher: tools.Fetcher, here: bool = True, update: dict | None
         "tools": report,
         "saving_to": _saving_to(),
         "here": here,
+        "server": paths.server_mode(),
     }
 
 
@@ -124,6 +125,9 @@ def _host_allowed(host: str, network_on: bool) -> bool:
         return True
     if not network_on:
         return False
+    extra = paths.extra_hosts()
+    if "*" in extra or host in extra:
+        return True
     try:
         ipaddress.ip_address(host)
         return True
@@ -135,6 +139,12 @@ def _host_allowed(host: str, network_on: bool) -> bool:
 
 def _is_local(request: Request) -> bool:
     return bool(request.client) and request.client.host in LOCAL_CLIENTS
+
+
+def _in_charge(request: Request) -> bool:
+    """Whether this device may change FrostByte's settings: the computer itself, or, on a
+    server, any device that got in (with the PIN, if there is one)."""
+    return _is_local(request) or paths.server_mode()
 
 
 class SettingsChange(BaseModel):
@@ -311,7 +321,10 @@ def create_app(
                 return JSONResponse({"detail": "FrostByte is not letting phones in right now."}, status_code=403)
             return HTMLResponse(_TURNED_AWAY_PAGE, status_code=403)
         if not _host_allowed(_host_name(request.headers.get("host", "")), settings["allow_network"]):
-            return JSONResponse({"detail": "FrostByte does not answer to that address."}, status_code=400)
+            detail = "FrostByte does not answer to that address."
+            if paths.server_mode():
+                detail += f" To open it by this name, add the name to {paths.HOSTS_ENV}."
+            return JSONResponse({"detail": detail}, status_code=400)
         if local:
             return await call_next(request)
         needs_pin = network.pin_is_set(settings) and not network.has_pass(settings, request.cookies.get(network.PIN_COOKIE))
@@ -627,8 +640,8 @@ def create_app(
 
     @app.get("/api/folders")
     def list_folders(request: Request, path: str | None = None) -> dict:
-        """A folder's subfolders, for choosing a save location. Only on the computer FrostByte runs on."""
-        if not _is_local(request):
+        """A folder's subfolders, for choosing a save location. Only on the computer FrostByte runs on, or on a server."""
+        if not _in_charge(request):
             raise HTTPException(status_code=403, detail="Folders can only be browsed on the computer running FrostByte.")
         try:
             return folders.listing(path)
@@ -781,6 +794,7 @@ def create_app(
             "listening": settings["allow_network"] and app.state.listeners.listening,
             "pin_set": network.pin_is_set(settings),
             "local": _is_local(request),
+            "server": paths.server_mode(),
             "addresses": [
                 {"ip": a.ip, "kind": a.kind, "url": f"http://{a.ip}:{port_now}"} for a in network.addresses()
             ],
@@ -803,13 +817,15 @@ def create_app(
     def _data_report(request: Request) -> dict:
         settings = store.load_settings()
         return {
-            # Only the computer itself may clear phone access.
-            "local": _is_local(request),
+            # Only the computer itself (or, on a server, anyone who got in) may clear phone access.
+            "local": _in_charge(request),
             "downloads": app.state.queue.history_count(),
             "saved": library.count(),
             "settings": memory.has_setup() or settings["theme"] != "color" or settings["signin_browser"] is not None,
             "places": memory.place_count(),
-            "phones": bool(settings["allow_network"]) or network.pin_is_set(settings),
+            # A server always lets devices in, so only its PIN is there to clear.
+            "phones": (bool(settings["allow_network"]) and not paths.server_mode()) or network.pin_is_set(settings),
+            "server": paths.server_mode(),
             "log": store.log_size(),
         }
 
@@ -869,9 +885,14 @@ def create_app(
 
     @app.put("/api/network")
     def change_network(change: NetworkChange, request: Request) -> dict:
-        """Let phones in or keep them out, and set or remove the PIN. Only from the computer itself."""
-        if not _is_local(request):
+        """Let phones in or keep them out, and set or remove the PIN. Only from the computer itself, or on a server."""
+        if not _in_charge(request):
             raise HTTPException(status_code=403, detail="Change this on the computer running FrostByte.")
+        if change.allowed is False and paths.server_mode():
+            raise HTTPException(
+                status_code=409,
+                detail="FrostByte runs as a server here, so devices on the network can always open it. Set a PIN to keep other people out.",
+            )
         changes: dict = {}
         if "pin" in change.model_fields_set:
             if change.pin is not None and not network.PIN_PATTERN.match(change.pin.strip()):
@@ -889,7 +910,7 @@ def create_app(
     # Only the computer itself may ask: these change the computer's own settings.
 
     def _only_here(request: Request) -> None:
-        if not _is_local(request):
+        if not _in_charge(request):
             raise HTTPException(status_code=403, detail="Change this on the computer running FrostByte.")
 
     def _firewall_status() -> firewall.Status:

@@ -246,14 +246,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=f"FrostByte {__version__}")
     args = parser.parse_args(argv)
-    with_tray = args.tray or _packaged()
+    # A server has nobody at it: no icon, no browser, and it listens on the network from the start.
+    server_mode = paths.server_mode()
+    with_tray = (args.tray or _packaged()) and not server_mode
     if _packaged():
         _log_to_file()
     _clean_library_path()
 
     port = _choose_port(args.port)
     url = f"http://localhost:{port}"
-    phones_allowed = store.load_settings()["allow_network"]
+    phones_allowed = store.load_settings()["allow_network"]  # always on a server
     host = EVERYWHERE if phones_allowed else HOST
     if not _port_is_free(port):
         if with_tray and _frostbyte_answers(port):
@@ -293,9 +295,14 @@ def main(argv: list[str] | None = None) -> int:
     server = uvicorn.Server(_config(app, host, port))
     # Quit FrostByte in Settings (the only way to quit on Linux, whose icon has no menu).
     app.state.quit = lambda: setattr(server, "should_exit", True)
-    if not args.no_browser:
+    if not args.no_browser and not server_mode:
         threading.Thread(target=_open_when_ready, args=(server, url), daemon=True).start()
 
+    if server_mode:
+        print(f"FrostByte {__version__} is running as a server on port {port}.", flush=True)
+        print("Open it from any device on your network at this machine's address and port.", flush=True)
+        server.run()
+        return 0
     print(f"FrostByte {__version__} is running at {url}")
     if phones_allowed:
         for address in network.addresses():

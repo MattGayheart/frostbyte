@@ -68,6 +68,14 @@ def valid_speed_limit(value: object) -> bool:
 
 
 def load_settings() -> dict:
+    """The saved settings, with defaults filled in. A server lets every device on the network in."""
+    settings = _load_settings()
+    if paths.server_mode():
+        settings["allow_network"] = True
+    return settings
+
+
+def _load_settings() -> dict:
     """The saved settings, with defaults filled in.
 
     A missing, unreadable or hand-damaged file never stops FrostByte from

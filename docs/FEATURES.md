@@ -159,6 +159,7 @@ Opened from the header.
   - **On Windows, FrostByte asks first.** Turning the switch on explains that Windows will ask permission to let phones through its firewall, on the home network only; Continue, then Yes in the Windows window. Windows' own firewall window, where Cancel blocks FrostByte for good, never comes up.
   - **What still keeps phones out** shows with the switch on, each with a button that fixes it after Windows' Yes: a rule blocking FrostByte ("Fix it"), and a home network Windows treats as public ("This is my home network", with a warning not to press it on a café, school or work network).
   - **When Windows' Yes is not given**, the steps to do it by hand, a button that opens the right Windows page, and "Check again".
+  - **Share links straight to FrostByte** shows with the switch on: the address to share to and how to set up a shortcut for it, on an iPhone or iPad (Shortcuts) and on Android (the HTTP Shortcuts app). See "On a phone".
 - **Port**.
 - **Starting up:** "Start FrostByte with Windows" ("when you log in" on a Mac or Linux), off at first. FrostByte then starts with only its icon next to the clock, so it is ready for phones and checks watched channels without being opened. The same switch is in the icon's menu. Turning it off in Task Manager's Startup apps shows here as off too. Only the FrostByte app can do this, not a copy run from the source code, and only the computer can change it. If it starts a FrostByte in another folder, it says so.
 - **Downloads at once:** typed in, any whole number, 0 at first. 0 is no limit: everything on the list downloads at the same time, each starting a few seconds after the last. More finish a long list sooner on a fast connection, but sites may ask FrostByte to slow down. Only the computer can change it.
@@ -199,6 +200,7 @@ The first part of the Settings panel.
 - Nothing scrolls sideways: the exact-format list becomes two lines per format (quality and size, then what it is made with and its ID).
 - Text boxes use 16px letters, so an iPhone does not zoom in when one is tapped.
 - Names to rename in "Your files" get a slightly taller area to tap than their outline shows.
+- **Share a link straight to FrostByte** from the YouTube app or a browser. A shortcut set up once on the phone (Settings, Phones and tablets, says how) opens FrostByte with the link in its address, such as `http://192.168.1.20:8787/?url=<link>`. FrostByte puts the link in the link box, looks it up at once and takes it out of the address, so a reload does not look it up again. The link may be sent as it is or encoded, alone or in some text ("Watch this https://youtu.be/..."). Phones reach FrostByte over plain http, where a web app cannot join the phone's own Share menu; where it is reached over https, adding it to the home screen from Chrome on Android puts FrostByte in the Share menu by itself.
 
 ## Themes
 

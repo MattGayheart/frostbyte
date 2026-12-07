@@ -2236,6 +2236,26 @@ describe('saved files', () => {
   })
 })
 
+describe('a link shared from a phone', () => {
+  it('looks up the link in the address, then clears the address', async () => {
+    const looked: string[] = []
+    serverAnswers(READY, {
+      onLookup: ({ url }) => {
+        looked.push(url)
+        return json(FOUND_VIDEO)
+      },
+    })
+    window.history.pushState({}, '', '/?url=https://www.youtube.com/watch?v=abc&list=xyz')
+    render(<App />)
+    expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(looked).toEqual(['https://www.youtube.com/watch?v=abc&list=xyz'])
+    expect((screen.getByRole('textbox', { name: 'Video or playlist link' }) as HTMLInputElement).value).toBe(
+      'https://www.youtube.com/watch?v=abc&list=xyz',
+    )
+    expect(window.location.search).toBe('')
+  })
+})
+
 describe('what is remembered', () => {
   it('reopens with the setup and theme it was left with, with no presets to pick', async () => {
     const memory = freshMemory()
@@ -2512,6 +2532,8 @@ describe('phones and tablets', () => {
     expect(screen.getByText('Phones need a PIN to open FrostByte.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Remove PIN' })).toBeNull()
     expect(screen.getByText('Add FrostByte to your home screen')).toBeTruthy()
+    expect(screen.getByText('Share links straight to FrostByte')).toBeTruthy()
+    expect(screen.getByText(`${window.location.origin}/?url=`)).toBeTruthy()
   })
 
   it('asks a phone for the PIN, then opens FrostByte', async () => {

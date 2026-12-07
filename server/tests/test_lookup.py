@@ -142,6 +142,28 @@ def test_private_videos_in_a_playlist_are_marked_and_skipped():
     assert lookup.first_entry_to_look_up(info) == "https://example.com/2"
 
 
+def test_each_file_of_an_internet_archive_item_downloads_by_its_own_page():
+    found = lookup.describe(load("archive_item.json"))
+    urls = [e["url"] for e in found["entries"]]
+    # Every file gives the item's page, which would download the first file each time.
+    assert urls[:2] == [
+        "https://archive.org/details/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead.mp4",
+        "https://archive.org/details/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_1080p.mkv",
+    ]
+    assert len(set(urls)) == len(urls)
+    assert lookup.first_entry_to_look_up(load("archive_item.json")) == urls[0]
+
+
+def test_entries_with_pages_of_their_own_keep_them():
+    entries = [
+        {"title": "A", "webpage_url": "https://site.example/v/a", "url": "a"},
+        {"title": "B", "webpage_url": "https://site.example/v/b", "url": "b"},
+        {"title": "C", "url": "https://site.example/v/c"},
+    ]
+    found = lookup.describe({"_type": "playlist", "title": "List", "webpage_url": "https://site.example/l", "entries": entries})
+    assert [e["url"] for e in found["entries"]] == ["https://site.example/v/a", "https://site.example/v/b", "https://site.example/v/c"]
+
+
 def test_internet_archive_item_lists_its_files_with_formats_included():
     found = lookup.describe(load("archive_item.json"))
     assert found["kind"] == "playlist"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -180,6 +181,91 @@ def test_audio_command(tmp_path: Path, sound: str, quality: str | None):
     assert option(command, "--audio-format") == sound
     assert option(command, "--audio-quality") == quality
     assert "--merge-output-format" not in command
+
+
+def test_ffmpeg_says_how_far_it_has_converted_only_when_it_converts(tmp_path: Path):
+    where = Path("C:/Users/Me Too/AppData/Local/Temp/frostbyte-abc.progress")
+
+    def converting(**changes) -> str | None:
+        plan, items = plans.check(make_plan(**changes), tmp_path)
+        command = ytdlp.download_command(Path("yt-dlp.exe"), Path("C:/ffmpeg/ffmpeg.exe"), plan, items[0], converting=where)
+        return option(command, "--postprocessor-args")
+
+    assert converting(kind="audio", sound="mp3") == (
+        'ExtractAudio+ffmpeg_i:-progress "file:C:/Users/Me Too/AppData/Local/Temp/frostbyte-abc.progress" -stats_period 0.5'
+    )
+    assert converting(kind="audio", exact="251") is None  # saved as it is: nothing to convert
+    assert converting(kind="video") is None
+    plan, items = plans.check(make_plan(kind="audio"), tmp_path)
+    shown = ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0], converting=where, for_people=True)
+    assert "--postprocessor-args" not in shown  # "Show the yt-dlp command" leaves it out
+
+
+FFMPEG_PROGRESS = """bitrate= 190.2kbits/s
+out_time_us=1800000000
+out_time=00:30:00.000000
+speed=18.3x
+progress=continue
+bitrate= 189.9kbits/s
+out_time_us=3600000000
+out_time=01:00:00.000000
+speed=  20x
+progress=continue
+"""
+
+
+def test_converting_progress_is_read_from_what_ffmpeg_writes():
+    assert ytdlp.converted_so_far(FFMPEG_PROGRESS) == (3600.0, 20.0)
+    # An hour of a four-hour episode, converting 20 times faster than it plays: 3 hours left take 9 minutes.
+    assert ytdlp.converting_progress(FFMPEG_PROGRESS, 4 * 3600) == (25.0, 540.0)
+    assert ytdlp.converting_progress("", 4 * 3600) is None  # ffmpeg has not said yet
+    assert ytdlp.converting_progress(FFMPEG_PROGRESS, None) is None  # the length is not known
+    assert ytdlp.converting_progress(FFMPEG_PROGRESS, 3000)[0] == 99.0  # never 100 until it is done
+
+
+def test_the_progress_reader_knows_how_long_the_video_is():
+    reader = ytdlp.ProgressReader()
+    reader.feed("FBSIZE 215000000|NA|NA|14400.5")
+    assert reader.length == 14400.5
+    part = ytdlp.ProgressReader()
+    part.feed("FBSIZE 1000|60.0|120.0|14400")
+    assert part.length == 60.0
+    # A new step starts without the last one's percentage.
+    reader.feed("FBDL finished|1|1|NA|NA|NA|none|opus|webm")
+    reader.progress.step_percent, reader.progress.step_eta = 40.0, 300.0
+    reader.feed("FBPP started|MoveFiles")
+    assert (reader.progress.step, reader.progress.step_percent, reader.progress.step_eta) == ("MoveFiles", None, None)
+
+
+def test_a_download_reports_how_far_the_sound_has_been_converted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(ytdlp, "CONVERTING_EVERY", 0.05)
+    progress_file = tmp_path / "frostbyte-x.progress"
+    # Stands in for yt-dlp: downloads, starts converting, and ffmpeg writes where it is.
+    script = f"""
+import time, pathlib
+print("FBSIZE 1000|NA|NA|1000", flush=True)
+print("FBDL finished|1000|1000|NA|NA|NA|none|opus|webm", flush=True)
+print("FBPP started|ExtractAudio", flush=True)
+pathlib.Path({str(progress_file)!r}).write_text("out_time_us=250000000 speed=5x progress=continue".replace(" ", chr(10)))
+time.sleep(1.0)
+print("FBPP finished|ExtractAudio", flush=True)
+"""
+    download = ytdlp.Download([sys.executable, "-c", script])
+    download.converting = progress_file
+    seen: list[tuple] = []
+    download.run(lambda p: seen.append((p.step, p.step_percent, p.step_eta)))
+    assert ("ExtractAudio", 25.0, 150.0) in seen
+    assert not progress_file.exists()  # tidied away
+
+
+def test_only_a_download_converting_its_sound_shows_how_far_along_it_is():
+    job = jobs.Job(id="a", title="A", what="Audio · MP3", url=VIDEO, target="x", save_root="y", plan={})
+    job.step_percent, job.step_eta = 25.04, 539.6
+    job.state, job.step = "finishing", "ExtractAudio"
+    assert (job.public()["step_percent"], job.public()["step_eta"]) == (25.0, 540)
+    job.step = "Metadata"
+    assert (job.public()["step_percent"], job.public()["step_eta"]) == (None, None)
+    assert "step_percent" not in job.saved()
 
 
 def test_exact_audio_format_is_not_converted(tmp_path: Path):

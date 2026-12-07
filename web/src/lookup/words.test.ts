@@ -201,7 +201,21 @@ describe('download progress words', () => {
 
 const sized = (over: Partial<Job>): Job => ({
   id: 'a', title: 'A', what: 'Video · MP4', state: 'waiting', percent: 0, speed: null, eta: null, step: null, file: null,
-  files: 1, problem: null, retry_at: null, retries: 0, held: false, size: null, size_exact: false, batch: 'a', batch_title: '', ...over,
+  files: 1, problem: null, retry_at: null, retries: 0, held: false, size: null, size_exact: false, batch: 'a', batch_title: '', step_percent: null, step_eta: null, ...over,
+})
+
+describe('converting progress', () => {
+  it('says how far the sound has been converted while it finishes', async () => {
+    const { barPercent, jobStatus } = await import('./progress.ts')
+    const finishing = { state: 'finishing' as const, percent: 100, step: 'ExtractAudio' }
+    expect(jobStatus(sized(finishing))).toBe('Finishing')
+    expect(jobStatus(sized({ ...finishing, step_percent: 25.7, step_eta: 540 }))).toBe('Converting 25% · 9 min left')
+    expect(jobStatus(sized({ ...finishing, step_percent: 3, step_eta: null }))).toBe('Converting 3%')
+    // The bar shows the converting, not the download that is already done.
+    expect(barPercent(sized({ ...finishing, step_percent: 25.7, step_eta: 540 }))).toBe(25.7)
+    expect(barPercent(sized(finishing))).toBe(100)
+    expect(barPercent(sized({ state: 'downloading', percent: 40 }))).toBe(40)
+  })
 })
 
 describe('download sizes', () => {
@@ -231,7 +245,7 @@ describe('download sizes', () => {
       sized({ size: 100e6 }),
       sized({ state: 'failed', size: 900e6 }),
     ])
-    expect(totals).toEqual({ count: 3, saved: 1, size: 500e6, exact: false, unknown: 0, percent: 50, secondsLeft: 125 })
+    expect(totals).toEqual({ count: 3, saved: 1, size: 500e6, exact: false, unknown: 0, percent: 50, secondsLeft: 125, convertingLeft: null })
   })
 
   it('counts one with no size as the average of the others', async () => {
@@ -248,7 +262,7 @@ describe('download sizes', () => {
   it('counts downloads when no size is known', async () => {
     const { listTotals } = await import('./progress.ts')
     expect(listTotals([sized({ state: 'done', percent: 100 }), sized({ state: 'downloading', percent: 50, speed: 1e6 })])).toEqual({
-      count: 2, saved: 1, size: null, exact: false, unknown: 2, percent: 75, secondsLeft: null,
+      count: 2, saved: 1, size: null, exact: false, unknown: 2, percent: 75, secondsLeft: null, convertingLeft: null,
     })
     expect(listTotals([]).percent).toBe(0)
   })
@@ -273,7 +287,7 @@ describe('split download words', () => {
     const job = {
       id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
       step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null, retry_at: null, retries: 0, held: false,
-      size: null, size_exact: false, batch: 'a', batch_title: '',
+      size: null, size_exact: false, batch: 'a', batch_title: '', step_percent: null, step_eta: null,
     }
     expect(jobLine(job)).toBe('Audio · MP3 · 8 files in C:\\Music\\Mara\\Harbor Lights')
   })

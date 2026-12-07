@@ -23,6 +23,7 @@ from __future__ import annotations
 import itertools
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import uuid
@@ -72,6 +73,9 @@ class Job:
     speed: float | None = None
     eta: float | None = None
     step: str | None = None
+    # While the sound is converted: how far along (0 to 100) and about how many seconds are left.
+    step_percent: float | None = None
+    step_eta: float | None = None
     file: str | None = None
     problem: dict | None = None
     added: float = field(default_factory=time.time)
@@ -105,6 +109,7 @@ class Job:
 
     def public(self) -> dict:
         """What the web screens see."""
+        converting = self.state == "finishing" and self.step == "ExtractAudio"
         return {
             "id": self.id,
             "title": self.title,
@@ -114,6 +119,9 @@ class Job:
             "speed": self.speed,
             "eta": self.eta,
             "step": self.step,
+            # Only while the sound is being converted: other steps do not say how far along they are.
+            "step_percent": round(self.step_percent, 1) if converting and self.step_percent is not None else None,
+            "step_eta": round(self.step_eta) if converting and self.step_eta is not None else None,
             "file": self.file,
             "files": self.files,
             "problem": self.problem,
@@ -130,7 +138,7 @@ class Job:
 
     def saved(self) -> dict:
         """What is written to the data folder."""
-        keep = {k: v for k, v in self.__dict__.items() if k not in ("speed", "eta", "step")}
+        keep = {k: v for k, v in self.__dict__.items() if k not in ("speed", "eta", "step", "step_percent", "step_eta")}
         return keep
 
 
@@ -522,6 +530,8 @@ class Queue:
             return
 
         browser = ytdlp.signin_browser()
+        # Where ffmpeg says how far it has got with converting the sound (see ytdlp.Download).
+        converting = Path(tempfile.gettempdir()) / f"frostbyte-{job.id}.progress"
         one_step = ffmpeg is not None and finish.applies(plan, split=bool(job.chapters))
         command = ytdlp.download_command(
             found.path,
@@ -532,8 +542,10 @@ class Queue:
             deno=ytdlp.deno_path(),
             one_step=one_step,
             limit_rate=self._speed_share(),
+            converting=converting,
         )
         download = self._runner(command)
+        download.converting = converting
         with self._lock:
             if self._find(job.id) is None:
                 return  # removed before it started
@@ -551,6 +563,7 @@ class Queue:
             with self._lock:
                 job.state = "finishing" if progress.phase == "finishing" else "downloading"
                 job.percent, job.speed, job.eta, job.step = progress.percent, progress.speed, progress.eta, progress.step
+                job.step_percent, job.step_eta = progress.step_percent, progress.step_eta
                 if progress.size:
                     job.size = progress.size
                 self._changed()

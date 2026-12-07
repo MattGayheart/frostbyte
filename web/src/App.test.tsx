@@ -922,6 +922,8 @@ const job = (over: Partial<Job>): Job => ({
   speed: null,
   eta: null,
   step: null,
+  step_percent: null,
+  step_eta: null,
   file: null,
   files: 1,
   retry_at: null,
@@ -2188,6 +2190,27 @@ describe('the Downloads list', () => {
 
     await user.click(card)
     expect(screen.queryByRole('list', { name: 'The downloads of Road Trips' })).toBeNull()
+  })
+
+  it('shows how far the sound has been converted, and how long is left', async () => {
+    const batch = { batch: 'b1', batch_title: 'Critical Role: Campaign 4' }
+    const converting = { state: 'finishing' as const, percent: 100, step: 'ExtractAudio', size: 215_000_000, size_exact: true }
+    serverAnswers(READY, {
+      downloads: [
+        job({ id: 'c1', title: 'Knives and Thorns', ...converting, step_percent: 34.6, step_eta: 380, ...batch }),
+        job({ id: 'c2', title: 'On the Scent', ...converting, step_percent: 20, step_eta: 540, ...batch }),
+      ],
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    const card = await screen.findByRole('button', { name: /^Critical Role: Campaign 4/ })
+    // Everything is downloaded: the card says it is converting, and how long the slowest has left.
+    expect(within(card).getByText('Converting · about 9 min left')).toBeTruthy()
+    await user.click(card)
+    expect(screen.getByText('Converting 34% · 6 min left')).toBeTruthy()
+    expect(screen.getAllByText(/· 215 MB · Converting the sound$/)).toHaveLength(2)
+    // The bar follows the converting, not the download that is done.
+    expect(screen.getByRole('progressbar', { name: 'Knives and Thorns' }).getAttribute('aria-valuenow')).toBe('35')
   })
 
   it('says how many of a batch failed or are paused', async () => {

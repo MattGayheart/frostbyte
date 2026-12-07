@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { LookupFailed, NOT_ANSWERING, downloadFileUrl, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
-import { jobLine, jobPercent, jobStatus, listTotals, pausedWords, timeLeft } from '../lookup/progress.ts'
+import { barPercent, jobLine, jobStatus, listTotals, pausedWords, timeLeft } from '../lookup/progress.ts'
 import { formatSize } from '../lookup/words.ts'
 
 interface DownloadsCardProps {
@@ -261,6 +261,11 @@ function totalWords(downloads: Job[], paused: boolean) {
   let left = ''
   if (!finished) {
     if (totals.secondsLeft !== null) left = totals.secondsLeft < 1 ? 'Almost done' : `About ${timeLeft(totals.secondsLeft)}`
+    else if (totals.convertingLeft !== null) {
+      // All downloaded: the sound is being converted, which says how long it has left.
+      const busy = downloads.some((job) => job.state === 'downloading' || job.state === 'waiting')
+      if (!busy) return { totals, finished, percent, size, status: `Converting · about ${timeLeft(totals.convertingLeft)}` }
+    }
     else if (paused || downloads.every((job) => job.held || job.retry_at !== null || job.state === 'done' || job.state === 'failed')) left = 'Paused'
     else if (!downloads.some((job) => job.state === 'downloading' || job.state === 'finishing')) left = 'Waiting'
   }
@@ -350,7 +355,7 @@ function DownloadRow({ job, onRetry, onRemove, onShow, onOpen, onHold, onMove, p
   const failed = job.state === 'failed'
   const paused = pausedWords(job)
   const active = job.state === 'waiting' || job.state === 'downloading' || job.state === 'finishing'
-  const percent = jobPercent(job)
+  const percent = barPercent(job)
   const tone = failed ? 'bad' : job.state === 'done' ? 'ok' : paused || job.held ? 'warn' : 'accent'
   const canHold = job.state === 'waiting' || job.state === 'downloading'
   // One file to open: a video split into chapters has its files in a folder instead.

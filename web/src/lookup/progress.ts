@@ -55,8 +55,12 @@ export function jobStatus(job: Job): string {
       if (job.eta !== null) parts.push(timeLeft(job.eta))
       return parts.join(' · ')
     }
-    case 'finishing':
-      return 'Finishing'
+    case 'finishing': {
+      if (job.step_percent === null) return 'Finishing'
+      const parts = [`Converting ${Math.floor(job.step_percent)}%`]
+      if (job.step_eta !== null) parts.push(timeLeft(job.step_eta))
+      return parts.join(' · ')
+    }
     case 'done':
       return 'Saved'
     case 'failed':
@@ -105,6 +109,8 @@ export interface ListTotals {
   percent: number
   /** Seconds, at the speed downloads are going now. Null while nothing is downloading. */
   secondsLeft: number | null
+  /** Seconds until the sound being converted is done, the longest of them. Null while none is. */
+  convertingLeft: number | null
 }
 
 /**
@@ -131,7 +137,16 @@ export function listTotals(downloads: Job[]): ListTotals {
     unknown: counted.length - sized.length,
     percent: all > 0 ? (done / all) * 100 : 0,
     secondsLeft: remaining !== null && remaining > 0 && speed > 0 ? remaining / speed : null,
+    convertingLeft: counted.reduce<number | null>(
+      (most, job) => (job.state === 'finishing' && job.step_eta !== null ? Math.max(most ?? 0, job.step_eta) : most),
+      null,
+    ),
   }
+}
+
+/** A row's bar: how far the sound has been converted while it is, otherwise how far it has downloaded. */
+export function barPercent(job: Job): number {
+  return job.state === 'finishing' && job.step_percent !== null ? job.step_percent : jobPercent(job)
 }
 
 /** The bar's fill, 0 to 100. A failed download keeps how far it got. */

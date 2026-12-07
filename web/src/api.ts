@@ -515,6 +515,10 @@ export interface Job {
   eta: number | null
   /** The finishing step running now, such as "Merger". */
   step: string | null
+  /** While the sound is converted: how far along, 0 to 100. Null for every other step. */
+  step_percent: number | null
+  /** While the sound is converted: about how many seconds are left. */
+  step_eta: number | null
   /** Where the file was saved, once it is. The first one, when it was split. */
   file: string | null
   /** How many files were saved. */

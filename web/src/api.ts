@@ -412,6 +412,8 @@ export interface ChapterFile {
 }
 
 export interface PlanItem {
+  /** Only this piece of the video, in seconds; no end means to the end. */
+  part?: { start: number; end: number | null } | null
   url: string
   title: string
   /** Folders inside the save location, outermost first. */

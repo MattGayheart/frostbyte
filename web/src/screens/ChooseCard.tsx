@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { MediaOptions } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
+import { clock, partRange, type PartText } from '../lookup/part.ts'
 import {
   CONTAINERS,
   itemWords,
@@ -15,6 +16,8 @@ import {
 interface ChooseCardProps {
   media: MediaOptions | null
   isPlaylist: boolean
+  /** How long the video is in seconds, when known. */
+  length: number | null
   /** How much bigger the download is than the video the sizes were read from. */
   scale: number
   choice: Choice
@@ -22,7 +25,7 @@ interface ChooseCardProps {
 }
 
 /** Step 1, "Choose what to save": video or audio, the quality cards and the exact format list. */
-export function ChooseCard({ media, isPlaylist, scale, choice, onChoice }: ChooseCardProps) {
+export function ChooseCard({ media, isPlaylist, length, scale, choice, onChoice }: ChooseCardProps) {
   const [showList, setShowList] = useState(false)
   const set = (change: Partial<Choice>) => onChoice({ ...choice, ...change })
   const isAudio = choice.kind === 'audio'
@@ -149,6 +152,10 @@ export function ChooseCard({ media, isPlaylist, scale, choice, onChoice }: Choos
         </>
       )}
 
+      {!isPlaylist && (
+        <PartChooser part={choice.part ?? null} length={length} one={itemWords(media).one} onPart={(part) => set({ part })} />
+      )}
+
       {rows.length > 0 && (
         <>
           <button
@@ -200,5 +207,90 @@ export function ChooseCard({ media, isPlaylist, scale, choice, onChoice }: Choos
         </>
       )}
     </section>
+  )
+}
+
+/** "Only part of it": a switch, then From and To times. Only for one video, not a playlist. */
+function PartChooser({
+  part,
+  length,
+  one,
+  onPart,
+}: {
+  part: PartText | null
+  length: number | null
+  one: string
+  onPart: (part: PartText | null) => void
+}) {
+  // Until something is typed, only the Download button says why it waits.
+  const typed = part !== null && (part.from.trim() !== '' || part.to.trim() !== '')
+  const problem = part && typed ? partRange(part, length).problem : null
+  return (
+    <div className="part-chooser">
+      <div className="extra-row">
+        <div className="extra-text">
+          <div id="part-title" className="extra-title">
+            Only part of it
+          </div>
+          <div id="part-sub" className="extra-sub">
+            Save from one time to another, such as one song from a long live stream.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={part !== null}
+          aria-labelledby="part-title"
+          aria-describedby="part-sub"
+          onClick={() => onPart(part ? null : { from: '', to: '' })}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {part && (
+        <>
+          <div className="part-times">
+            <label className="part-time">
+              <span className="tag-label">From</span>
+              <input
+                className="field field-short"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0:00"
+                value={part.from}
+                aria-invalid={problem ? true : undefined}
+                onChange={(event) => onPart({ ...part, from: event.target.value })}
+              />
+            </label>
+            <label className="part-time">
+              <span className="tag-label">To</span>
+              <input
+                className="field field-short"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={length ? clock(length) : 'the end'}
+                value={part.to}
+                aria-invalid={problem ? true : undefined}
+                onChange={(event) => onPart({ ...part, to: event.target.value })}
+              />
+            </label>
+          </div>
+          <p className="choice-note">
+            Times such as 1:30 or 1:02:03{length ? `; the ${one} is ${clock(length)} long` : ''}. Leave From empty to start at the beginning, or
+            To empty to go to the end. The part starts at the nearest key frame, so it can begin a moment early.
+          </p>
+          {problem && (
+            <p className="field-problem" role="alert">
+              {problem}
+            </p>
+          )}
+        </>
+      )}
+    </div>
   )
 }

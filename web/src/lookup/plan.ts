@@ -21,8 +21,9 @@ import {
 } from '../naming/naming.ts'
 import { safeName } from '../naming/safe.ts'
 import type { Choice } from './choice.ts'
+import { partLength, partRange, partWords, type PartRange } from './part.ts'
 import { extrasPlan, isYouTube, type Extras, SPONSOR_SEGMENTS } from './extras.ts'
-import { aboutSize, itemWords, qualityWords, scaled, sizeScale, type ItemWords } from './words.ts'
+import { aboutSize, formatLength, itemWords, qualityWords, scaled, sizeScale, type ItemWords } from './words.ts'
 
 export { safeName }
 
@@ -124,7 +125,8 @@ export function namingContext(found: Found, choice: Choice): NamingContext {
   return {
     kind: choice.kind,
     isPlaylist: found.kind === 'playlist',
-    canSplit: found.kind === 'playlist' || (found.details?.chapters.length ?? 0) > 0,
+    // Part of a video is one file: its chapters are timed for the whole video.
+    canSplit: found.kind === 'playlist' || ((found.details?.chapters.length ?? 0) > 0 && !choice.part),
     playlistTitle: found.kind === 'playlist' ? found.title : '',
     playlistSize: found.entries.length,
     item: itemWords(found.media),
@@ -141,6 +143,10 @@ export interface Prepared {
   /** Files that would get the same name as an earlier one. */
   clashing: PlannedFile[]
   plan: DownloadPlan
+  /** The part of the video to save, or null for all of it. */
+  part: PartRange | null
+  /** Why the From and To times do not work, or null. Download waits until they do. */
+  partProblem: string | null
 }
 
 /** Everything that follows from the choices: the names, the files and the plan. */
@@ -159,6 +165,9 @@ export function prepare(
   const videos = namingVideos(found, picked, cache).map((v) => videoNames(v, layout, context, naming.cleanups, naming.edits))
   const perVideo = videos.map((names) => videoFiles(names, layout, context, naming.tags))
   const files = perVideo.flat()
+  const length = found.duration ?? found.media?.duration ?? null
+  const cut = found.kind !== 'playlist' && choice.part ? partRange(choice.part, length) : null
+  const part = cut?.range ?? null
   const items: PlanItem[] = videos.map((names, i) => {
     const own = perVideo[i]
     const chapters = names.video.chapters ?? []
@@ -180,6 +189,7 @@ export function prepare(
         })),
       }
     }
+    const span = part ? partLength(part, length) : null
     return {
       url: names.video.url,
       title: names.video.title,
@@ -187,7 +197,9 @@ export function prepare(
       name: own[0].name,
       tags: own[0].tags,
       chapters: [],
-      size,
+      // Only the part is downloaded, so it comes to its share of the whole.
+      size: size !== null && span !== null && length ? Math.round((size * span) / length) : size,
+      ...(part ? { part } : {}),
     }
   })
   return {
@@ -196,6 +208,8 @@ export function prepare(
     videos,
     files,
     clashing: clashes(files),
+    part,
+    partProblem: cut?.problem ?? null,
     plan: {
       kind: choice.kind,
       quality: choice.quality,
@@ -259,7 +273,10 @@ export function summaryRows(
   const media = found.media
   const count = plan.items.length
   const item = prepared.context.item
-  const bytes = estimatedBytes(found, picked, choice)
+  const length = found.duration ?? found.media?.duration ?? null
+  const span = prepared.part ? partLength(prepared.part, length) : null
+  const whole = estimatedBytes(found, picked, choice)
+  const bytes = whole !== null && span !== null && length ? Math.round((whole * span) / length) : whole
 
   let what: string
   if (plan.kind === 'audio') {
@@ -284,6 +301,7 @@ export function summaryRows(
 
   return [
     { label: 'Saving', value: (found.kind === 'playlist' ? `${count} ${count === 1 ? item.one : item.many} · ` : '') + what },
+    ...(prepared.part ? [{ label: 'Part', value: partWords(prepared.part, length, formatLength) }] : []),
     {
       label: 'Files',
       // Chapters are counted once each video's details are read.

@@ -2070,6 +2070,24 @@ body.is-dragging * {
   width: 9em;
 }
 
+/* "Only part of it" in step 1: the switch, then From and To side by side. */
+.part-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.part-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.part-time {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .field-problem {
   margin: 0;
   color: var(--bad);

@@ -82,6 +82,9 @@ export function whyOff(id: ExtraId, found: Found, choice: Choice, split = false)
       return found.kind === 'playlist' ? 'The first video in this playlist has no subtitles.' : 'This video has no subtitles.'
     }
   }
+  if ((id === 'chapters' || id === 'sponsors') && choice.part) {
+    return `Not for part of a ${itemWords(found.media).one}: they are timed for the whole of it.`
+  }
   if (id === 'chapters') {
     if (split) return 'Each chapter is already its own file (step 3).'
     // The same test as "One file per chapter" in step 3, so the two always agree.

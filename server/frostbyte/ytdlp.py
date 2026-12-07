@@ -247,7 +247,8 @@ def download_command(
             "--no-simulate",
             "--progress-template", _PROGRESS,
             "--progress-template", _POSTPROCESS,
-            "--print", "before_dl:FBSIZE %(filesize,filesize_approx)s",
+            # The size, and for part of a video where it starts and ends in the whole.
+            "--print", "before_dl:FBSIZE %(filesize,filesize_approx)s|%(section_start)s|%(section_end)s|%(duration)s",
             "--print", "after_move:FBFILE %(filepath)s",
             # Within one download, wait longer and longer between retries
             # (1, 2, 4... up to 30 seconds) instead of asking again at once.
@@ -259,6 +260,10 @@ def download_command(
         command += js_options(deno)
     command += signin_options(browser)
     command += ["--no-mtime"]  # the file's date is when it was saved, not when it was uploaded
+    if item.part:
+        # Only that piece is fetched. It starts at the key frame just before, so it can begin a moment early.
+        start, end = item.part
+        command += ["--download-sections", f"*{_seconds(start)}-{'inf' if end is None else _seconds(end)}"]
     if limit_rate:
         command += ["--limit-rate", str(limit_rate)]
 
@@ -306,6 +311,11 @@ def download_command(
     command += ["-P", str(item.save_root), "-o", _output_template(item.target, item.save_root)]
     command += ["--", item.url]
     return command
+
+
+def _seconds(value: float) -> str:
+    """90.0 as "90", 245.25 as "245.25": plain seconds for yt-dlp."""
+    return f"{value:.3f}".rstrip("0").rstrip(".")
 
 
 def tag_options(item: Checked) -> list[str]:
@@ -371,7 +381,13 @@ class ProgressReader:
         line = line.rstrip("\r\n")
         progress = self.progress
         if line.startswith("FBSIZE "):
-            self._total = _number(line[7:])
+            size, *section = line[7:].split("|")
+            self._total = _number(size)
+            if self._total and len(section) == 3:
+                # Part of a video: only its share of the whole is downloaded.
+                start, end, length = (_number(value) for value in section)
+                if start is not None and end is not None and length:
+                    self._total *= max(0.0, min(end, length) - start) / length
             if self._total and self._total > 0:
                 progress.size = self._total
                 return True

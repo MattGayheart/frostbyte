@@ -9,7 +9,7 @@ import { DEFAULT_EXTRAS, type Extras } from './lookup/extras.ts'
 import { DEFAULT_CLEANUPS, DEFAULT_LAYOUT, type Cleanups, type Layout } from './naming/naming.ts'
 
 export interface Setup {
-  choice: Omit<Choice, 'exact'>
+  choice: Omit<Choice, 'exact' | 'part'>
   extras: Extras
   layout: Layout
   cleanups: Cleanups

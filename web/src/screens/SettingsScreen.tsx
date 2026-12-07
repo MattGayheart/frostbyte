@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BAD_LINK, LookupFailed, NOT_ANSWERING, lookUp, lookUpDetails, type Found, type Job, type Problem } from '../api.ts'
 import { fitChoice, type Choice } from '../lookup/choice.ts'
+import type { PartText } from '../lookup/part.ts'
 import type { Extras } from '../lookup/extras.ts'
 import { prepare, READ_AT_ONCE, slowReading, type DetailsCache, type Naming, type Reading } from '../lookup/plan.ts'
 import { cleanLink, itemWords, sizeScale } from '../lookup/words.ts'
@@ -81,6 +82,7 @@ export function SettingsScreen({
   // An exact format and names typed by hand belong to one download. Everything
   // else is the setup, which is remembered for next time.
   const [exact, setExact] = useState<string | null>(null)
+  const [part, setPart] = useState<PartText | null>(null)
   const [edits, setEdits] = useState<Edits>({})
   const [tags, setTags] = useState<TagEdits>({})
   const { setup, updateSetup, holdSetup, reload } = memory
@@ -90,10 +92,11 @@ export function SettingsScreen({
     holdSetup(found !== null)
     return () => holdSetup(false)
   }, [found, holdSetup])
-  const choice: Choice = { ...setup.choice, exact }
+  const choice: Choice = { ...setup.choice, exact, part }
   const setChoice = (next: Choice) => {
-    const { exact: nextExact, ...rest } = next
+    const { exact: nextExact, part: nextPart, ...rest } = next
     setExact(nextExact)
+    setPart(nextPart ?? null)
     updateSetup((current) => ({ ...current, choice: rest }))
   }
   const extras = setup.extras
@@ -170,10 +173,11 @@ export function SettingsScreen({
       setLookups((n) => n + 1)
       setPicked(answer.entries.map((e) => e.available))
       setExact(null)
+      setPart(null)
       // Keep the setup where the new link offers its choices. Where it does not
       // (no 1080p, say), the nearest choice is used.
       updateSetup((current) => {
-        const { exact: _none, ...fitted } = fitChoice({ ...current.choice, exact: null }, answer.media)
+        const { exact: _none, part: _whole, ...fitted } = fitChoice({ ...current.choice, exact: null }, answer.media)
         return sameChoice(fitted, current.choice) ? current : { ...current, choice: fitted }
       })
     } catch (error) {
@@ -246,6 +250,7 @@ export function SettingsScreen({
                 key={found.url}
                 media={found.media}
                 isPlaylist={found.kind === 'playlist'}
+                length={found.duration ?? found.media?.duration ?? null}
                 scale={sizeScale(found, picked)}
                 choice={choice}
                 onChoice={setChoice}

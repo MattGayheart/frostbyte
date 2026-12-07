@@ -74,6 +74,13 @@ class ChapterFile(BaseModel):
     replace: bool = False
 
 
+class Part(BaseModel):
+    """Only this piece of a video is saved: from start to end, in seconds. No end means to the end."""
+
+    start: float = Field(default=0, ge=0)
+    end: float | None = None
+
+
 class PlanItem(BaseModel):
     url: str
     title: str
@@ -84,6 +91,8 @@ class PlanItem(BaseModel):
     tags: Tags | None = None
     # Set to split the video into one file per chapter. folders and name are then not used.
     chapters: list[ChapterFile] = Field(default_factory=list)
+    # Set to save only part of the video. Not with chapters.
+    part: Part | None = None
     # The person chose Replace for a file that is already there. Without it, a
     # file in the way stops the download instead of being overwritten.
     replace: bool = False
@@ -132,6 +141,7 @@ class Checked:
     save_root: Path
     tags: dict | None = None
     chapters: tuple[CheckedChapter, ...] = ()
+    part: tuple[float, float | None] | None = None  # start and end in seconds; no end: to the end
     replace: bool = False
     size: float | None = None  # about how many bytes, before yt-dlp says
 
@@ -167,6 +177,10 @@ def _effective_extras(plan: DownloadPlan) -> Extras:
     if extras.subtitles and not extras.subtitle_languages:
         extras.subtitles = False
     if extras.sponsors and not extras.sponsor_segments:
+        extras.sponsors = False
+    if any(item.part for item in plan.items):
+        # The site's chapters and sponsor segments are timed for the whole video.
+        extras.chapters = False
         extras.sponsors = False
     return extras
 
@@ -213,6 +227,13 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
             url = ytdlp.clean_link(item.url)
         except ytdlp.LinkProblem as error:
             raise PlanProblem(f'The link for "{item.title}" does not look right.') from error
+        if item.part and item.chapters:
+            raise PlanProblem(f'"{item.title}" cannot be both split into chapters and saved only in part.')
+        part = None
+        if item.part:
+            if item.part.end is not None and item.part.end <= item.part.start:
+                raise PlanProblem(f'The part of "{item.title}" to save has to end after it starts.')
+            part = (item.part.start, item.part.end)
         if not item.chapters:
             target = place(item.folders, item.name, item.title)
             checked.append(
@@ -222,6 +243,7 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
                     target=target,
                     save_root=root,
                     tags=_tags(item.tags),
+                    part=part,
                     replace=item.replace,
                     size=item.size,
                 )
@@ -246,6 +268,21 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
             )
         )
     return plan.model_copy(update={"extras": _effective_extras(plan)}), checked
+
+
+def clock(seconds: float) -> str:
+    """"1:30", "1:02:03" or "0:05.5": a time in a video, as people write it."""
+    whole = int(seconds)
+    rest = round(seconds - whole, 1)
+    hours, minutes, secs = whole // 3600, whole // 60 % 60, whole % 60
+    text = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+    return text + (f"{rest:.1f}"[1:] if rest else "")
+
+
+def part_words(part: tuple[float, float | None]) -> str:
+    """"Part: 1:30 to 4:05", or "Part: from 1:30 to the end"."""
+    start, end = part
+    return f"Part: {clock(start)} to {clock(end)}" if end is not None else f"Part: from {clock(start)} to the end"
 
 
 def _one_line(value: str) -> str:

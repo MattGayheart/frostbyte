@@ -8,6 +8,8 @@ services:
     image: ghcr.io/mattgayheart/frostbyte:latest
     container_name: frostbyte
     restart: unless-stopped
+    # Time to stop yt-dlp and finish up before Docker stops it by force.
+    stop_grace_period: 30s
     ports:
       - "8787:8787"
     volumes:

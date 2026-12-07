@@ -19,7 +19,7 @@ docker compose up -d
 Or with Docker alone:
 
 ```
-docker run -d --name frostbyte --restart unless-stopped -p 8787:8787 \
+docker run -d --name frostbyte --restart unless-stopped --stop-timeout 30 -p 8787:8787 \
   -v ./frostbyte-data:/data -v ./downloads:/downloads -e TZ=Europe/London \
   ghcr.io/mattgayheart/frostbyte:latest
 ```

@@ -191,8 +191,7 @@ export function StatusCard({ health, error, checking, fetching, onGetTools, onCh
       notReady.length === 1
         ? 'FrostByte needs one more helper tool'
         : `FrostByte needs ${COUNT[notReady.length] ?? notReady.length} helper tools`
-    lede =
-      'These free programs do the downloading and converting, and answer the checks sites like YouTube make. FrostByte keeps its own copies in its own folder and changes nothing else on this computer.'
+    lede = `These free programs do the downloading and converting, and answer the checks sites like YouTube make. FrostByte keeps its own copies in its own folder and changes nothing else on ${health.server ? 'the server' : 'this computer'}.`
   }
 
   return (

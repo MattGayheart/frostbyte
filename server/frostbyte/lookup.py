@@ -320,14 +320,38 @@ def _subtitle_languages(info: dict) -> list[str]:
     return [code for code in (info.get("subtitles") or {}) if code != "live_chat"]
 
 
-def _entry(index: int, entry: dict) -> dict:
+def _entry_url(entry: dict, shared: set[str]) -> str | None:
+    """The link that downloads this one entry.
+
+    Its page, when it has one of its own. The Internet Archive gives every file
+    of an item the item's page, which would download the first file each time:
+    there, the file's own page (/details/item/file) is used, built from the file
+    link yt-dlp gives, so yt-dlp still reads its title and every format.
+    Elsewhere, the entry's own link.
+    """
+    page, url = entry.get("webpage_url"), entry.get("url")
+    if page and page not in shared:
+        return str(page)
+    if isinstance(url, str):
+        archive = re.match(r"^https?://(?:www\.)?archive\.org/download/(.+)$", url)
+        return f"https://archive.org/details/{archive[1]}" if archive else url
+    return str(page) if page else None
+
+
+def _shared_pages(entries: list[dict]) -> set[str]:
+    """Pages that more than one entry gives: the page of the whole list, not of one video."""
+    pages = [e.get("webpage_url") for e in entries if e.get("webpage_url")]
+    return {str(p) for p in pages if pages.count(p) > 1}
+
+
+def _entry(index: int, entry: dict, shared: set[str] | None = None) -> dict:
     title = entry.get("title") or entry.get("id") or f"Video {index}"
     return {
         "index": index,
         "title": str(title),
         "channel": _who(entry),
         "duration": entry.get("duration"),
-        "url": entry.get("webpage_url") or entry.get("url"),
+        "url": _entry_url(entry, shared or set()),
         "thumbnail": _thumbnail(entry),
         "available": str(title).lower() not in _UNAVAILABLE_TITLES,
         # A premiere that has not started, or a stream that is still on: not a video to save yet.
@@ -404,11 +428,12 @@ def is_playlist(info: dict) -> bool:
 
 def first_entry_to_look_up(info: dict) -> str | None:
     """A playlist's first video, to read formats from when the list did not include them."""
-    for entry in info.get("entries") or []:
-        if entry and _entry(0, entry)["available"]:
-            url = entry.get("webpage_url") or entry.get("url")
-            if url:
-                return str(url)
+    entries = [e for e in info.get("entries") or [] if e]
+    shared = _shared_pages(entries)
+    for entry in entries:
+        found = _entry(0, entry, shared)
+        if found["available"] and found["url"]:
+            return str(found["url"])
     return None
 
 
@@ -435,7 +460,8 @@ def describe(info: dict) -> dict:
         }
 
     raw_entries = [e for e in info.get("entries") or [] if e]
-    entries = [_entry(i + 1, e) for i, e in enumerate(raw_entries)]
+    shared = _shared_pages(raw_entries)
+    entries = [_entry(i + 1, e, shared) for i, e in enumerate(raw_entries)]
     if not base["thumbnail"]:
         base["thumbnail"] = next((t for t in map(_thumbnail, raw_entries) if t), None)
     if not base["channel"]:

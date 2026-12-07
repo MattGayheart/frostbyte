@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { lookUp, ServerSaid, startWatching, type Every, type EveryUnit, type Found, type WatchMode } from '../api.ts'
 import type { Choice } from '../lookup/choice.ts'
 import type { Prepared } from '../lookup/plan.ts'
-import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch, watchLink } from '../lookup/watching.ts'
+import { DEFAULT_EVERY, UNITS, everyProblem, everyWords, newWatch, watchFilters, watchLink, type FilterText } from '../lookup/watching.ts'
 import type { Cleanups } from '../naming/naming.ts'
 
 interface EveryPickerProps {
@@ -64,6 +64,94 @@ export function EveryPicker({ id, every, onEvery }: EveryPickerProps) {
   )
 }
 
+interface FilterFieldsProps {
+  id: string
+  /** What is typed, or null while "Only some new videos" is off. */
+  text: FilterText | null
+  onText: (text: FilterText | null) => void
+}
+
+/** "Only some new videos": titles with some words, longer than some minutes. */
+export function FilterFields({ id, text, onText }: FilterFieldsProps) {
+  const typed = text !== null && (text.words.trim() !== '' || text.longer.trim() !== '')
+  const problem = watchFilters(text).problem
+  return (
+    <div className="watch-filters">
+      <div className="extra-row">
+        <div className="extra-text">
+          <div id={`${id}-title`} className="extra-title">
+            Only some new videos
+          </div>
+          <div id={`${id}-sub`} className="extra-sub">
+            The others count as seen, and FrostByte leaves them out without telling you.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={text !== null}
+          aria-labelledby={`${id}-title`}
+          aria-describedby={`${id}-sub`}
+          onClick={() => onText(text ? null : { words: '', longer: '' })}
+        >
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+        </button>
+      </div>
+      {text && (
+        <>
+          <label htmlFor={`${id}-words`} className="panel-label">
+            With any of these in the title
+          </label>
+          <input
+            id={`${id}-words`}
+            className="field"
+            type="text"
+            autoComplete="off"
+            placeholder="trip, road trip"
+            value={text.words}
+            aria-describedby={`${id}-words-note`}
+            onChange={(event) => onText({ ...text, words: event.target.value })}
+          />
+          <p id={`${id}-words-note`} className="note">
+            Words or phrases, split by commas. Upper and lower case are the same. Empty: any title.
+          </p>
+          <div className="field-row">
+            <label htmlFor={`${id}-longer`} className="every-label">
+              Longer than
+            </label>
+            <input
+              id={`${id}-longer`}
+              className="field every-count"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={text.longer}
+              aria-invalid={typed && problem ? true : undefined}
+              aria-describedby={`${id}-longer-note`}
+              onChange={(event) => onText({ ...text, longer: event.target.value })}
+            />
+            <span>minutes</span>
+          </div>
+          <p id={`${id}-longer-note`} className="note">
+            Leaves out Shorts and clips. Empty: any length. A video whose length cannot be told is kept.
+          </p>
+          {problem &&
+            (typed ? (
+              <p className="field-problem" role="alert">
+                {problem}
+              </p>
+            ) : (
+              <p className="note tone-warn">{problem}</p>
+            ))}
+        </>
+      )}
+    </div>
+  )
+}
+
 const MODE_WORDS: Record<WatchMode, { title: string; sub: string }> = {
   download: { title: 'Download them', sub: 'With the choices above, by themselves.' },
   tell: { title: 'Only tell me', sub: 'They wait on the Watching page until you download them.' },
@@ -103,6 +191,8 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
   const [on, setOn] = useState(false)
   const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
   const [mode, setMode] = useState<WatchMode>('download')
+  const [filterText, setFilterText] = useState<FilterText | null>(null)
+  const filters = watchFilters(filterText)
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [watching, setWatching] = useState<Every | null>(null)
@@ -118,17 +208,18 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
     setWatching(null)
     setProblem(null)
     setAlready(false)
+    setFilterText(null)
   }, [found.url])
 
   async function start(again = false) {
-    if (!every) return
+    if (!every || filters.problem) return
     setStarting(true)
     setProblem(null)
     setAlready(false)
     try {
       // What the Videos tab lists now is what counts as seen.
       const source = viaTab ? await lookUp(tab) : found
-      await startWatching({ ...newWatch(source, choice, prepared, cleanups, every, mode), again })
+      await startWatching({ ...newWatch(source, choice, prepared, cleanups, every, mode), again, filters: filters.filters })
       setWatching(every)
     } catch (error) {
       if (error instanceof ServerSaid && error.status === 409) setAlready(true)
@@ -170,6 +261,7 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
           <div className="panel-label">When there are new videos</div>
           <ModePicker mode={mode} onMode={setMode} />
           <p className="note">{modeNote(mode)}</p>
+          <FilterFields id="watch-filters" text={filterText} onText={setFilterText} />
           {viaTab && (
             <p className="note">This is the channel’s own address, which lists its tabs. FrostByte watches its Videos tab for new videos.</p>
           )}
@@ -185,7 +277,12 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
                 FrostByte already watches this. Watch it a second time with these choices, such as once as video and once as audio?
               </p>
               <div className="field-row">
-                <button type="button" className="button button-secondary" disabled={starting} onClick={() => void start(true)}>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={starting || filters.problem !== null}
+                  onClick={() => void start(true)}
+                >
                   Watch it again
                 </button>
                 <button type="button" className="button button-quiet" onClick={() => setAlready(false)}>
@@ -197,7 +294,12 @@ export function WatchSetting({ found, choice, prepared, cleanups, onShowWatching
               </div>
             </div>
           ) : (
-            <button type="button" className="button button-secondary" disabled={!every || starting} onClick={() => void start()}>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={!every || starting || filters.problem !== null}
+              onClick={() => void start()}
+            >
               {starting ? 'Starting…' : 'Start watching'}
             </button>
           )}

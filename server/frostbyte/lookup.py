@@ -376,6 +376,7 @@ def naming_details(info: dict) -> dict:
         "chapters": _chapters(info),
         "genre": _genre(info),
         "description": _description(info),
+        "duration": info.get("duration"),  # for a watch that keeps only videos longer than some minutes
     }
 
 

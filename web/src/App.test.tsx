@@ -19,6 +19,7 @@ import type {
   SavedFile,
   Settings,
   Watch,
+  WatchChange,
   WatchPreview,
 } from './api.ts'
 import { freshMemory, memoryAnswer, type FakeMemory } from './test-memory.ts'
@@ -288,6 +289,7 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
           problem: null,
           waiting: [],
           last_new: null,
+          filters: made.filters,
           what: made.kind === 'audio' ? `Audio · ${made.sound.toUpperCase()}` : 'Video · Best quality · MP4',
           place: 'Downloads',
           choices: { kind: made.kind, quality: made.quality, container: made.container, sound: made.sound, place: made.place },
@@ -311,7 +313,12 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
         watching.watches = watching.watches.filter((w) => w.id !== id)
         return json({ watches: watching.watches })
       }
-      if (method === 'PUT') Object.assign(watch, body)
+      if (method === 'PUT') {
+        const change = body as WatchChange
+        Object.assign(watch, change)
+        // As the server does: no words and no length take the filters away.
+        if (change.filters && !change.filters.words.length && change.filters.longer_than === null) watch.filters = null
+      }
       if (action === 'check') watch.checking = true
       if (action === 'download' || action === 'dismiss') watch.waiting = []
       return json({ ...watch })
@@ -2869,6 +2876,7 @@ describe('watching a channel or playlist', () => {
     problem: null,
     waiting: [],
     last_new: null,
+    filters: null,
     what: 'Video · 1080p · MP4',
     place: 'Downloads',
     choices: { kind: 'video', quality: '1080', container: 'mp4', sound: 'mp3', place: 'downloads' },
@@ -2895,6 +2903,8 @@ describe('watching a channel or playlist', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: /^Minutes, hours/ }), 'hours')
     await user.click(screen.getByRole('button', { name: 'Only tell me' }))
     expect(screen.getByText('They wait on the Watching page until you download them.')).toBeTruthy()
+    await user.click(screen.getByRole('switch', { name: 'Only some new videos' }))
+    await user.type(screen.getByRole('textbox', { name: 'Longer than' }), '20')
     await user.click(screen.getByRole('button', { name: 'Start watching' }))
 
     expect(await screen.findByText('Watching. FrostByte checks every 6 hours.')).toBeTruthy()
@@ -2903,6 +2913,7 @@ describe('watching a channel or playlist', () => {
     expect(made.url).toBe('https://www.youtube.com/playlist?list=xyz')
     expect(made.every).toEqual({ count: 6, unit: 'hours' })
     expect(made.mode).toBe('tell')
+    expect(made.filters).toEqual({ words: [], longer_than: 20 })
     // Everything listed now is seen, picked or not.
     expect(made.known).toEqual(['a', 'b', 'c'])
     expect(made.setup.kind).toBe('video')
@@ -2954,6 +2965,7 @@ describe('watching a channel or playlist', () => {
         container: 'mp4',
         sound: 'mp3',
         place: 'downloads',
+        filters: { words: [], longer_than: null },
       },
     })
     expect(await within(item).findByText('Checks every 2 days · Downloads new videos')).toBeTruthy()
@@ -3011,9 +3023,66 @@ describe('watching a channel or playlist', () => {
         container: 'mp4',
         sound: 'flac',
         place: 'music',
+        filters: { words: [], longer_than: null },
       },
     })
     expect(await screen.findByRole('listitem', { name: 'Jazz' })).toBeTruthy()
+  })
+
+  it('keeps only some new videos: titles with some words, longer than some minutes', async () => {
+    const watching = { ...fresh(), preview: () => MARKIPLIER }
+    const { user } = await openAdd(watching)
+    await user.type(screen.getByRole('textbox', { name: 'Channel or playlist link' }), 'youtube.com/@markiplier')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    const form = await screen.findByRole('form', { name: 'Add a watch' })
+    const start = within(form).getByRole('button', { name: 'Start watching' }) as HTMLButtonElement
+
+    await user.click(within(form).getByRole('switch', { name: 'Only some new videos' }))
+    // Nothing typed yet: no red, but it waits.
+    expect(within(form).queryByRole('alert')).toBeNull()
+    expect(within(form).getByText('Type some words or a length, or switch "Only some new videos" off.')).toBeTruthy()
+    expect(start.disabled).toBe(true)
+
+    const minutes = within(form).getByRole('textbox', { name: 'Longer than' })
+    await user.type(minutes, '1.5')
+    expect(within(form).getByRole('alert').textContent).toBe('Type the minutes as a whole number, such as 10.')
+    expect(start.disabled).toBe(true)
+    await user.clear(minutes)
+    await user.type(minutes, '10')
+    await user.type(within(form).getByRole('textbox', { name: 'With any of these in the title' }), 'Scary, part 2,, scary ')
+    expect(start.disabled).toBe(false)
+    await user.click(start)
+
+    const item = await screen.findByRole('listitem', { name: 'Markiplier' })
+    expect(watching.linked?.[0].filters).toEqual({ words: ['Scary', 'part 2'], longer_than: 10 })
+    expect(within(item).getByText('Only titles with “Scary” or “part 2”, longer than 10 minutes')).toBeTruthy()
+  })
+
+  it('shows, changes and takes away the filters in Edit', async () => {
+    const lastNew = { count: 3, at: Date.now() / 1000 - 2 * 3600, left_out: 1 }
+    const watching = fresh([{ ...WATCH, filters: { words: [], longer_than: 5 }, last_new: lastNew }])
+    serverAnswers(READY, { watching })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Watching' }))
+    const item = await screen.findByRole('listitem', { name: 'Late Night Jazz Albums' })
+    expect(within(item).getByText('Only videos longer than 5 minutes')).toBeTruthy()
+    expect(within(item).getByText(/Found 3 new 2 hours ago, 1 left out by the filters/)).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Edit' }))
+    let form = within(item).getByRole('form', { name: 'Edit Late Night Jazz Albums' })
+    expect(within(form).getByRole('switch', { name: 'Only some new videos' }).getAttribute('aria-checked')).toBe('true')
+    expect((within(form).getByRole('textbox', { name: 'Longer than' }) as HTMLInputElement).value).toBe('5')
+    await user.type(within(form).getByRole('textbox', { name: 'With any of these in the title' }), 'live')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await within(item).findByText('Only titles with “live”, longer than 5 minutes')).toBeTruthy()
+
+    await user.click(within(item).getByRole('button', { name: 'Edit' }))
+    form = within(item).getByRole('form', { name: 'Edit Late Night Jazz Albums' })
+    await user.click(within(form).getByRole('switch', { name: 'Only some new videos' }))
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(item).queryByText(/^Only (titles|videos)/)).toBeNull())
+    expect(watching.asked.at(-1)?.body).toMatchObject({ filters: { words: [], longer_than: null } })
   })
 
   const MARKIPLIER: WatchPreview = {

@@ -908,6 +908,12 @@ export interface Every {
 
 export type WatchMode = 'download' | 'tell'
 
+/** Which new videos a watch keeps: titles with any of the words, and longer than some minutes. */
+export interface WatchFilters {
+  words: string[]
+  longer_than: number | null
+}
+
 /** The choices from steps 1 to 4 that new videos are downloaded with. Names typed by hand are not kept. */
 export interface WatchSetup {
   kind: 'video' | 'audio'
@@ -935,6 +941,7 @@ export interface NewWatch {
   setup: WatchSetup
   /** Told it is already watched, the person chose to watch it again. */
   again?: boolean
+  filters?: WatchFilters | null
 }
 
 /** What a watch saves new videos as, and where: what Edit starts from. */
@@ -976,6 +983,7 @@ export interface LinkWatch {
   place: string
   /** Told it is already watched, the person chose to watch it again. */
   again: boolean
+  filters: WatchFilters | null
 }
 
 /** What Edit can change. Left out, it stays as it is. */
@@ -991,6 +999,8 @@ export interface WatchChange {
   quality?: string
   container?: string
   sound?: SoundChoice
+  /** No words and no length take them away. */
+  filters?: WatchFilters
 }
 
 export interface Watch {
@@ -1012,7 +1022,9 @@ export interface Watch {
   problem: Problem | null
   /** New videos found and not downloaded: kept for "Download them". */
   waiting: { url: string; title: string }[]
-  last_new: { count: number; at: number } | null
+  /** How many were new at the last check that found any, and how many of them the filters left out. */
+  last_new: { count: number; at: number; left_out?: number } | null
+  filters: WatchFilters | null
   /** "Video · 1080p · MP4". */
   what: string
   /** The save location's name, or null if it was removed. */

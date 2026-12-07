@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { agoWords, checkWords, everyProblem, everySeconds, everyWords, nextAt, timeOfDay, untilWords, watchLink } from './watching.ts'
+import {
+  agoWords,
+  checkWords,
+  everyProblem,
+  everySeconds,
+  everyWords,
+  filterText,
+  filterWords,
+  foundWords,
+  nextAt,
+  timeOfDay,
+  untilWords,
+  watchFilters,
+  watchLink,
+} from './watching.ts'
 
 describe('how often a watch checks', () => {
   it('reads plainly', () => {
@@ -66,5 +80,35 @@ describe('a set time to check', () => {
     expect(checkWords({ count: 1, unit: 'days' }, null)).toBe('every day')
     expect(checkWords({ count: 1, unit: 'days' }, six)).toMatch(/^every day at 6:00\s?PM$/i)
     expect(checkWords({ count: 2, unit: 'hours' }, six)).toMatch(/^every 2 hours from 6:00\s?PM$/i)
+  })
+})
+
+describe('only some new videos', () => {
+  it('reads the words and minutes typed', () => {
+    expect(watchFilters(null)).toEqual({ filters: null, problem: null })
+    expect(watchFilters({ words: ' Trip, road trip ,, trip', longer: '' }).filters).toEqual({ words: ['Trip', 'road trip'], longer_than: null })
+    expect(watchFilters({ words: '', longer: ' 10 ' }).filters).toEqual({ words: [], longer_than: 10 })
+    expect(watchFilters({ words: ' , ', longer: '' }).problem).toBe('Type some words or a length, or switch "Only some new videos" off.')
+    for (const bad of ['0', '1.5', 'ten', '-3']) expect(watchFilters({ words: 'a', longer: bad }).problem).toBe('Type the minutes as a whole number, such as 10.')
+    expect(watchFilters({ words: '', longer: '1441' }).problem).toBe('Type 1440 minutes (a day) at the most.')
+    expect(watchFilters({ words: 'x'.repeat(101), longer: '' }).problem).toBe('Keep each word or phrase to 100 letters.')
+    expect(watchFilters({ words: Array.from({ length: 21 }, (_, i) => `w${i}`).join(','), longer: '' }).problem).toBe(
+      'Type 20 words or phrases at the most.',
+    )
+  })
+
+  it('puts filters already set back in the boxes', () => {
+    expect(filterText(null)).toBeNull()
+    expect(filterText({ words: ['a', 'b c'], longer_than: null })).toEqual({ words: 'a, b c', longer: '' })
+    expect(filterText({ words: [], longer_than: 5 })).toEqual({ words: '', longer: '5' })
+  })
+
+  it('says what a watch keeps, and what it left out', () => {
+    expect(filterWords({ words: ['live'], longer_than: null })).toBe('Only titles with “live”')
+    expect(filterWords({ words: ['a', 'b', 'c'], longer_than: 1 })).toBe('Only titles with “a”, “b” or “c”, longer than 1 minute')
+    expect(filterWords({ words: [], longer_than: 20 })).toBe('Only videos longer than 20 minutes')
+    expect(foundWords({ count: 2 }, 'just now')).toBe('Found 2 new just now')
+    expect(foundWords({ count: 3, left_out: 1 }, 'just now')).toBe('Found 3 new just now, 1 left out by the filters')
+    expect(foundWords({ count: 2, left_out: 2 }, 'just now')).toBe('Found 2 new just now, all left out by the filters')
   })
 })

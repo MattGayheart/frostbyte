@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 5,
+        "update_dismissed": None, "downloads_at_once": 0,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -59,8 +59,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "check_updates": True,
         "auto_update_tools": True,
         "notifications": True,
-        "downloads_at_once": 5,
-        "max_at_once": store.MAX_AT_ONCE,
+        "downloads_at_once": 0,
         "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
@@ -200,13 +199,18 @@ def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
     assert client.put("/api/settings", json={"downloads_at_once": 0}).json()["downloads_at_once"] == 0
     assert client.app.state.queue.at_once() == 0
     assert client.put("/api/settings", json={"downloads_at_once": 3}).json()["downloads_at_once"] == 3
-    for bad in (-1, store.MAX_AT_ONCE + 1, "two"):
+    # No upper limit: it is the person's choice.
+    assert client.put("/api/settings", json={"downloads_at_once": 40}).json()["downloads_at_once"] == 40
+    assert client.put("/api/settings", json={"downloads_at_once": 3}).json()["downloads_at_once"] == 3
+    for bad in (-1, 2.5, "two"):
         response = client.put("/api/settings", json={"downloads_at_once": bad})
         assert response.status_code == 422
     assert store.load_settings()["downloads_at_once"] == 3
 
 
-def test_a_bad_downloads_at_once_in_the_file_goes_back_to_five():
+def test_a_bad_downloads_at_once_in_the_file_goes_back_to_no_limit():
     store.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    store.settings_path().write_text('{"downloads_at_once": -3}', encoding="utf-8")
+    assert store.load_settings()["downloads_at_once"] == 0
     store.settings_path().write_text('{"downloads_at_once": 40}', encoding="utf-8")
-    assert store.load_settings()["downloads_at_once"] == 5
+    assert store.load_settings()["downloads_at_once"] == 40

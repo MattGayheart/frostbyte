@@ -20,6 +20,7 @@ One screen and a single Download button: paste a link, choose what to save (step
 - A link box and a "Look it up" button.
 - Works with single videos, playlists and other sites yt-dlp supports (for example the Internet Archive).
 - A bad link shows a message under the box saying it does not look like a link and what to copy instead.
+- **A video opened from a playlist** (a YouTube link with both `v=` and `list=`, such as `watch?v=…&list=…` or `youtu.be/…?list=…`): instead of looking it up, it asks "This link is a video in a playlist. Which do you want?" with **Just this video** and **The whole playlist**. The one picked goes in the box and is looked up. Mixes (lists YouTube makes up from a video, starting `RD`), Watch later and Liked are not asked about: the video is looked up.
 
 ### What was found
 

@@ -782,6 +782,35 @@ describe('looking up a link', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/lookup', expect.anything())
   })
 
+  it('asks whether a video opened from a playlist means the video or the whole playlist', async () => {
+    const asked: string[] = []
+    const fetchMock = serverAnswers(READY, {
+      onLookup: ({ url }) => {
+        asked.push(url)
+        return json(url.includes('/playlist?') ? FOUND_PLAYLIST : FOUND_VIDEO)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=xAqikLjN_ks&list=PL1tiwbzkOjQ&index=3')
+    const question = screen.getByRole('group', { name: 'This link is a video in a playlist. Which do you want?' })
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/lookup', expect.anything())
+
+    await user.click(within(question).getByRole('button', { name: /^The whole playlist/ }))
+    expect(await screen.findByText('Found a playlist')).toBeTruthy()
+    expect(asked).toEqual(['https://www.youtube.com/playlist?list=PL1tiwbzkOjQ'])
+    expect((screen.getByRole('textbox', { name: 'Video or playlist link' }) as HTMLInputElement).value).toBe(
+      'https://www.youtube.com/playlist?list=PL1tiwbzkOjQ',
+    )
+    expect(screen.queryByRole('group', { name: /Which do you want/ })).toBeNull()
+
+    const box = screen.getByRole('textbox', { name: 'Video or playlist link' })
+    await user.clear(box)
+    await user.type(box, 'https://youtu.be/xAqikLjN_ks?list=PL1tiwbzkOjQ')
+    await user.click(screen.getByRole('button', { name: 'Look it up' }))
+    await user.click(screen.getByRole('button', { name: /^Just this video/ }))
+    expect(await screen.findByText('Found a video')).toBeTruthy()
+    expect(asked[1]).toBe('https://www.youtube.com/watch?v=xAqikLjN_ks')
+  })
+
   it('shows what was found and the choices it offers', async () => {
     const fetchMock = serverAnswers(READY, { onLookup: () => json(FOUND_VIDEO) })
     await lookUpLink('youtube.com/watch?v=abc')
@@ -2313,11 +2342,14 @@ describe('a link shared from a phone', () => {
       },
     })
     window.history.pushState({}, '', '/?url=https://www.youtube.com/watch?v=abc&list=xyz')
+    const user = userEvent.setup()
     render(<App />)
+    // A video shared from a playlist asks which is meant, as a typed one does.
+    await user.click(await screen.findByRole('button', { name: /^Just this video/ }))
     expect(await screen.findByText('Found a video')).toBeTruthy()
-    expect(looked).toEqual(['https://www.youtube.com/watch?v=abc&list=xyz'])
+    expect(looked).toEqual(['https://www.youtube.com/watch?v=abc'])
     expect((screen.getByRole('textbox', { name: 'Video or playlist link' }) as HTMLInputElement).value).toBe(
-      'https://www.youtube.com/watch?v=abc&list=xyz',
+      'https://www.youtube.com/watch?v=abc',
     )
     expect(window.location.search).toBe('')
   })

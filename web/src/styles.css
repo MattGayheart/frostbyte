@@ -293,6 +293,18 @@ a.button {
   margin: 0;
 }
 
+/* "This link is a video in a playlist. Which do you want?" */
+.link-choose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.link-choose .panel-label {
+  margin: 0;
+}
+
 .link-row {
   display: flex;
   flex-wrap: wrap;

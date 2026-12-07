@@ -137,6 +137,12 @@ def _host_allowed(host: str, network_on: bool) -> bool:
     return host in (name, f"{name}.local", f"{name}.lan", f"{name}.home")
 
 
+def _pause() -> float:
+    """Seconds to rest between downloads: "Pause between downloads" in Settings, or none."""
+    settings = store.load_settings()
+    return float(settings["pause_seconds"]) if settings["pause_between"] else 0.0
+
+
 def _is_local(request: Request) -> bool:
     return bool(request.client) and request.client.host in LOCAL_CLIENTS
 
@@ -166,6 +172,9 @@ class SettingsChange(BaseModel):
     one_step_finish: bool | None = None
     # The most all downloads together may use, in MB/s, or 0 for no limit.
     speed_limit: float | None = None
+    # Wait between downloads, so a site is less likely to take FrostByte for a bot, and for how many seconds.
+    pause_between: bool | None = None
+    pause_seconds: float | None = None
     # Start the packaged app with the computer (see autostart.py).
     start_with_computer: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
@@ -249,6 +258,9 @@ def settings_report(running_port: int) -> dict:
         "downloads_at_once": settings["downloads_at_once"],
         "one_step_finish": settings["one_step_finish"],
         "speed_limit": settings["speed_limit"],
+        "pause_between": settings["pause_between"],
+        "pause_seconds": settings["pause_seconds"],
+        "recommended_pause": store.RECOMMENDED_PAUSE,
         "start_with_computer": autostart.state().as_dict(),
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
@@ -289,6 +301,7 @@ def create_app(
     app.state.queue.held = lambda: app.state.fetcher.running
     app.state.queue.at_once = lambda: store.load_settings()["downloads_at_once"]
     app.state.queue.speed_limit = lambda: store.load_settings()["speed_limit"]
+    app.state.queue.pause = _pause
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
     app.state.queue.on_settled = lambda results: app.state.notifier.send(
@@ -756,6 +769,16 @@ def create_app(
             if not store.valid_speed_limit(change.speed_limit):
                 raise HTTPException(status_code=422, detail="Type a speed in MB/s, such as 5 or 2.5, or 0 for no limit.")
             store.save_settings({"speed_limit": change.speed_limit})
+        if change.pause_seconds is not None:
+            _only_here(request)
+            if not store.valid_pause(change.pause_seconds):
+                raise HTTPException(status_code=422, detail="Type how many seconds to wait, such as 3 or 1.5.")
+            store.save_settings({"pause_seconds": change.pause_seconds})
+            app.state.queue.wake()
+        if change.pause_between is not None:
+            _only_here(request)
+            store.save_settings({"pause_between": change.pause_between})
+            app.state.queue.wake()
         if change.one_step_finish is not None:
             _only_here(request)
             store.save_settings({"one_step_finish": change.one_step_finish})

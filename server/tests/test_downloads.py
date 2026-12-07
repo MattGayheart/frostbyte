@@ -538,12 +538,19 @@ def test_a_paused_download_that_works_the_next_time_is_done(tmp_path: Path, fake
     assert (done["state"], done["problem"], done["retry_at"], done["retries"]) == ("done", None, None, 0)
 
 
-def test_downloads_rest_a_moment_between_each_other(tmp_path: Path, fake_downloads):
-    queue, clock = paused_queue(tmp_path, "", count=1)
-    queue._rest_until = clock.now + jobs.GAP_SECONDS
-    assert queue._next() == (None, jobs.GAP_SECONDS)
-    clock.now += jobs.GAP_SECONDS
-    assert queue._next() == (queue._jobs[0], None)
+def test_downloads_follow_each_other_at_once_unless_a_pause_is_set(tmp_path: Path, fake_downloads):
+    queue, clock = paused_queue(tmp_path, "", count=3)
+    queue.at_once = lambda: 0
+    # No pause: one starting leaves no rest before the next.
+    job, _ = queue._next()
+    job.state, queue._rest_until = "downloading", clock.now + queue.pause()
+    assert queue._next() == (queue._jobs[1], None)
+    # "Pause between downloads": the next waits that long after a start.
+    queue.pause = lambda: 2.5
+    queue._rest_until = clock.now + queue.pause()
+    assert queue._next() == (None, 2.5)
+    clock.now += 2.5
+    assert queue._next() == (queue._jobs[1], None)
 
 
 def test_no_download_starts_while_a_helper_tool_is_being_replaced(tmp_path: Path, fake_downloads):

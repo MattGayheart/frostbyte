@@ -73,6 +73,9 @@ const SETTINGS: Settings = {
   downloads_at_once: 0,
   one_step_finish: true,
   speed_limit: 0,
+  pause_between: false,
+  pause_seconds: 3,
+  recommended_pause: 3,
   start_with_computer: { available: true, on: false, elsewhere: null, system: 'windows' },
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
@@ -2748,6 +2751,30 @@ describe('updating the helper tools', () => {
     expect(screen.getByText('A newer deno is out: 2.6.1.')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Update helper tools' }))
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/update', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('pause between downloads is off at first, and its length can be anything typed', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const pause = await screen.findByRole('switch', { name: 'Pause between downloads' })
+    await waitFor(() => expect(pause.getAttribute('aria-checked')).toBe('false'))
+    expect(screen.queryByLabelText('Seconds to wait')).toBeNull()
+
+    await user.click(pause)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"pause_between":true}' }))
+    const box = (await screen.findByLabelText('Seconds to wait')) as HTMLInputElement
+    await waitFor(() => expect(box.value).toBe('3'))
+    expect(screen.getByText(/^Recommended: 3 seconds\./)).toBeTruthy()
+
+    await user.clear(box)
+    await user.type(box, 'soon{Enter}')
+    expect(within(box.closest('form')!).getByRole('alert').textContent).toBe('Type how many seconds to wait, such as 3 or 1.5.')
+    await user.clear(box)
+    await user.type(box, '1.5{Enter}')
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"pause_seconds":1.5}' }))
+    expect(await screen.findByText('Saved. FrostByte waits 1.5 seconds between downloads.')).toBeTruthy()
   })
 
   it('a speed limit is typed in MB/s, 0 for none', async () => {

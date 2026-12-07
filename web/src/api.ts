@@ -144,6 +144,12 @@ export interface Settings {
   one_step_finish: boolean
   /** The most all downloads together may use, in MB/s, or 0 for no limit. */
   speed_limit: number
+  /** "Pause between downloads": wait between them, so a site is less likely to take FrostByte for a bot. Off at first. */
+  pause_between: boolean
+  /** How long, in seconds. Kept while the pause is off. */
+  pause_seconds: number
+  /** The length Settings suggests, in seconds. */
+  recommended_pause: number
   /** Whether the FrostByte app starts with the computer. */
   start_with_computer: StartWithComputer
   /** The port FrostByte is answering on right now. */
@@ -203,6 +209,8 @@ export function saveSettings(change: {
   downloads_at_once?: number
   one_step_finish?: boolean
   speed_limit?: number
+  pause_between?: boolean
+  pause_seconds?: number
   start_with_computer?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string

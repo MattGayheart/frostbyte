@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True, "speed_limit": 0, "webhook": None,
+        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True, "speed_limit": 0, "pause_between": False, "pause_seconds": 3, "webhook": None,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -63,6 +63,9 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "downloads_at_once": 0,
         "one_step_finish": True,
         "speed_limit": 0,
+        "pause_between": False,
+        "pause_seconds": 3,
+        "recommended_pause": 3,
         "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
@@ -221,6 +224,25 @@ def test_a_speed_limit_is_saved_in_mb_a_second(no_web: Path):
     assert client.put("/api/settings", json={"speed_limit": 0}).json()["speed_limit"] == 0
     store.settings_path().write_text('{"speed_limit": -4}', encoding="utf-8")
     assert store.load_settings()["speed_limit"] == 0
+
+
+def test_the_pause_between_downloads_is_off_until_turned_on(no_web: Path):
+    client = client_for(create_app(web_dir=no_web, port=8787))
+    queue = client.app.state.queue
+    assert queue.pause() == 0
+    # Typing a length keeps it for when the pause is turned on.
+    assert client.put("/api/settings", json={"pause_seconds": 1.5}).json()["pause_seconds"] == 1.5
+    assert queue.pause() == 0
+    answer = client.put("/api/settings", json={"pause_between": True}).json()
+    assert (answer["pause_between"], answer["pause_seconds"]) == (True, 1.5)
+    assert queue.pause() == 1.5
+    for bad in (-1, store.MAX_PAUSE + 1, "long"):
+        response = client.put("/api/settings", json={"pause_seconds": bad})
+        assert response.status_code == 422, bad
+    assert client.put("/api/settings", json={"pause_between": False}).json()["pause_between"] is False
+    assert queue.pause() == 0
+    store.settings_path().write_text('{"pause_between": "yes", "pause_seconds": -2}', encoding="utf-8")
+    assert (store.load_settings()["pause_between"], store.load_settings()["pause_seconds"]) == (False, 3)
 
 
 def test_finishing_in_one_step_can_be_turned_off_and_on(no_web: Path):

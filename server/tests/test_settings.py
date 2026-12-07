@@ -196,7 +196,11 @@ def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
     assert client.put("/api/settings", json={"downloads_at_once": 3}).json()["downloads_at_once"] == 3
     assert store.load_settings()["downloads_at_once"] == 3
     assert client.app.state.queue.at_once() == 3
-    for bad in (0, store.MAX_AT_ONCE + 1, "two"):
+    # 0 is no limit: every download goes at the same time.
+    assert client.put("/api/settings", json={"downloads_at_once": 0}).json()["downloads_at_once"] == 0
+    assert client.app.state.queue.at_once() == 0
+    assert client.put("/api/settings", json={"downloads_at_once": 3}).json()["downloads_at_once"] == 3
+    for bad in (-1, store.MAX_AT_ONCE + 1, "two"):
         response = client.put("/api/settings", json={"downloads_at_once": bad})
         assert response.status_code == 422
     assert store.load_settings()["downloads_at_once"] == 3

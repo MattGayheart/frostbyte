@@ -147,7 +147,7 @@ class SettingsChange(BaseModel):
     auto_update_tools: bool | None = None
     # Say when downloads finish, and when watched channels have something new.
     notifications: bool | None = None
-    # How many downloads run at the same time.
+    # How many downloads run at the same time, or 0 for all of them.
     downloads_at_once: int | None = None
     # Start the packaged app with the computer (see autostart.py).
     start_with_computer: bool | None = None
@@ -695,7 +695,7 @@ def create_app(
         if change.downloads_at_once is not None:
             _only_here(request)
             if not store.valid_at_once(change.downloads_at_once):
-                raise HTTPException(status_code=422, detail=f"Choose from 1 to {store.MAX_AT_ONCE} downloads at once.")
+                raise HTTPException(status_code=422, detail=f"Choose from 0 to {store.MAX_AT_ONCE} downloads at once. 0 downloads them all at the same time.")
             store.save_settings({"downloads_at_once": change.downloads_at_once})
             app.state.queue.wake()
         if change.auto_update_tools is not None:

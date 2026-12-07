@@ -26,7 +26,7 @@ MAX_AT_ONCE = 5
 # signin_browser:   the browser whose sign-ins yt-dlp uses (see browsers.py), or None.
 # check_updates:    look for a newer FrostByte once a day (see releases.py).
 # auto_update_tools: fetch newer helper tools by themselves, while nothing is downloading (see tools.py).
-# downloads_at_once: how many downloads run at the same time (1 to MAX_AT_ONCE).
+# downloads_at_once: how many downloads run at the same time (1 to MAX_AT_ONCE), or 0 for all of them.
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
 _DEFAULTS: dict = {
@@ -54,7 +54,7 @@ def valid_port(value: object) -> bool:
 
 
 def valid_at_once(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_AT_ONCE
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_AT_ONCE
 
 
 def load_settings() -> dict:

@@ -408,7 +408,8 @@ class Queue:
         waiting = [job for job in self._jobs if job.state == "waiting" and not job.held]
         if not waiting or self.paused:
             return None, None
-        if sum(1 for job in self._jobs if job.state in ACTIVE) >= max(1, self.at_once()):
+        limit = self.at_once()  # 0: no limit, every download goes at once
+        if limit > 0 and sum(1 for job in self._jobs if job.state in ACTIVE) >= limit:
             return None, None  # a running one finishing wakes the queue
         if self.held():
             return None, HELD_WAIT

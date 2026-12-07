@@ -477,8 +477,9 @@ function QuitSetting() {
 }
 
 /**
- * "Downloads at once": how many downloads run at the same time. One at a time
- * is kindest to the site; more finish a long list sooner on a fast connection.
+ * "Downloads at once": how many downloads run at the same time, or 0 for all of
+ * them. One at a time is kindest to the site; more finish a long list sooner on
+ * a fast connection.
  */
 function DownloadsAtOnce({ here }: { here: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -507,7 +508,8 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
     }
   }
 
-  const counts = Array.from({ length: settings?.max_at_once ?? 5 }, (_, index) => index + 1)
+  // 0 first: no limit, so everything on the list downloads at the same time.
+  const counts = Array.from({ length: (settings?.max_at_once ?? 5) + 1 }, (_, index) => index)
   return (
     <section className="setting-group" aria-labelledby="at-once-title">
       <h3 id="at-once-title" className="panel-label">
@@ -528,8 +530,9 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
         ))}
       </div>
       <p className="note">
-        How many run at the same time. One at a time is kindest to the site; more can finish a long list sooner on a fast connection, but
-        sites may ask FrostByte to slow down.
+        How many run at the same time. 0 downloads everything on the list at the same time, each starting a few seconds after the last.
+        One at a time is kindest to the site; more can finish a long list sooner on a fast connection, but sites may ask FrostByte to slow
+        down.
       </p>
       {!here && <p className="note">Change this on the computer running FrostByte.</p>}
       {problem && (

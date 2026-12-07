@@ -2667,6 +2667,13 @@ describe('notifications', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":3}' }))
     await waitFor(() => expect(within(group).getByRole('button', { name: '3' }).getAttribute('aria-pressed')).toBe('true'))
     expect(one.getAttribute('aria-pressed')).toBe('false')
+
+    // 0 is no limit, and says so.
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['0', '1', '2', '3', '4', '5'])
+    expect(screen.getByText(/0 downloads everything on the list at the same time/)).toBeTruthy()
+    await user.click(within(group).getByRole('button', { name: '0' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":0}' }))
+    await waitFor(() => expect(within(group).getByRole('button', { name: '0' }).getAttribute('aria-pressed')).toBe('true'))
   })
 
   it('are on at first, and can be turned off', async () => {

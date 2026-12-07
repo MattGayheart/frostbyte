@@ -123,7 +123,7 @@ export interface Settings {
   auto_update_tools: boolean
   /** Say when downloads finish, and when watched channels have something new. */
   notifications: boolean
-  /** How many downloads run at the same time, from 1 to max_at_once. */
+  /** How many downloads run at the same time, from 1 to max_at_once, or 0 for all of them. */
   downloads_at_once: number
   max_at_once: number
   /** Whether the FrostByte app starts with the computer. */

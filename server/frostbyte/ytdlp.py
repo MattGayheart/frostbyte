@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import browsers, errors, lookup, media, store, tools
+from . import browsers, errors, finish, lookup, media, store, tools
 
 if TYPE_CHECKING:
     from .plan import Checked, DownloadPlan
@@ -219,8 +219,13 @@ def download_command(
     for_people: bool = False,
     browser: str | None = None,
     deno: Path | None = None,
+    one_step: bool = False,
 ) -> list[str]:
     """The yt-dlp command for one video of a checked plan.
+
+    With one_step, yt-dlp saves the subtitles and the cover next to the file and
+    FrostByte adds them, the details and the chapters in one go (see finish.py).
+    Without it, yt-dlp adds each of them itself.
 
     With a browser, yt-dlp asks the site as the person signed in to it there.
     With deno, yt-dlp can answer the site's JavaScript checks.
@@ -278,13 +283,16 @@ def download_command(
                 command += ["--audio-quality", _AUDIO_QUALITY[plan.sound]]
 
     extras = plan.extras
-    if extras.details:
-        command += ["--embed-metadata", "--no-embed-info-json", *tag_options(item)]
-    if extras.cover:
-        command += ["--embed-thumbnail"]
-    if extras.subtitles:
-        command += ["--embed-subs", "--sub-langs", ",".join(extras.subtitle_languages)]
-    command += ["--embed-chapters"] if extras.chapters else ["--no-embed-chapters"]
+    if one_step:
+        command += finish.ytdlp_options(plan, for_people=for_people)
+    else:
+        if extras.details:
+            command += ["--embed-metadata", "--no-embed-info-json", *tag_options(item)]
+        if extras.cover:
+            command += ["--embed-thumbnail"]
+        if extras.subtitles:
+            command += ["--embed-subs", "--sub-langs", ",".join(extras.subtitle_languages)]
+        command += ["--embed-chapters"] if extras.chapters else ["--no-embed-chapters"]
     if extras.sponsors:
         command += ["--sponsorblock-remove", ",".join(extras.sponsor_segments)]
 
@@ -331,6 +339,8 @@ class Progress:
     size: float | None = None  # bytes, picture and sound together, once yt-dlp says
     step: str | None = None  # the finishing step running now, such as "Merger"
     file: str | None = None
+    # What yt-dlp printed for FrostByte to finish the file in one step (see finish.PRINTS).
+    printed: dict = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     log: list[str] = field(default_factory=list)
 
@@ -364,6 +374,13 @@ class ProgressReader:
         if line.startswith("FBFILE "):
             progress.file = line[7:].strip()
             return True
+        name, _, value = line.partition(" ")
+        if name in finish.PRINTS:
+            try:
+                progress.printed[name] = json.loads(value)
+            except ValueError:
+                progress.printed[name] = None
+            return False
         if line.startswith("FBPP "):
             status, _, step = line[5:].partition("|")
             if progress.phase == "starting":

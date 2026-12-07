@@ -69,6 +69,7 @@ const SETTINGS: Settings = {
   auto_update_tools: true,
   notifications: true,
   downloads_at_once: 0,
+  one_step_finish: true,
   start_with_computer: { available: true, on: false, elsewhere: null, system: 'windows' },
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
@@ -2555,6 +2556,19 @@ describe('updating the helper tools', () => {
     expect(screen.getByText('A newer deno is out: 2.6.1.')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Update helper tools' }))
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/update', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('finishes files in one step unless turned off', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const toggle = await screen.findByRole('switch', { name: 'Finish files in one step' })
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    expect(screen.getByText(/turn this off to let yt-dlp add them one at a time/)).toBeTruthy()
+    await user.click(toggle)
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"one_step_finish":false}' }))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
   })
 
   it('keeps them up to date by itself unless turned off', async () => {

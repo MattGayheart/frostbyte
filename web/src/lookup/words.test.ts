@@ -246,6 +246,7 @@ describe('split download words', () => {
   it("names FrostByte's own steps and counts split files", async () => {
     const { jobLine, stepWords } = await import('./progress.ts')
     expect(stepWords('Split 3/8')).toBe('Splitting into chapters: 3 of 8')
+    expect(stepWords('OneStep')).toBe('Adding the extras')
     const job = {
       id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
       step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null, retry_at: null, retries: 0, held: false,

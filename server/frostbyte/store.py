@@ -28,6 +28,7 @@ THEMES = ("color", "mono")
 # downloads_at_once: how many downloads run at the same time, as many as the person likes, or 0 for all of them.
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
+# one_step_finish:  add a download's details, subtitles and cover in one copy of the file (see finish.py).
 _DEFAULTS: dict = {
     "port": DEFAULT_PORT,
     "theme": "color",
@@ -36,6 +37,7 @@ _DEFAULTS: dict = {
     "auto_update_tools": True,
     "notifications": True,
     "downloads_at_once": 0,
+    "one_step_finish": True,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,
@@ -77,6 +79,8 @@ def load_settings() -> dict:
         settings["downloads_at_once"] = saved["downloads_at_once"]
     if isinstance(saved, dict) and isinstance(saved.get("notifications"), bool):
         settings["notifications"] = saved["notifications"]
+    if isinstance(saved, dict) and isinstance(saved.get("one_step_finish"), bool):
+        settings["one_step_finish"] = saved["one_step_finish"]
     if isinstance(saved, dict) and isinstance(saved.get("auto_update_tools"), bool):
         settings["auto_update_tools"] = saved["auto_update_tools"]
     if isinstance(saved, dict) and isinstance(saved.get("check_updates"), bool):

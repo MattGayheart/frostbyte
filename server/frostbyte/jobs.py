@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import browsers, errors, library, media, plan as plans, space, store, tools, ytdlp
+from . import browsers, errors, finish, library, media, plan as plans, space, store, tools, ytdlp
 
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
@@ -495,8 +495,15 @@ class Queue:
             return
 
         browser = ytdlp.signin_browser()
+        one_step = ffmpeg is not None and finish.applies(plan, split=bool(job.chapters))
         command = ytdlp.download_command(
-            found.path, ffmpeg.path if ffmpeg else None, plan, item, browser=browser, deno=ytdlp.deno_path()
+            found.path,
+            ffmpeg.path if ffmpeg else None,
+            plan,
+            item,
+            browser=browser,
+            deno=ytdlp.deno_path(),
+            one_step=one_step,
         )
         download = self._runner(command)
         with self._lock:
@@ -542,6 +549,9 @@ class Queue:
 
         saved = Path(result.file)
         try:
+            if one_step and ffmpeg is not None:
+                self._step(job, "OneStep")
+                finish.finish(ffmpeg.path, saved, plan, result.printed, job.tags if plan.extras.details else None)
             files = self._after_download(job, saved, plan, ffmpeg.path if ffmpeg else None)
         except media.MediaProblem as failure:
             self._finish(job, None, errors.from_media(failure.what, failure.lines))

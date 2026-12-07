@@ -1,5 +1,6 @@
-"""The only module that runs ffmpeg: splitting a download into chapters, each
-with its tags. A single file's tags are written by yt-dlp (see ytdlp.tag_options).
+"""Running ffmpeg: splitting a download into chapters, each with its tags.
+A single file's tags are written by yt-dlp (see ytdlp.tag_options), or with
+the other extras when FrostByte finishes it in one step (see finish.py).
 
 yt-dlp could split by chapters itself, but FrostByte splits with ffmpeg so each
 file gets the name and the tags approved on the "Check the names" screen.
@@ -10,6 +11,7 @@ Video is cut at the nearest key frame, which can be a moment off; sound is exact
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -81,7 +83,8 @@ def split_command(ffmpeg: Path, source: Path, part: Part, output: Path) -> list[
     ]
 
 
-def _run(command: list[str], what: str) -> None:
+def run(command: list[str], what: str) -> None:
+    """Run ffmpeg. Raises MediaProblem, saying what failed, if it does."""
     try:
         done = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW
@@ -93,9 +96,33 @@ def _run(command: list[str], what: str) -> None:
         raise MediaProblem(what, lines or [f"ffmpeg stopped with code {done.returncode}"])
 
 
-def _temporary(final: Path) -> Path:
-    # Same folder and extension, so ffmpeg picks the right file type and the move is instant.
+def temporary(final: Path) -> Path:
+    """Where a file is written before it is moved into place. Same folder and
+    extension, so ffmpeg picks the right file type and the move is instant."""
     return final.with_name(f".{final.stem}.frostbyte-part{final.suffix}")
+
+
+_STREAM = re.compile(r"^\s*Stream #0:\d+\S*: (\w+):", re.MULTILINE)
+_LENGTH = re.compile(r"Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)")
+
+
+def probe(ffmpeg: Path, file: Path) -> tuple[list[str], float | None]:
+    """The kinds of stream in a file, in order ("video", "audio", "subtitle"...),
+    leaving out data streams, and how long it is in seconds when ffmpeg can tell."""
+    try:
+        done = subprocess.run(
+            [str(ffmpeg), "-hide_banner", "-nostdin", "-i", str(file)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW,
+        )
+    except OSError as error:
+        raise MediaProblem("FrostByte could not read the saved file", [f"ERROR: {error}"]) from error
+    kinds = [kind.lower() for kind in _STREAM.findall(done.stderr) if kind.lower() != "data"]
+    if not kinds:
+        lines = [line for line in done.stderr.splitlines() if line.strip()][-20:]
+        raise MediaProblem("FrostByte could not read the saved file", lines or ["ffmpeg found nothing in it"])
+    length = _LENGTH.search(done.stderr)
+    seconds = int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) if length else None
+    return kinds, seconds
 
 
 def split(
@@ -112,11 +139,11 @@ def split(
             on_part(number)
         final = part.target.with_name(part.target.name + source.suffix)
         final.parent.mkdir(parents=True, exist_ok=True)
-        temporary = _temporary(final)
+        part_file = temporary(final)
         try:
-            _run(split_command(ffmpeg, source, part, temporary), "FrostByte could not split the file into chapters")
-            os.replace(temporary, final)
+            run(split_command(ffmpeg, source, part, part_file), "FrostByte could not split the file into chapters")
+            os.replace(part_file, final)
         finally:
-            temporary.unlink(missing_ok=True)
+            part_file.unlink(missing_ok=True)
         saved.append(final)
     return saved

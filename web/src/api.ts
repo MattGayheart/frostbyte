@@ -125,6 +125,8 @@ export interface Settings {
   notifications: boolean
   /** How many downloads run at the same time, or 0 for all of them. */
   downloads_at_once: number
+  /** Add a download's details, subtitles and cover in one copy of the file, not one copy each. */
+  one_step_finish: boolean
   /** Whether the FrostByte app starts with the computer. */
   start_with_computer: StartWithComputer
   /** The port FrostByte is answering on right now. */
@@ -171,6 +173,7 @@ export function saveSettings(change: {
   auto_update_tools?: boolean
   notifications?: boolean
   downloads_at_once?: number
+  one_step_finish?: boolean
   start_with_computer?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string

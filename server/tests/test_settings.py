@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 0,
+        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -60,6 +60,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "auto_update_tools": True,
         "notifications": True,
         "downloads_at_once": 0,
+        "one_step_finish": True,
         "start_with_computer": {"available": False, "on": False, "elsewhere": None, "system": autostart.system()},
         "browsers": [{"key": "firefox", "name": "Firefox", "found": True, "easy": True}],
         "running_port": 8787,
@@ -206,6 +207,15 @@ def test_downloads_at_once_is_saved_within_its_limits(no_web: Path):
         response = client.put("/api/settings", json={"downloads_at_once": bad})
         assert response.status_code == 422
     assert store.load_settings()["downloads_at_once"] == 3
+
+
+def test_finishing_in_one_step_can_be_turned_off_and_on(no_web: Path):
+    client = client_for(create_app(web_dir=no_web, port=8787))
+    assert client.put("/api/settings", json={"one_step_finish": False}).json()["one_step_finish"] is False
+    assert store.load_settings()["one_step_finish"] is False
+    assert client.put("/api/settings", json={"one_step_finish": True}).json()["one_step_finish"] is True
+    store.settings_path().write_text('{"one_step_finish": "no"}', encoding="utf-8")
+    assert store.load_settings()["one_step_finish"] is True  # anything but true or false means the default
 
 
 def test_a_bad_downloads_at_once_in_the_file_goes_back_to_no_limit():

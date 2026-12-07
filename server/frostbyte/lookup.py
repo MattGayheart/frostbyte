@@ -328,6 +328,7 @@ def _entry(index: int, entry: dict) -> dict:
         "channel": _who(entry),
         "duration": entry.get("duration"),
         "url": entry.get("webpage_url") or entry.get("url"),
+        "thumbnail": _thumbnail(entry),
         "available": str(title).lower() not in _UNAVAILABLE_TITLES,
         # A premiere that has not started, or a stream that is still on: not a video to save yet.
         "upcoming": entry.get("live_status") in ("is_upcoming", "is_live"),

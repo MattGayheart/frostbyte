@@ -6,6 +6,7 @@ import {
   isBusy,
   quitFrostByte,
   saveSettings,
+  testWebhook,
   type DataKind,
   type Health,
   type Settings,
@@ -103,9 +104,9 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
           />
         </section>
       )}
-      {/* Nobody sits at a server to see its notifications, and it is started where it runs. */}
+      {/* A server is started where it runs, and its notifications go to Discord. */}
       {health && !server && <StartSetting here={health.here} />}
-      {health && !server && <NotificationsSetting here={health.here} />}
+      {health && <NotificationsSetting here={inCharge(health)} local={health.here} server={server} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
       <ClearData onCleared={cleared} />
@@ -785,8 +786,9 @@ function SettingSwitch({
  * "Notifications": one on this computer when the Downloads list has finished,
  * and when a watched channel has something new. They show through the icon next
  * to the clock; without it, through this browser, which has to allow them first.
+ * A webhook gets them too (see WebhookSetting): on a server, only it does.
  */
-function NotificationsSetting({ here }: { here: boolean }) {
+function NotificationsSetting({ here, local, server }: { here: boolean; local: boolean; server: boolean }) {
   const [system, setSystem] = useState<boolean | null>(null)
   const [permission, setPermission] = useState<NotificationPermission | null>(canNotify() ? Notification.permission : null)
 
@@ -805,7 +807,7 @@ function NotificationsSetting({ here }: { here: boolean }) {
   }
 
   // Without the icon, the page shows them: say whether this browser lets it.
-  const viaBrowser = here && system === false
+  const viaBrowser = local && system === false
   return (
     <section className="setting-group" aria-labelledby="notifications-title">
       <h3 id="notifications-title" className="panel-label">
@@ -815,7 +817,11 @@ function NotificationsSetting({ here }: { here: boolean }) {
         id="notifications"
         setting="notifications"
         title="Tell me when downloads finish"
-        sub="One notification on this computer once the Downloads list has finished, and when a watched channel or playlist has something new."
+        sub={
+          server
+            ? 'One message once the Downloads list has finished, and when a watched channel or playlist has something new. A server has no screen of its own, so they go to Discord: set it up below.'
+            : 'One notification on this computer once the Downloads list has finished, and when a watched channel or playlist has something new.'
+        }
         here={here}
         extra={(on) => {
           if (!on || !viaBrowser) return null
@@ -841,6 +847,181 @@ function NotificationsSetting({ here }: { here: boolean }) {
           return <p className="note">They show in this browser while FrostByte is open in it.</p>
         }}
       />
+      <WebhookSetting here={here} server={server} />
     </section>
+  )
+}
+
+const WEBHOOK_SHAPE = /^https?:\/\/\S+$/
+
+/**
+ * "Post them to Discord": a webhook each notification is also posted to, as a
+ * message, so it reaches every phone and computer with Discord, even with
+ * FrostByte closed. Any address that takes Discord's messages works, such as a
+ * relay on the home network. The page is only told the end of a saved one: the
+ * whole URL works like a password (see notify.py).
+ */
+function WebhookSetting({ here, server }: { here: boolean; server: boolean }) {
+  const [hint, setHint] = useState<string | null | undefined>(undefined)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState<'save' | 'test' | 'remove' | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => alive && setHint(answer.webhook ?? null))
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const typing = hint === null || editing
+  const typed = draft.trim()
+
+  async function act(kind: 'save' | 'test' | 'remove', work: () => Promise<string>) {
+    setMessage(null)
+    setProblem(null)
+    if (kind !== 'remove' && typing && !WEBHOOK_SHAPE.test(typed)) {
+      setProblem('Paste the whole webhook URL, starting with https://.')
+      return
+    }
+    setBusy(kind)
+    try {
+      setMessage(await work())
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Something went wrong. Try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    void act('save', async () => {
+      const answer = await saveSettings({ webhook: typed })
+      setHint(answer.webhook ?? null)
+      setEditing(false)
+      setDraft('')
+      return 'Saved. Notifications are posted there from now on.'
+    })
+  }
+
+  const test = () =>
+    act('test', async () => {
+      await testWebhook(typing ? typed : undefined)
+      return 'Sent. Look for “FrostByte is connected” in the channel.'
+    })
+
+  const remove = () =>
+    act('remove', async () => {
+      const answer = await saveSettings({ webhook: null })
+      setHint(answer.webhook ?? null)
+      return 'Removed. Nothing is posted to Discord now.'
+    })
+
+  const loading = hint === undefined
+  return (
+    <form className="field-form webhook-setting" onSubmit={save} noValidate aria-labelledby="webhook-title">
+      <h4 id="webhook-title" className="remembered-title">
+        Post them to Discord
+      </h4>
+      <p className="note">
+        {server ? 'Get them on every phone and computer with Discord. ' : 'Get them on your phone too, even with FrostByte closed. '}
+        In Discord, open a channel’s settings, then <strong>Integrations</strong>, <strong>Webhooks</strong>, <strong>New Webhook</strong>{' '}
+        and <strong>Copy Webhook URL</strong>, and paste it here. A relay on your network that takes Discord’s messages works too.
+      </p>
+      {!typing && (
+        <>
+          <p className="note">
+            Posting to <span className="webhook-hint">{hint}</span>
+          </p>
+          {here && (
+            <div className="field-row">
+              <button type="button" className="button button-secondary" disabled={busy !== null} onClick={() => void test()}>
+                {busy === 'test' ? 'Sending…' : 'Send a test'}
+              </button>
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={busy !== null}
+                onClick={() => {
+                  setEditing(true)
+                  setMessage(null)
+                  setProblem(null)
+                }}
+              >
+                Change
+              </button>
+              <button type="button" className="button button-quiet" disabled={busy !== null} onClick={() => void remove()}>
+                {busy === 'remove' ? 'Removing…' : 'Remove'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {typing && (
+        <>
+          <label className="visually-hidden" htmlFor="webhook">
+            Webhook URL
+          </label>
+          <div className="field-row">
+            <input
+              id="webhook"
+              className="field webhook-field"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://discord.com/api/webhooks/…"
+              value={draft}
+              disabled={loading || !here}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? 'webhook-problem' : undefined}
+              onChange={(event) => {
+                setDraft(event.target.value)
+                setMessage(null)
+                setProblem(null)
+              }}
+            />
+            <button type="submit" className="button button-secondary" disabled={loading || !here || busy !== null || !typed}>
+              {busy === 'save' ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" className="button button-quiet" disabled={loading || !here || busy !== null || !typed} onClick={() => void test()}>
+              {busy === 'test' ? 'Sending…' : 'Send a test'}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={busy !== null}
+                onClick={() => {
+                  setEditing(false)
+                  setDraft('')
+                  setMessage(null)
+                  setProblem(null)
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {!here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p id="webhook-problem" className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+    </form>
   )
 }

@@ -158,6 +158,8 @@ class SettingsChange(BaseModel):
     auto_update_tools: bool | None = None
     # Say when downloads finish, and when watched channels have something new.
     notifications: bool | None = None
+    # Also post them to this webhook, as Discord messages, or null for none. Left out, it stays as it is.
+    webhook: str | None = None
     # How many downloads run at the same time, or 0 for all of them.
     downloads_at_once: int | None = None
     # Add a download's details, subtitles and cover in one copy of the file (see finish.py).
@@ -168,6 +170,11 @@ class SettingsChange(BaseModel):
     start_with_computer: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
     dismiss_update: str | None = None
+
+
+class WebhookTest(BaseModel):
+    # The webhook to try before saving it. Left out, the saved one.
+    webhook: str | None = None
 
 
 class QueueChange(BaseModel):
@@ -237,6 +244,8 @@ def settings_report(running_port: int) -> dict:
         "check_updates": settings["check_updates"],
         "auto_update_tools": settings["auto_update_tools"],
         "notifications": settings["notifications"],
+        # Only enough to recognise it: the whole URL works like a password.
+        "webhook": notify.webhook_hint(settings["webhook"]) if settings["webhook"] else None,
         "downloads_at_once": settings["downloads_at_once"],
         "one_step_finish": settings["one_step_finish"],
         "speed_limit": settings["speed_limit"],
@@ -282,10 +291,13 @@ def create_app(
     app.state.queue.speed_limit = lambda: store.load_settings()["speed_limit"]
     app.state.notifier = notifier or notify.Notifier()
     # One notification once the Downloads list has finished everything it was given.
-    app.state.queue.on_settled = lambda results: app.state.notifier.send(*notify.downloads_summary(results))
+    app.state.queue.on_settled = lambda results: app.state.notifier.send(
+        *notify.downloads_summary(results), tone=notify.downloads_tone(results)
+    )
     app.state.queue.on_no_room = lambda drive: app.state.notifier.send(
         f"Downloads paused: {drive} is almost full",
         f"Make some room on {drive}. FrostByte carries on by itself once there is room.",
+        tone="problem",
     )
     # Watched channels and playlists. Checked in the background once started (see __main__).
     app.state.watcher = watcher or watch.Watcher(app.state.queue, app.state.notifier)
@@ -357,6 +369,20 @@ def create_app(
         if not app.state.fetcher.update():
             raise HTTPException(status_code=409, detail="FrostByte is already fetching a helper tool. Wait for it to finish.")
         return _health(request)
+
+    @app.post("/api/notifications/test")
+    def test_webhook(test: WebhookTest, request: Request) -> dict:
+        """Post a message to the webhook now, to see that it works, whether or not notifications are on."""
+        _only_here(request)
+        webhook = (test.webhook or "").strip() or store.load_settings()["webhook"]
+        if not webhook:
+            raise HTTPException(status_code=422, detail="Paste a webhook URL first.")
+        if not store.valid_webhook(webhook):
+            raise HTTPException(status_code=422, detail="Paste the whole webhook URL, starting with https://.")
+        problem = notify.post_webhook(webhook, notify.connected_message())
+        if problem:
+            raise HTTPException(status_code=502, detail=problem)
+        return {"sent": True}
 
     @app.get("/api/notifications")
     def notifications(after: int = 0) -> dict:
@@ -713,6 +739,12 @@ def create_app(
             # They show on the computer, so only it decides.
             _only_here(request)
             store.save_settings({"notifications": change.notifications})
+        if "webhook" in change.model_fields_set:
+            _only_here(request)
+            webhook = (change.webhook or "").strip() or None
+            if webhook is not None and not store.valid_webhook(webhook):
+                raise HTTPException(status_code=422, detail="Paste the whole webhook URL, starting with https://.")
+            store.save_settings({"webhook": webhook})
         if change.downloads_at_once is not None:
             _only_here(request)
             if not store.valid_at_once(change.downloads_at_once):

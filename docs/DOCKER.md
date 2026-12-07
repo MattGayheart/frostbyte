@@ -68,10 +68,30 @@ compose.yaml (or `--user` with `docker run`) to your user and group ids, which
 
 - Nothing opens on the server itself: **Open** plays or keeps a file through
   your browser, as on a phone, and **Show in folder** is left out.
-- There is no icon next to the clock, no notifications on the server, and no
-  **Start with Windows**, **Quit** or **Sign in through your browser**: Docker
-  starts and stops it, and there is no browser on the server to sign in through.
+- There is no icon next to the clock, and no **Start with Windows**, **Quit** or
+  **Sign in through your browser**: Docker starts and stops it, and there is no
+  browser on the server to sign in through.
+- Notifications go to Discord instead: see below.
 - **Port** is set where the container is started, not in Settings.
+
+## Notifications in Discord
+
+A server has no screen of its own, so FrostByte posts its notifications to a
+Discord channel instead: when downloads finish, and when a watched channel or
+playlist has something new. Discord then shows them on your phone and computer.
+
+1. In Discord, open the settings of the channel they should go to (a channel of
+   their own is best, so you can mute it apart from the rest), then
+   **Integrations**, **Webhooks**, **New Webhook**, and **Copy Webhook URL**.
+2. In FrostByte, open **Settings**, then **Notifications**, paste it under
+   **Post them to Discord**, press **Send a test**, then **Save**.
+
+The webhook URL works like a password: anyone who has it can post in that
+channel. Settings only shows its end once it is saved. If it ever gets out,
+delete the webhook in Discord and make a new one.
+
+Any address that takes Discord's messages works too, such as a relay on your
+home network that passes them on to several channels.
 
 ## Update it
 

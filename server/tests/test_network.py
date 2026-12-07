@@ -160,6 +160,9 @@ def test_only_the_computer_is_asked_about_a_newer_frostbyte(app):
     assert phone(app).put("/api/settings", json={"dismiss_update": "9.9.9"}).status_code == 403
     assert phone(app).put("/api/settings", json={"auto_update_tools": False}).status_code == 403
     assert phone(app).put("/api/settings", json={"notifications": False}).status_code == 403
+    assert phone(app).put("/api/settings", json={"webhook": "https://discord.com/api/webhooks/1/abc"}).status_code == 403
+    assert phone(app).post("/api/notifications/test", json={"webhook": "https://discord.com/api/webhooks/1/abc"}).status_code == 403
+    assert store.load_settings()["webhook"] is None
     assert store.load_settings()["notifications"] is True
     assert store.load_settings()["auto_update_tools"] is True
     assert store.load_settings()["check_updates"] is True

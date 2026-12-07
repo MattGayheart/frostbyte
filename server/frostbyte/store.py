@@ -12,6 +12,7 @@ import re
 import secrets
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import browsers, paths
 
@@ -30,6 +31,7 @@ THEMES = ("color", "mono")
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
 # speed_limit:      the most all downloads together may use, in MB/s (millions of bytes), or 0 for no limit.
 # one_step_finish:  add a download's details, subtitles and cover in one copy of the file (see finish.py).
+# webhook:          where notifications are also posted, as Discord messages (see notify.py), or None.
 _DEFAULTS: dict = {
     "port": DEFAULT_PORT,
     "theme": "color",
@@ -40,6 +42,7 @@ _DEFAULTS: dict = {
     "downloads_at_once": 0,
     "one_step_finish": True,
     "speed_limit": 0,
+    "webhook": None,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,
@@ -65,6 +68,20 @@ MAX_SPEED_LIMIT = 100_000  # MB/s: far beyond any connection, only to keep out n
 
 def valid_speed_limit(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_SPEED_LIMIT
+
+
+MAX_WEBHOOK = 1000  # characters: a Discord webhook URL is about 120
+
+
+def valid_webhook(value: object) -> bool:
+    """A whole web address, such as https://discord.com/api/webhooks/..., or a relay on the home network."""
+    if not isinstance(value, str) or len(value) > MAX_WEBHOOK or any(c.isspace() for c in value):
+        return False
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def load_settings() -> dict:
@@ -98,6 +115,8 @@ def _load_settings() -> dict:
         settings["notifications"] = saved["notifications"]
     if isinstance(saved, dict) and valid_speed_limit(saved.get("speed_limit")):
         settings["speed_limit"] = saved["speed_limit"]
+    if isinstance(saved, dict) and valid_webhook(saved.get("webhook")):
+        settings["webhook"] = saved["webhook"]
     if isinstance(saved, dict) and isinstance(saved.get("one_step_finish"), bool):
         settings["one_step_finish"] = saved["one_step_finish"]
     if isinstance(saved, dict) and isinstance(saved.get("auto_update_tools"), bool):

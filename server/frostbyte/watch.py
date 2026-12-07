@@ -760,6 +760,10 @@ class Watcher:
 
         title = notify.names([snapshot["title"]])
         many = len(videos)
+        # For a webhook: the new video itself, or the channel or playlist when there are more.
+        link = videos[0]["url"] if many == 1 else snapshot["url"]
+        image = (new[0].get("thumbnail") if many == 1 else None) or snapshot.get("thumbnail")
+        card = {"link": link, "image": image}
         what = "1 new video" if many == 1 else f"{many} new videos"
         listed = notify.names([v["title"] for v in videos])
         if snapshot["mode"] == "download" and many <= MOST_AT_ONCE:
@@ -769,12 +773,18 @@ class Watcher:
             )
             if added:
                 verb = "is" if len(added) == 1 else "are"
-                self._notifier.send(f"New from {title}", f"{what}: {listed}. {'It' if len(added) == 1 else 'They'} {verb} downloading.")
+                self._notifier.send(
+                    f"New from {title}", f"{what}: {listed}. {'It' if len(added) == 1 else 'They'} {verb} downloading.", **card
+                )
             else:
-                self._notifier.send(f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.")
+                self._notifier.send(
+                    f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.", **card
+                )
             return
         self._checked(watch_id, waiting=videos, new=found_new, left_out=left_out)
-        self._notifier.send(f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.")
+        self._notifier.send(
+            f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.", **card
+        )
 
     def _filtered(self, watch: dict, new: list[dict]) -> list[dict]:
         """The new videos the watch's filters keep. A length the list does not give is looked up."""

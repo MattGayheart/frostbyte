@@ -24,7 +24,7 @@ def no_web(tmp_path: Path) -> Path:
 def test_settings_start_with_the_default_port():
     assert store.load_settings() == {
         "port": 8787, "theme": "color", "signin_browser": None, "check_updates": True, "auto_update_tools": True, "notifications": True,
-        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True, "speed_limit": 0,
+        "update_dismissed": None, "downloads_at_once": 0, "one_step_finish": True, "speed_limit": 0, "webhook": None,
         "allow_network": False, "pin_hash": None, "pin_salt": None,
     }
     assert not store.settings_path().exists()
@@ -59,6 +59,7 @@ def test_get_settings_reports_saved_and_running_port(no_web: Path, monkeypatch: 
         "check_updates": True,
         "auto_update_tools": True,
         "notifications": True,
+        "webhook": None,
         "downloads_at_once": 0,
         "one_step_finish": True,
         "speed_limit": 0,

@@ -91,6 +91,18 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       {health && <DownloadsAtOnce here={inCharge(health)} />}
       {health && <SpeedLimit here={inCharge(health)} />}
       {health && (
+        <section className="setting-group" aria-labelledby="pause-between">
+          <SettingSwitch
+            id="pause-between"
+            setting="pause_between"
+            title="Pause between downloads"
+            sub="Waits a few seconds before each download starts, so sites like YouTube are less likely to take FrostByte for a bot and slow it down or ask you to sign in. Off, downloads go as fast as they can."
+            here={inCharge(health)}
+            extra={(on) => on && <PauseSeconds here={inCharge(health)} />}
+          />
+        </section>
+      )}
+      {health && (
         <section className="setting-group" aria-labelledby="finishing-title">
           <h3 id="finishing-title" className="panel-label">
             Finishing files
@@ -691,6 +703,98 @@ function SpeedLimit({ here }: { here: boolean }) {
   )
 }
 
+/** "1 second", "3 seconds", "1.5 seconds". */
+const secondsWords = (seconds: number) => (seconds === 1 ? '1 second' : `${seconds} seconds`)
+
+/** How long "Pause between downloads" waits, shown while it is on. Any length can be typed; one is recommended. */
+function PauseSeconds({ here }: { here: boolean }) {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => {
+        if (!alive) return
+        setSettings(answer)
+        setDraft(String(answer.pause_seconds))
+      })
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setMessage(null)
+    setProblem(null)
+    const text = draft.trim()
+    if (!/^\d+(\.\d+)?$/.test(text)) {
+      setProblem('Type how many seconds to wait, such as 3 or 1.5.')
+      return
+    }
+    setSaving(true)
+    try {
+      const answer = await saveSettings({ pause_seconds: Number(text) })
+      setSettings(answer)
+      setDraft(String(answer.pause_seconds))
+      setMessage(`Saved. FrostByte waits ${secondsWords(answer.pause_seconds)} between downloads.`)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const unchanged = settings !== null && draft.trim() !== '' && Number(draft.trim()) === settings.pause_seconds
+  const recommended = settings?.recommended_pause ?? 3
+  return (
+    <form className="field-form pause-seconds" onSubmit={save} noValidate>
+      <label className="panel-label" htmlFor="pause-seconds">
+        Seconds to wait
+      </label>
+      <div className="field-row">
+        <input
+          id="pause-seconds"
+          className="field field-short"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={draft}
+          disabled={!settings || !here}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? 'pause-seconds-problem' : 'pause-seconds-note'}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setMessage(null)
+            setProblem(null)
+          }}
+        />
+        <button type="submit" className="button button-secondary" disabled={!settings || !here || saving || unchanged}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      <p id="pause-seconds-note" className="note">
+        Recommended: {secondsWords(recommended)}. Longer is safer for a long playlist; shorter is faster.
+      </p>
+      {problem && (
+        <p id="pause-seconds-problem" className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+    </form>
+  )
+}
+
 /** What a saved "Downloads at once" means, in words. */
 function atOnceWords(count: number): string {
   if (count === 0) return 'Saved. Everything on the list downloads at the same time.'
@@ -708,7 +812,7 @@ function SettingSwitch({
   extra,
 }: {
   id: string
-  setting: 'check_updates' | 'auto_update_tools' | 'notifications' | 'one_step_finish'
+  setting: 'check_updates' | 'auto_update_tools' | 'notifications' | 'one_step_finish' | 'pause_between'
   title: string
   sub: string
   here: boolean

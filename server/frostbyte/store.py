@@ -30,6 +30,9 @@ THEMES = ("color", "mono")
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
 # speed_limit:      the most all downloads together may use, in MB/s (millions of bytes), or 0 for no limit.
+# pause_between:    wait pause_seconds between downloads, so a site such as YouTube is less likely to take
+#                   FrostByte for a bot. Off at first: downloads go as fast as yt-dlp alone.
+# pause_seconds:    how long, in seconds; RECOMMENDED_PAUSE until the person types another.
 # one_step_finish:  add a download's details, subtitles and cover in one copy of the file (see finish.py).
 # webhook:          where notifications are also posted, as Discord messages (see notify.py), or None.
 _DEFAULTS: dict = {
@@ -42,6 +45,8 @@ _DEFAULTS: dict = {
     "downloads_at_once": 0,
     "one_step_finish": True,
     "speed_limit": 0,
+    "pause_between": False,
+    "pause_seconds": 3,
     "webhook": None,
     "update_dismissed": None,
     "allow_network": False,
@@ -68,6 +73,14 @@ MAX_SPEED_LIMIT = 100_000  # MB/s: far beyond any connection, only to keep out n
 
 def valid_speed_limit(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_SPEED_LIMIT
+
+
+RECOMMENDED_PAUSE = 3  # seconds: enough that a long list does not look like a flood of requests
+MAX_PAUSE = 3600  # seconds: an hour, only to keep out nonsense
+
+
+def valid_pause(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_PAUSE
 
 
 MAX_WEBHOOK = 1000  # characters: a Discord webhook URL is about 120
@@ -115,6 +128,10 @@ def _load_settings() -> dict:
         settings["notifications"] = saved["notifications"]
     if isinstance(saved, dict) and valid_speed_limit(saved.get("speed_limit")):
         settings["speed_limit"] = saved["speed_limit"]
+    if isinstance(saved, dict) and isinstance(saved.get("pause_between"), bool):
+        settings["pause_between"] = saved["pause_between"]
+    if isinstance(saved, dict) and valid_pause(saved.get("pause_seconds")):
+        settings["pause_seconds"] = saved["pause_seconds"]
     if isinstance(saved, dict) and valid_webhook(saved.get("webhook")):
         settings["webhook"] = saved["webhook"]
     if isinstance(saved, dict) and isinstance(saved.get("one_step_finish"), bool):

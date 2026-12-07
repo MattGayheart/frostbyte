@@ -9,9 +9,10 @@ after FrostByte restarts.
 
 When a site asks FrostByte to slow down, or cannot be reached, the queue pauses
 and tries the same download again by itself after a wait (RETRY_WAITS). It
-keeps its place, so nothing behind it starts while the queue is paused. Between
-downloads there is always a short rest (GAP_SECONDS), so a long list does not
-look like a flood of requests.
+keeps its place, so nothing behind it starts while the queue is paused. With
+"Pause between downloads" on in Settings, starts are spaced out by that many
+seconds, and the next waits that long after one finishes, so a long list does
+not look like a flood of requests. It is off at first.
 
 The web screens follow along through ``version``: it goes up on every change,
 and the live-progress feed in app.py sends a fresh snapshot when it does.
@@ -53,8 +54,6 @@ RETRY_WAITS: dict[str, tuple[float, ...]] = {
     "space": (space.CHECK_EVERY,) * 5,
 }
 
-# A short rest between one download and the next.
-GAP_SECONDS = 3.0
 # How often a held queue looks again whether the helper tools are back.
 HELD_WAIT = 1.0
 
@@ -176,10 +175,12 @@ class Queue:
         self.at_once: Callable[[], int] = lambda: 1
         # The most all downloads together may use, in MB/s, or 0 for no limit.
         self.speed_limit: Callable[[], float] = lambda: 0
+        # Seconds to rest between downloads ("Pause between downloads"), or 0 for none.
+        self.pause: Callable[[], float] = lambda: 0
         self.paused = False
         self._counter = itertools.count(1)
         self._clock: Callable[[], float] = time.time
-        self._rest_until = 0.0  # the short rest between downloads
+        self._rest_until = 0.0  # the rest between downloads, when there is one
         # FrostByte finishes one download at a time (see _finishing_turn).
         self._finishing = threading.Lock()
         # While this says so, no download starts: a helper tool is being replaced.
@@ -461,7 +462,7 @@ class Queue:
                     job, wait = self._next()
                 job.state, job.retry_at = "downloading", None
                 # Starts are spaced out too, so several at once do not look like a flood.
-                self._rest_until = self._clock() + GAP_SECONDS
+                self._rest_until = self._clock() + self.pause()
                 self._changed(save=True)
             threading.Thread(target=self._run, args=(job,), name=f"frostbyte-download-{job.id}", daemon=True).start()
 
@@ -471,7 +472,7 @@ class Queue:
         finally:
             with self._wake:
                 self._running.pop(job.id, None)
-                self._rest_until = max(self._rest_until, self._clock() + GAP_SECONDS)
+                self._rest_until = max(self._rest_until, self._clock() + self.pause())
                 self._wake.notify_all()
 
     def run_one(self, job: Job) -> None:

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LookupFailed, NOT_ANSWERING, downloadFileUrl, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
@@ -56,6 +56,25 @@ export function listOrder(downloads: Job[]): Job[] {
   return [...running, ...waiting, ...ended]
 }
 
+/** Downloads started together, in the list's order. A batch of one is shown as a plain row. */
+export interface Batch {
+  id: string
+  title: string
+  jobs: Job[]
+}
+
+/** Groups the list into batches, each where its first download comes in the list's order. */
+export function batchesOf(ordered: Job[]): Batch[] {
+  const batches = new Map<string, Batch>()
+  for (const job of ordered) {
+    const id = job.batch || job.id
+    const batch = batches.get(id)
+    if (batch) batch.jobs.push(job)
+    else batches.set(id, { id, title: job.batch_title, jobs: [job] })
+  }
+  return [...batches.values()]
+}
+
 /**
  * The Downloads list: what is running and what waits, in the order they go,
  * then what has finished, newest first. Live progress, friendly failures, and
@@ -88,7 +107,7 @@ export function DownloadsCard({
   for (const job of downloads) counts[filterOf(job)] += 1
   // Once the list is short again, or the chosen kind runs out, it shows them all.
   const filter = chips && counts[chosen] > 0 ? chosen : 'all'
-  const shown = filter === 'all' ? ordered : ordered.filter((job) => filterOf(job) === filter)
+  const shown = batchesOf(filter === 'all' ? ordered : ordered.filter((job) => filterOf(job) === filter))
   const [showAll, setShowAll] = useState(false)
   const listed = showAll ? shown : shown.slice(0, SHOWN_DOWNLOADS)
 
@@ -169,7 +188,7 @@ export function DownloadsCard({
         </p>
       )}
       {ordered.length === 0 && <p className="note">Nothing yet. Downloads show here with their progress.</p>}
-      <ListSummary downloads={downloads} paused={paused} />
+      {batchesOf(downloads).length > 1 && <ListSummary downloads={downloads} paused={paused} />}
       {chips && (
         <div className="chip-picks chip-picks-small downloads-filter" role="group" aria-label="Show">
           {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
@@ -186,19 +205,28 @@ export function DownloadsCard({
         </div>
       )}
       <ul className="download-list">
-        {listed.map((job) => (
-          <DownloadRow
-            key={job.id}
-            job={job}
-            onRetry={() => void act(() => onRetry(job.id))}
-            onRemove={() => void act(() => onRemove(job.id))}
-            onShow={onShow && (() => onShow(job.id))}
-            onOpen={onOpen && (() => onOpen(job.id))}
-            onHold={(held) => void act(() => onHold(job.id, held))}
-            onMove={(where) => void act(() => onMove(job.id, where))}
-            place={job.state === 'waiting' ? { at: waiting.indexOf(job), of: waiting.length } : null}
-          />
-        ))}
+        {listed.map((batch) => {
+          const rows = batch.jobs.map((job) => (
+            <DownloadRow
+              key={job.id}
+              job={job}
+              onRetry={() => void act(() => onRetry(job.id))}
+              onRemove={() => void act(() => onRemove(job.id))}
+              onShow={onShow && (() => onShow(job.id))}
+              onOpen={onOpen && (() => onOpen(job.id))}
+              onHold={(held) => void act(() => onHold(job.id, held))}
+              onMove={(where) => void act(() => onMove(job.id, where))}
+              place={job.state === 'waiting' ? { at: waiting.indexOf(job), of: waiting.length } : null}
+            />
+          ))
+          return batch.jobs.length === 1 ? (
+            rows
+          ) : (
+            <BatchCard key={batch.id} batch={batch} paused={paused}>
+              {rows}
+            </BatchCard>
+          )
+        })}
       </ul>
       {shown.length > SHOWN_DOWNLOADS && (
         <div className="downloads-more">
@@ -220,11 +248,10 @@ export function DownloadsCard({
   )
 }
 
-/** A list of two or more: how many are saved, what they come to, how far along, and about how long is left. */
-function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean }) {
+/** Totals in words: what they come to, how far along, and about how long is left. */
+function totalWords(downloads: Job[], paused: boolean) {
   const totals = listTotals(downloads)
-  if (totals.count < 2) return null
-  const finished = totals.saved === totals.count
+  const finished = totals.count > 0 && totals.saved === totals.count
   const percent = Math.floor(totals.percent)
   let size = 'Sizes not known yet'
   if (totals.size !== null) {
@@ -234,8 +261,57 @@ function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean 
   let left = ''
   if (!finished) {
     if (totals.secondsLeft !== null) left = totals.secondsLeft < 1 ? 'Almost done' : `About ${timeLeft(totals.secondsLeft)}`
-    else if (paused) left = 'Paused'
+    else if (paused || downloads.every((job) => job.held || job.state === 'done' || job.state === 'failed')) left = 'Paused'
+    else if (!downloads.some((job) => job.state === 'downloading' || job.state === 'finishing')) left = 'Waiting'
   }
+  return { totals, finished, percent, size, status: left ? `${percent}% · ${left}` : `${percent}%` }
+}
+
+/**
+ * Downloads started together, such as a playlist: one card with how many are
+ * saved, what they come to, how far along, and about how long is left. Pressing
+ * it shows each download, with its own progress, size and time left.
+ */
+function BatchCard({ batch, paused, children }: { batch: Batch; paused: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const { totals, finished, percent, size, status } = totalWords(batch.jobs, paused)
+  const failed = batch.jobs.filter((job) => job.state === 'failed').length
+  const title = batch.title || `${batch.jobs.length} downloads`
+  const tone = finished && !failed ? 'ok' : failed ? 'bad' : 'accent'
+  const listId = `batch-${batch.id}`
+  return (
+    <li className="download download-batch">
+      <button type="button" className="batch-head" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+        <div className="download-top">
+          <span className="batch-arrow" aria-hidden="true">
+            {open ? '▾' : '▸'}
+          </span>
+          <div className="download-text">
+            <div className="download-title">{title}</div>
+            <div className="download-line">
+              {totals.saved} of {totals.count} saved
+              {failed > 0 && <span className="tone-bad"> · {failed} failed</span>} · {size}
+            </div>
+          </div>
+          <span className={`download-status tone-${tone}`}>{finished && !failed ? 'Saved' : status}</span>
+        </div>
+        <div className="progress" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <div className={`progress-fill progress-${finished ? 'ok' : 'accent'}`} style={{ width: `${totals.percent}%` }} />
+        </div>
+      </button>
+      {open && (
+        <ul className="download-list batch-list" id={listId} aria-label={`The downloads of ${title}`}>
+          {children}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** A list of two or more: how many are saved, what they come to, how far along, and about how long is left. */
+function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean }) {
+  const { totals, finished, percent, size, status } = totalWords(downloads, paused)
+  if (totals.count < 2) return null
   return (
     <div className="downloads-total" role="group" aria-label="All downloads">
       <div className="download-top">
@@ -245,7 +321,7 @@ function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean 
           </div>
           <div className="downloads-total-line">{size}</div>
         </div>
-        <span className={`download-status tone-${finished ? 'ok' : 'accent'}`}>{left ? `${percent}% · ${left}` : `${percent}%`}</span>
+        <span className={`download-status tone-${finished ? 'ok' : 'accent'}`}>{status}</span>
       </div>
       <div className="progress" role="progressbar" aria-label="All downloads" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <div className={`progress-fill progress-${finished ? 'ok' : 'accent'}`} style={{ width: `${totals.percent}%` }} />

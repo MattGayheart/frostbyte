@@ -111,6 +111,9 @@ class DownloadPlan(BaseModel):
     # The save location's id. The server looks up its folder, so it only ever
     # writes inside places the user added. None means the one in use.
     place: str | None = Field(default=None, max_length=40)
+    # What was looked up, such as the playlist's name: the Downloads list shows
+    # the videos of one download under it.
+    title: str | None = Field(default=None, max_length=500)
     items: list[PlanItem]
 
 

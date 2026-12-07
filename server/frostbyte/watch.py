@@ -875,7 +875,7 @@ class Watcher:
                 continue
             taken |= targets
             good.append(checked)
-        added = self._queue.add(checked_plan, good) if good and checked_plan else []
+        added = self._queue.add(checked_plan, good, title=f"New from {watch['title']}") if good and checked_plan else []
         return added, kept, problems[0] if problems else None
 
     def _naming_video(self, watch: dict, video: dict, layout: naming.Layout) -> naming.Video:

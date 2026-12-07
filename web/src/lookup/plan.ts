@@ -218,6 +218,7 @@ export function prepare(
       exact: choice.exact,
       extras: extrasPlan(extras, found, choice, layout.split),
       place,
+      title: found.title,
       items,
     },
   }

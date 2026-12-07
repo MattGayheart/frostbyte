@@ -99,6 +99,10 @@ class Job:
     # When yt-dlp first started on it (time.time()), so that once it is cancelled,
     # what it left beside its file can go without touching anything older.
     began: float | None = None
+    # The downloads started together (a playlist, or a watch's new videos) share
+    # a batch, which the Downloads list shows as one card under its title.
+    batch: str = ""
+    batch_title: str = ""
 
     def public(self) -> dict:
         """What the web screens see."""
@@ -120,6 +124,9 @@ class Job:
             # Bytes, or None when neither Ready to go nor yt-dlp knew; `exact` once yt-dlp said.
             "size": round(self.size or self.estimate) if (self.size or self.estimate) else None,
             "size_exact": bool(self.size),
+            # Downloads added before batches each stand alone.
+            "batch": self.batch or self.id,
+            "batch_title": self.batch_title,
         }
 
     def saved(self) -> dict:
@@ -233,9 +240,12 @@ class Queue:
 
     # --- changes ------------------------------------------------------------
 
-    def add(self, plan: plans.DownloadPlan, items: list[plans.Checked]) -> list[dict]:
-        settings = plan.model_dump(exclude={"items"})
+    def add(self, plan: plans.DownloadPlan, items: list[plans.Checked], title: str | None = None) -> list[dict]:
+        """Queue the items as one batch, shown under ``title`` (else the plan's)."""
+        settings = plan.model_dump(exclude={"items", "title"})
         what = plans.describe(plan)
+        batch = uuid.uuid4().hex[:12]
+        batch_title = (title or plan.title or "").strip()
         new = [
             Job(
                 id=uuid.uuid4().hex[:12],
@@ -253,6 +263,8 @@ class Queue:
                     {"start": c.start, "end": c.end, "target": str(c.target), "tags": c.tags, "replace": c.replace}
                     for c in item.chapters
                 ],
+                batch=batch,
+                batch_title=batch_title,
             )
             for item in items
         ]

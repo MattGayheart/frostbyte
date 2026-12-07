@@ -489,6 +489,8 @@ export interface DownloadPlan {
   extras: ExtrasPlan
   /** The save location's id. The server looks up its folder. */
   place: string | null
+  /** What was looked up, such as the playlist's name: its downloads show together under it. */
+  title?: string | null
   items: PlanItem[]
 }
 
@@ -522,6 +524,10 @@ export interface Job {
   /** Bytes: about, from Ready to go, until yt-dlp says (`size_exact`). Null when neither knew. */
   size: number | null
   size_exact: boolean
+  /** Downloads started together (a playlist, or a watch's new videos) share one. */
+  batch: string
+  /** What they were started from, such as the playlist's name. Empty when not known. */
+  batch_title: string
 }
 
 /** The Downloads list, and whether "Pause all" is on. */

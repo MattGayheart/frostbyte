@@ -25,7 +25,8 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -172,6 +173,8 @@ class Queue:
         self._counter = itertools.count(1)
         self._clock: Callable[[], float] = time.time
         self._rest_until = 0.0  # the short rest between downloads
+        # FrostByte finishes one download at a time (see _finishing_turn).
+        self._finishing = threading.Lock()
         # While this says so, no download starts: a helper tool is being replaced.
         self.held: Callable[[], bool] = lambda: False
         # Called once the list has nothing left to do, with what finished since
@@ -549,10 +552,11 @@ class Queue:
 
         saved = Path(result.file)
         try:
-            if one_step and ffmpeg is not None:
-                self._step(job, "OneStep")
-                finish.finish(ffmpeg.path, saved, plan, result.printed, job.tags if plan.extras.details else None)
-            files = self._after_download(job, saved, plan, ffmpeg.path if ffmpeg else None)
+            with self._finishing_turn(job, needed=one_step or bool(job.chapters)):
+                if one_step and ffmpeg is not None:
+                    self._step(job, "OneStep")
+                    finish.finish(ffmpeg.path, saved, plan, result.printed, job.tags if plan.extras.details else None)
+                files = self._after_download(job, saved, plan, ffmpeg.path if ffmpeg else None)
         except media.MediaProblem as failure:
             self._finish(job, None, errors.from_media(failure.what, failure.lines))
             return
@@ -575,6 +579,26 @@ class Queue:
         with self._lock:
             job.state, job.step, job.speed, job.eta = "finishing", step, None, None
             self._changed()
+
+    @contextmanager
+    def _finishing_turn(self, job: Job, *, needed: bool) -> Iterator[None]:
+        """Let one download at a time copy its file to finish it.
+
+        Copying big files side by side makes them take turns on the disk anyway,
+        a hard drive above all, so all of them would be ready only at the end.
+        One at a time, each is ready as soon as its own turn is done, and the
+        whole list takes no longer. Downloading carries on meanwhile.
+        """
+        if not needed:
+            yield
+            return
+        if not self._finishing.acquire(blocking=False):
+            self._step(job, "WaitToFinish")
+            self._finishing.acquire()
+        try:
+            yield
+        finally:
+            self._finishing.release()
 
     def _after_download(self, job: Job, saved: Path, plan: plans.DownloadPlan, ffmpeg: Path | None) -> list[Path]:
         """Split into chapters, each with its approved tags. Returns the saved files.

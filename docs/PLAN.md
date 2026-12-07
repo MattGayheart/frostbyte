@@ -205,7 +205,7 @@ Each stage ends with something that runs and can be tried.
 | 5. Remembering | Save locations, the Settings panel, and reopening where you left off. Presets were built here and later removed. | Close and reopen FrostByte and everything is as you left it, on both the PC and the phone. **Done.** |
 | 6. Phone polish | The pinned preview bar and details sheet, "Allow phones on my network" with the QR code and PIN, and add-to-home-screen. | The whole flow is comfortable one-handed on a phone. **Done.** |
 | 7. First release | The packaged Windows app with a tray icon, the "Update downloader" button, the release workflow with a published checksum, and an install guide with screenshots in the README. | Someone with no tools installed can download the zip, run it and save a video. **Built and tried**; published when the first version tag is pushed. |
-| 8. Later | macOS and Linux packages (**built**: a FrostByte.app for Apple silicon and Intel Macs, and a Linux folder for 64-bit PCs and ARM), a Docker image for home servers, a Windows installer. | As wanted. |
+| 8. Later | macOS and Linux packages (**built**: a FrostByte.app for Apple silicon and Intel Macs, and a Linux folder for 64-bit PCs and ARM), a Docker image for home servers (**built**: x64 and ARM, published with each release; see docs/DOCKER.md), a Windows installer. | As wanted. |
 
 ## How releases will be made
 

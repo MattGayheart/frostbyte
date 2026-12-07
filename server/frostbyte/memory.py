@@ -74,7 +74,6 @@ class Setup(BaseModel):
     sound: Literal["mp3", "m4a", "opus", "flac"] = "mp3"
     extras: SetupExtras = Field(default_factory=SetupExtras)
     split: bool = False
-    source: Literal["title", "channel"] = "title"
     folders: list[list[Piece]] = Field(default_factory=list, max_length=8)
     file: list[Piece] = Field(default_factory=lambda: ["title"], max_length=10)
     separator: Literal[" - ", "_", " "] = " - "

@@ -4,7 +4,7 @@
     {
       "name": "a video's title, without how it was uploaded",
       "context": { "kind": "video", "playlistTitle": "Road Trips", "playlistSize": 12, "quality": "1080p" },
-      "layout": { "split": false, "source": "title", "folders": [], "file": ["title"], "separator": " - " },
+      "layout": { "split": false, "folders": [], "file": ["title"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive (Official Video)", "channel": "Wanderer", "uploadDate": "2024-05-01", "releaseYear": null, "chapters": null },
       "files": [
@@ -14,7 +14,7 @@
     {
       "name": "the playlist and its number",
       "context": { "kind": "video", "playlistTitle": "Road Trips", "playlistSize": 12, "quality": "1080p" },
-      "layout": { "split": false, "source": "title", "folders": [["playlist"]], "file": ["plnum", "title"], "separator": " - " },
+      "layout": { "split": false, "folders": [["playlist"]], "file": ["plnum", "title"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive (Official Video)", "channel": "Wanderer", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
@@ -24,7 +24,7 @@
     {
       "name": "a wide playlist number",
       "context": { "kind": "video", "playlistTitle": "Everything", "playlistSize": 120, "quality": "" },
-      "layout": { "split": false, "source": "title", "folders": [], "file": ["plnum", "title"], "separator": " - " },
+      "layout": { "split": false, "folders": [], "file": ["plnum", "title"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/7", "index": 7, "title": "Seven", "channel": "Wanderer", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
@@ -34,7 +34,7 @@
     {
       "name": "the channel, the date and the quality",
       "context": { "kind": "video", "playlistTitle": "Road Trips", "playlistSize": 12, "quality": "1080p" },
-      "layout": { "split": false, "source": "title", "folders": [["artist"]], "file": ["date", "title", "quality"], "separator": "_" },
+      "layout": { "split": false, "folders": [["artist"]], "file": ["date", "title", "quality"], "separator": "_" },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/v/1", "index": 3, "title": "Coastline Drive", "channel": "Wanderer", "uploadDate": "2024-05-01", "releaseYear": null, "chapters": null },
       "files": [
@@ -44,7 +44,7 @@
     {
       "name": "artist and album from the title, with tidy capitals",
       "context": { "kind": "audio", "playlistTitle": "Albums", "playlistSize": 4, "quality": "" },
-      "layout": { "split": false, "source": "title", "folders": [["artist"]], "file": ["title", "quality"], "separator": " - " },
+      "layout": { "split": false, "folders": [["artist"]], "file": ["title", "quality"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": true, "replacements": [] },
       "video": { "url": "https://example.com/a/1", "index": 1, "title": "HARBOR LIGHTS - low tide [Full Album]", "channel": "Uploads", "uploadDate": "2020-01-02", "releaseYear": "1999", "chapters": null },
       "files": [
@@ -54,7 +54,7 @@
     {
       "name": "one file per chapter, numbers dropped from the songs",
       "context": { "kind": "audio", "playlistTitle": "Albums", "playlistSize": 4, "quality": "" },
-      "layout": { "split": true, "source": "title", "folders": [["artist"], ["title"]], "file": ["track", "song"], "separator": " - " },
+      "layout": { "split": true, "folders": [["artist"], ["title"]], "file": ["track", "song"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": {
         "url": "https://example.com/a/2", "index": 2, "title": "Paper Moons - Night Songs (Full Album)", "channel": "Uploads", "uploadDate": "2023-11-20", "releaseYear": null,
@@ -73,7 +73,7 @@
     {
       "name": "one file per chapter, for a video without chapters",
       "context": { "kind": "audio", "playlistTitle": "Albums", "playlistSize": 4, "quality": "" },
-      "layout": { "split": true, "source": "title", "folders": [["artist"], ["title"]], "file": ["track", "song"], "separator": " - " },
+      "layout": { "split": true, "folders": [["artist"], ["title"]], "file": ["track", "song"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/a/3", "index": 3, "title": "Paper Moons - Single", "channel": "Uploads", "uploadDate": null, "releaseYear": null, "chapters": [] },
       "files": [
@@ -83,7 +83,7 @@
     {
       "name": "brackets dropped, a word replaced, and the movie piece",
       "context": { "kind": "video", "playlistTitle": "Films", "playlistSize": 3, "quality": "720p" },
-      "layout": { "split": false, "source": "title", "folders": [["movie"]], "file": ["movie"], "separator": " - " },
+      "layout": { "split": false, "folders": [["movie"]], "file": ["movie"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": true, "capitals": false, "replacements": [{ "find": "&", "replace": "and" }] },
       "video": { "url": "https://example.com/f/1", "index": 1, "title": "Salt & Pepper [Remastered] (1925)", "channel": "Old Films", "uploadDate": "2019-03-04", "releaseYear": "1925", "chapters": null },
       "files": [
@@ -93,7 +93,7 @@
     {
       "name": "characters Windows does not allow, and no channel",
       "context": { "kind": "video", "playlistTitle": "Odd", "playlistSize": 2, "quality": "" },
-      "layout": { "split": false, "source": "title", "folders": [], "file": ["artist", "title"], "separator": " - " },
+      "layout": { "split": false, "folders": [], "file": ["artist", "title"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/o/1", "index": 1, "title": "What? Who: \"Me\"/You.", "channel": "   ", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
@@ -103,7 +103,7 @@
     {
       "name": "a name Windows keeps for itself",
       "context": { "kind": "video", "playlistTitle": "Odd", "playlistSize": 2, "quality": "" },
-      "layout": { "split": false, "source": "title", "folders": [], "file": ["title"], "separator": " - " },
+      "layout": { "split": false, "folders": [], "file": ["title"], "separator": " - " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
       "video": { "url": "https://example.com/o/2", "index": 2, "title": "con", "channel": "Someone", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
@@ -113,11 +113,31 @@
     {
       "name": "artist from the channel, with tidy capitals",
       "context": { "kind": "audio", "playlistTitle": "Uploads", "playlistSize": 9, "quality": "" },
-      "layout": { "split": false, "source": "channel", "folders": [], "file": ["artist", "title"], "separator": " " },
+      "layout": { "split": false, "folders": [], "file": ["artist", "title"], "separator": " " },
       "cleanups": { "numbers": true, "brackets": false, "capitals": true, "replacements": [] },
       "video": { "url": "https://example.com/a/9", "index": 9, "title": "02 - track name", "channel": "the BAND", "uploadDate": null, "releaseYear": null, "chapters": null },
       "files": [
         { "chapter": null, "folders": [], "name": "The Band 02 - Track Name", "tags": { "title": "02 - Track Name", "artist": "The Band", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
+      ]
+    },
+    {
+      "name": "a Topic channel is the artist, without \" - Topic\", and its titles stay whole",
+      "context": { "kind": "audio", "playlistTitle": "Iron Hymns", "playlistSize": 12, "quality": "" },
+      "layout": { "split": false, "folders": [["artist"], ["playlist"]], "file": ["plnum", "title"], "separator": " - " },
+      "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
+      "video": { "url": "https://example.com/t/3", "index": 3, "title": "Anvil - 2019 Remaster", "channel": "Steel Nation - Topic", "uploadDate": "2019-06-01", "releaseYear": "1988", "chapters": null },
+      "files": [
+        { "chapter": null, "folders": ["Steel Nation", "Iron Hymns"], "name": "03 - Anvil - 2019 Remaster", "tags": { "title": "Anvil - 2019 Remaster", "artist": "Steel Nation", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "1988" } }
+      ]
+    },
+    {
+      "name": "\"Album - Artist\" on the artist's own channel",
+      "context": { "kind": "audio", "playlistTitle": "Uploads", "playlistSize": 2, "quality": "" },
+      "layout": { "split": false, "folders": [["artist"]], "file": ["title"], "separator": " - " },
+      "cleanups": { "numbers": true, "brackets": false, "capitals": false, "replacements": [] },
+      "video": { "url": "https://example.com/s/1", "index": 1, "title": "Iron Hymns - Steel Nation (Full Album)", "channel": "steel nation", "uploadDate": null, "releaseYear": null, "chapters": null },
+      "files": [
+        { "chapter": null, "folders": ["Steel Nation"], "name": "Iron Hymns", "tags": { "title": "Iron Hymns", "artist": "Steel Nation", "album": "", "album_artist": "", "track": null, "tracks": null, "disc": "", "year": "" } }
       ]
     }
   ]

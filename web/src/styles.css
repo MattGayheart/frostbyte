@@ -3066,6 +3066,12 @@ body.is-dragging * {
   align-self: flex-start;
 }
 
+.watch-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .every-picker {
   display: flex;
   flex-direction: column;

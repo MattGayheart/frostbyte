@@ -17,10 +17,23 @@ import {
   type WatchMode,
   type WatchPreview,
 } from '../api.ts'
-import { DEFAULT_EVERY, agoWords, checkWords, nextAt, timeOfDay, timeWords, untilWords } from '../lookup/watching.ts'
+import {
+  DEFAULT_EVERY,
+  agoWords,
+  checkWords,
+  filterText,
+  filterWords,
+  foundWords,
+  nextAt,
+  timeOfDay,
+  timeWords,
+  untilWords,
+  watchFilters,
+  type FilterText,
+} from '../lookup/watching.ts'
 import { CONTAINERS, cleanLink } from '../lookup/words.ts'
 import type { Setup } from '../setup.ts'
-import { EveryPicker, ModePicker, modeNote } from './WatchSetting.tsx'
+import { EveryPicker, FilterFields, ModePicker, modeNote } from './WatchSetting.tsx'
 
 /** How often the page looks again: often while a check runs, otherwise to keep "in 5 hours" right. */
 const BUSY_MS = 2000
@@ -306,6 +319,8 @@ function NewWatchForm({ preview, places, setup, onAdded, onCancel }: NewWatchFor
   const [every, setEvery] = useState<Every | null>(DEFAULT_EVERY)
   const [time, setTime] = useState<string | null>(null)
   const [mode, setMode] = useState<WatchMode>('download')
+  const [filtersTyped, setFiltersTyped] = useState<FilterText | null>(null)
+  const filters = watchFilters(filtersTyped)
   const [saveAs, setSaveAs] = useState<SaveAs>({
     ...setup.choice,
     place: places.some((p) => p.id === setup.place) ? setup.place : (places[0]?.id ?? ''),
@@ -316,7 +331,7 @@ function NewWatchForm({ preview, places, setup, onAdded, onCancel }: NewWatchFor
 
   async function start(event: FormEvent) {
     event.preventDefault()
-    if (!every || noTitle || !saveAs.place) return
+    if (!every || noTitle || !saveAs.place || filters.problem) return
     setStarting(true)
     setProblem(null)
     try {
@@ -329,6 +344,7 @@ function NewWatchForm({ preview, places, setup, onAdded, onCancel }: NewWatchFor
           mode,
           ...saveAs,
           again: preview.same.length > 0,
+          filters: filters.filters,
         }),
       )
     } catch (error) {
@@ -375,12 +391,17 @@ function NewWatchForm({ preview, places, setup, onAdded, onCancel }: NewWatchFor
       <div className="panel-label">When there are new videos</div>
       <ModePicker mode={mode} onMode={setMode} />
       <p className="note">{mode === 'download' ? 'They go on the Downloads list by themselves.' : modeNote(mode)}</p>
+      <FilterFields id="watch-add-filters" text={filtersTyped} onText={setFiltersTyped} />
 
       <SaveAsFields id="watch-add" saveAs={saveAs} places={places} onSaveAs={setSaveAs} />
       <p className="note">Extras and name clean-ups are the ones you used last.</p>
 
       <div className="field-row">
-        <button type="submit" className="button button-primary" disabled={!every || noTitle || !saveAs.place || starting}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={!every || noTitle || !saveAs.place || filters.problem !== null || starting}
+        >
           {starting ? 'Starting…' : 'Start watching'}
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>
@@ -563,10 +584,11 @@ function WatchItem({ watch, places, onChanged, onDeleted, onShowDownloads }: Wat
             {watch.what}
             {watch.place ? ` · Saving to ${watch.place}` : ''}
           </div>
+          {watch.filters && <div className="saved-line">{filterWords(watch.filters)}</div>}
           <div className="saved-line" role="status">
             {checked}
             {when ? ` · ${when}` : ''}
-            {watch.last_new ? ` · Found ${watch.last_new.count} new ${agoWords(now - watch.last_new.at)}` : ''}
+            {watch.last_new ? ` · ${foundWords(watch.last_new, agoWords(now - watch.last_new.at))}` : ''}
           </div>
           {!watch.place && (
             <p className="note tone-warn">
@@ -692,6 +714,8 @@ function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
   const [every, setEvery] = useState<Every | null>(watch.every)
   const [time, setTimeOfDay] = useState<string | null>(setTime)
   const [mode, setMode] = useState<WatchMode>(watch.mode)
+  const [filtersTyped, setFiltersTyped] = useState<FilterText | null>(filterText(watch.filters))
+  const filters = watchFilters(filtersTyped)
   const [saveAs, setSaveAs] = useState<SaveAs>({ ...watch.choices, place: watch.choices.place ?? '' })
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -700,10 +724,10 @@ function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!every || noTitle || !saveAs.place) return
+    if (!every || noTitle || !saveAs.place || filters.problem) return
     setSaving(true)
     setProblem(null)
-    const change: WatchChange = { title: title.trim(), every, mode, ...saveAs }
+    const change: WatchChange = { title: title.trim(), every, mode, ...saveAs, filters: filters.filters ?? { words: [], longer_than: null } }
     if (time !== setTime) change.start = time ? nextAt(time) : 0
     try {
       onSaved(await changeWatch(id, change))
@@ -741,12 +765,17 @@ function WatchEditor({ watch, places, onSaved, onCancel }: WatchEditorProps) {
       <div className="panel-label">When there are new videos</div>
       <ModePicker mode={mode} onMode={setMode} />
       <p className="note">{mode === 'download' ? 'With the choices below, by themselves.' : modeNote(mode)}</p>
+      <FilterFields id={`filters-${id}`} text={filtersTyped} onText={setFiltersTyped} />
 
       <SaveAsFields id={`watch-${id}`} saveAs={saveAs} places={places} onSaveAs={setSaveAs} />
       <p className="note">Names follow the layout and clean-ups it was set up with.</p>
 
       <div className="field-row">
-        <button type="submit" className="button button-secondary" disabled={!every || noTitle || !saveAs.place || saving}>
+        <button
+          type="submit"
+          className="button button-secondary"
+          disabled={!every || noTitle || !saveAs.place || filters.problem !== null || saving}
+        >
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>

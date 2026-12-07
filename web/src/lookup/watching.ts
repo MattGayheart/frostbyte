@@ -1,6 +1,6 @@
 // Watching a channel or playlist: how often, in words, and what a watch is set up with.
 
-import type { Every, EveryUnit, Found, NewWatch, WatchMode } from '../api.ts'
+import type { Every, EveryUnit, Found, NewWatch, WatchFilters, WatchMode } from '../api.ts'
 import type { Cleanups } from '../naming/naming.ts'
 import type { Choice } from './choice.ts'
 import { namingContext, type Prepared } from './plan.ts'
@@ -153,4 +153,63 @@ export function newWatch(
       quality_label: namingContext(found, { ...choice, exact: null }).quality,
     },
   }
+}
+
+/** "Only some new videos", as typed: words and phrases split by commas, and minutes. */
+export interface FilterText {
+  words: string
+  longer: string
+}
+
+/** Mirror watch.MAX_FILTER_WORDS and watch.LONGEST_FILTER on the server. */
+const MOST_WORDS = 20
+const LONGEST_MINUTES = 24 * 60
+
+/** The filters to send, or why they cannot be used. Off is null with no problem. */
+export function watchFilters(text: FilterText | null): { filters: WatchFilters | null; problem: string | null } {
+  if (!text) return { filters: null, problem: null }
+  const words = new Map<string, string>()
+  for (const word of text.words.split(',').map((w) => w.trim())) {
+    // Upper and lower case are the same to the filter, so "Trip" and "trip" are one word.
+    if (word && !words.has(word.toLowerCase())) words.set(word.toLowerCase(), word)
+  }
+  const minutes = text.longer.trim()
+  if (minutes && (!/^\d{1,4}$/.test(minutes) || Number(minutes) < 1)) {
+    return { filters: null, problem: 'Type the minutes as a whole number, such as 10.' }
+  }
+  if (Number(minutes) > LONGEST_MINUTES) return { filters: null, problem: `Type ${LONGEST_MINUTES} minutes (a day) at the most.` }
+  const kept = [...words.values()]
+  if (kept.some((w) => w.length > 100)) return { filters: null, problem: 'Keep each word or phrase to 100 letters.' }
+  if (kept.length > MOST_WORDS) return { filters: null, problem: `Type ${MOST_WORDS} words or phrases at the most.` }
+  if (!kept.length && !minutes) {
+    return { filters: null, problem: 'Type some words or a length, or switch "Only some new videos" off.' }
+  }
+  return { filters: { words: kept, longer_than: minutes ? Number(minutes) : null }, problem: null }
+}
+
+/** What the boxes start with for filters already set. */
+export function filterText(filters: WatchFilters | null): FilterText | null {
+  return filters ? { words: filters.words.join(', '), longer: filters.longer_than === null ? '' : String(filters.longer_than) } : null
+}
+
+/** "a", "a or b", "a, b or c". */
+function orList(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
+}
+
+/** "Only titles with “trip” or “road trip”, longer than 10 minutes". */
+export function filterWords(filters: WatchFilters): string {
+  const minutes = filters.longer_than
+  const longer = minutes === null ? '' : `longer than ${minutes === 1 ? '1 minute' : `${minutes} minutes`}`
+  if (!filters.words.length) return `Only videos ${longer}`
+  const titles = `Only titles with ${orList(filters.words.map((w) => `“${w}”`))}`
+  return longer ? `${titles}, ${longer}` : titles
+}
+
+/** "Found 3 new 2 hours ago, 1 left out by the filters". */
+export function foundWords(found: { count: number; left_out?: number }, ago: string): string {
+  const left = found.left_out ?? 0
+  const words = `Found ${found.count} new ${ago}`
+  if (!left) return words
+  return left >= found.count ? `${words}, all left out by the filters` : `${words}, ${left} left out by the filters`
 }

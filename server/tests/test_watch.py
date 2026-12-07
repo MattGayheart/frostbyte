@@ -31,6 +31,7 @@ class Site:
         self.asked_newest: list[int | None] = []
         self.upcoming: set[str] = set()
         self.kind = "playlist"
+        self.durations: dict[str, float | None] = {}  # 60 seconds for any other
 
     @staticmethod
     def url(title: str) -> str:
@@ -53,7 +54,7 @@ class Site:
                     "index": i,
                     "title": t,
                     "channel": None,
-                    "duration": 60,
+                    "duration": self.durations.get(t, 60),
                     "url": self.url(t),
                     "available": True,
                     "upcoming": t in self.upcoming,
@@ -611,3 +612,86 @@ def test_adding_by_link_through_the_api(place: str):
     assert again.status_code == 409
     assert client.post("/api/watches/preview", json={"url": "nope"}).status_code == 422
     assert queue.snapshot() == []
+
+
+def test_filters_keep_only_some_new_videos(place: str, sent: list):
+    site, clock = Site(["Coastline"]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site, filters={"words": [" Trip ", "road trip", "", "TRIP"], "longer_than": 5}))
+    assert added["filters"] == {"words": ["Trip", "road trip"], "longer_than": 5}
+
+    site.titles += ["Desert Trip", "Short trip", "Tripod review", "Forest walk", "Mystery trip"]
+    site.durations.update({"Desert Trip": 20 * 60, "Short trip": 5 * 60, "Tripod review": 30 * 60, "Mystery trip": None})
+    site.details[site.url("Mystery trip")] = {"title": "Mystery trip", "duration": 12 * 60}
+    watcher.check(added["id"])
+    # "Tripod" does not have the word "trip"; 5 minutes is not longer than 5 minutes; a length
+    # the list leaves out is looked up.
+    assert [j["title"] for j in queue.snapshot()] == ["Desert Trip", "Mystery trip"]
+    assert sent == [("New from Road Trips", "2 new videos: Desert Trip and Mystery trip. They are downloading.")]
+    assert watcher.get(added["id"])["last_new"] == {"count": 5, "at": clock.now, "left_out": 3}
+
+    # Left out counts as seen: the next check finds nothing new.
+    watcher.check(added["id"])
+    assert len(queue.snapshot()) == 2
+
+
+def test_videos_the_filters_all_leave_out_are_not_told_about(place: str, sent: list):
+    site, clock = Site([]), Clock()
+    watcher, queue = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site, mode="tell", filters={"words": [], "longer_than": 10}))
+    site.titles += ["Clip", "Teaser"]
+    site.durations["Teaser"] = None  # and its details cannot be read: kept rather than missed
+    watcher.check(added["id"])
+    after = watcher.get(added["id"])
+    assert [v["title"] for v in after["waiting"]] == ["Teaser"]
+    assert after["last_new"] == {"count": 2, "at": clock.now, "left_out": 1}
+
+    site.titles.append("Another clip")
+    sent.clear()
+    watcher.check(added["id"])
+    assert sent == []
+    assert watcher.get(added["id"])["last_new"] == {"count": 1, "at": clock.now, "left_out": 1}
+    assert queue.snapshot() == []
+
+
+def test_edit_changes_and_takes_away_the_filters(place: str, sent: list):
+    site, clock = Site([]), Clock()
+    watcher, _ = make_watcher(site, clock, sent)
+    added = watcher.add(new_watch(place, site))
+    assert added["filters"] is None
+    changed = watcher.change(added["id"], watch.WatchChange(filters={"words": ["live"]}))
+    assert changed["filters"] == {"words": ["live"], "longer_than": None}
+    assert watcher.change(added["id"], watch.WatchChange(title="Trips"))["filters"] == changed["filters"]  # left out: kept
+    assert watcher.change(added["id"], watch.WatchChange(filters={"words": ["  "]}))["filters"] is None
+    with pytest.raises(watch.WatchProblem):
+        watcher.change(added["id"], watch.WatchChange(filters={"words": ["x" * 101]}))
+
+
+@pytest.mark.parametrize(
+    ("filters", "title", "seconds", "kept"),
+    [
+        ({"words": ["4K"]}, "Harbor at night [4k]", 60, True),
+        ({"words": ["#shorts"]}, "Gulls #Shorts", 60, True),
+        ({"words": ["part 2"]}, "Lighthouse, Part 2", 60, True),
+        ({"words": ["part 2"]}, "Lighthouse, Part 21", 60, False),
+        ({"longer_than": 1}, "Any", 61, True),
+        ({"longer_than": 1}, "Any", 60, False),
+    ],
+)
+def test_what_the_filters_keep(filters: dict, title: str, seconds: float, kept: bool):
+    found = watch.Filters(**filters)
+    assert (watch.keeps_title(found, title) and watch.keeps_length(found, seconds)) is kept
+
+
+def test_filters_through_the_api(place: str):
+    site = Site([])
+    queue = jobs.Queue(autostart=False)
+    watcher = watch.Watcher(queue, notify.Notifier(enabled=lambda: True), look_up=site.look_up, details=site.look_up_details)
+    client = TestClient(create_app(queue=queue, watcher=watcher), base_url="http://localhost")
+    body = new_watch(place, site).model_dump()
+    made = client.post("/api/watches", json={**body, "filters": {"words": ["trip"], "longer_than": 10}})
+    assert made.json()["filters"] == {"words": ["trip"], "longer_than": 10}
+    path = f"/api/watches/{made.json()['id']}"
+    assert client.put(path, json={"filters": {"longer_than": 0}}).status_code == 422
+    assert client.put(path, json={"filters": {"words": ["y" * 101]}}).status_code == 422
+    assert client.put(path, json={"filters": {"words": [], "longer_than": None}}).json()["filters"] is None

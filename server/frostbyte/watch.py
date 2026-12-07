@@ -10,6 +10,10 @@ A YouTube channel's Videos tab lists the newest first, so only its newest
 videos are listed, however many thousands it has: what is new is what sits
 above the newest video seen before. Other lists are read in full each time.
 
+A watch can keep to some of its new videos (Filters): titles with one of some
+words in them, or videos longer than some minutes. The others count as seen and
+are left out: not downloaded, not kept on the Watching page, not told about.
+
 What happens to new videos is chosen per watch:
 
 * "download": they go on the Downloads list with the choices from steps 1 to 4,
@@ -60,6 +64,8 @@ MOST_AT_ONCE = 50
 # How many of a channel's newest videos each check lists. More new videos than
 # this between two checks is more than a channel posts.
 NEWEST = 30
+MAX_FILTER_WORDS = 20
+LONGEST_FILTER = 24 * 60  # minutes
 
 Unit = Literal["minutes", "hours", "days", "weeks", "months", "years"]
 Mode = Literal["download", "tell"]
@@ -72,6 +78,40 @@ class Every(BaseModel):
     @property
     def seconds(self) -> int:
         return self.count * UNITS[self.unit]
+
+
+class Filters(BaseModel):
+    """Which new videos a watch keeps. Empty: all of them."""
+
+    # A new video is kept when its title has any of these, as a whole word or
+    # phrase, in any case. None: any title.
+    words: list[str] = Field(default_factory=list, max_length=MAX_FILTER_WORDS)
+    # A new video is kept when it is longer than this many minutes. None: any length.
+    longer_than: int | None = Field(default=None, ge=1, le=LONGEST_FILTER)
+
+    def tidy(self) -> Filters | None:
+        """The same filters with blank and repeated words taken out, or None when nothing is left to filter by."""
+        # The same word in another case is the same word, since case is not looked at.
+        words: dict[str, str] = {}
+        for word in self.words:
+            words.setdefault(word.strip().casefold(), word.strip())
+        words.pop("", None)
+        if any(len(w) > 100 for w in words.values()):
+            raise WatchProblem("Keep each word or phrase to 100 letters.")
+        if not words and self.longer_than is None:
+            return None
+        return Filters(words=list(words.values()), longer_than=self.longer_than)
+
+
+def keeps_title(filters: Filters, title: str) -> bool:
+    if not filters.words:
+        return True
+    return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", title, re.IGNORECASE) for w in filters.words)
+
+
+def keeps_length(filters: Filters, seconds: float | None) -> bool:
+    """A video whose length cannot be told is kept, rather than missed."""
+    return filters.longer_than is None or seconds is None or seconds > filters.longer_than * 60
 
 
 class Setup(BaseModel):
@@ -102,6 +142,7 @@ class NewWatch(BaseModel):
     # The person was told this is already watched and chose to watch it again,
     # with other choices, say: once as video and once as audio.
     again: bool = False
+    filters: Filters | None = None
 
 
 class LinkWatch(BaseModel):
@@ -123,6 +164,7 @@ class LinkWatch(BaseModel):
     sound: Literal["mp3", "m4a", "opus", "flac"] = "mp3"
     place: str | None = Field(default=None, max_length=40)
     again: bool = False
+    filters: Filters | None = None
 
 
 class WatchChange(BaseModel):
@@ -139,6 +181,8 @@ class WatchChange(BaseModel):
     quality: Literal["best", "1080", "720", "480"] | None = None
     container: Literal["mp4", "mkv", "webm"] | None = None
     sound: Literal["mp3", "m4a", "opus", "flac"] | None = None
+    # Empty filters take them away.
+    filters: Filters | None = None
 
 
 class JustALink(BaseModel):
@@ -350,6 +394,7 @@ class Watcher:
             "last_new": watch.get("last_new"),
             "what": what,
             "place": place_name,
+            "filters": watch.get("filters"),
             # For Edit: what new videos become, and the save location's id.
             "choices": {
                 "kind": setup.kind,
@@ -427,6 +472,7 @@ class Watcher:
                 playlist_size=len(found.get("entries") or []),
                 setup=link_setup(new),
                 again=new.again,
+                filters=new.filters,
             ),
             start=new.start,
         )
@@ -444,6 +490,7 @@ class Watcher:
         except memory.MemoryProblem as failure:
             raise WatchProblem(failure.message) from failure
         setup = new.setup.model_copy(update={"place": place_id})
+        filters = new.filters.tidy() if new.filters else None
         now = self._clock()
         with self._lock:
             if len(self._watches) >= MAX_WATCHES:
@@ -469,6 +516,7 @@ class Watcher:
                 "problem": None,
                 "waiting": [],
                 "last_new": None,
+                "filters": filters.model_dump() if filters else None,
             }
             _to_videos_tab(watch)
             self._watches.append(watch)
@@ -493,6 +541,7 @@ class Watcher:
                 raise WatchProblem(failure.message) from failure
         if change.title is not None and not change.title.strip():
             raise WatchProblem("Type a name for it.")
+        filters = change.filters.tidy() if change.filters else None
         with self._lock:
             watch = self._find(watch_id)
             if watch is None:
@@ -526,6 +575,8 @@ class Watcher:
                     watch["next_check"] = (watch.get("last_checked") or self._clock()) + every.seconds
             if change.mode is not None:
                 watch["mode"] = change.mode
+            if change.filters is not None:
+                watch["filters"] = filters.model_dump() if filters else None
             if change.paused is not None:
                 watch["paused"] = change.paused
                 if not change.paused and (watch.get("next_check") or 0) < self._clock():
@@ -697,11 +748,14 @@ class Watcher:
             if found.get("channel"):
                 watch["channel"] = found["channel"]
             snapshot = dict(watch)
+        found_new = len(new)
+        new = self._filtered(snapshot, new)
+        left_out = found_new - len(new)
         videos = [
             {"url": e["url"], "title": e["title"], "index": e["index"], "channel": e.get("channel")} for e in new
         ]
         if not videos:
-            self._checked(watch_id)
+            self._checked(watch_id, new=found_new, left_out=left_out)
             return
 
         title = notify.names([snapshot["title"]])
@@ -710,17 +764,40 @@ class Watcher:
         listed = notify.names([v["title"] for v in videos])
         if snapshot["mode"] == "download" and many <= MOST_AT_ONCE:
             added, kept, problem = self._download(snapshot, videos)
-            self._checked(watch_id, waiting=kept, problem=_problem(problem, bool(added)) if problem else None, new=many)
+            self._checked(
+                watch_id, waiting=kept, problem=_problem(problem, bool(added)) if problem else None, new=found_new, left_out=left_out
+            )
             if added:
                 verb = "is" if len(added) == 1 else "are"
                 self._notifier.send(f"New from {title}", f"{what}: {listed}. {'It' if len(added) == 1 else 'They'} {verb} downloading.")
             else:
                 self._notifier.send(f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.")
             return
-        self._checked(watch_id, waiting=videos, new=many)
+        self._checked(watch_id, waiting=videos, new=found_new, left_out=left_out)
         self._notifier.send(f"New from {title}", f"{what}: {listed}. Open FrostByte to download {'it' if many == 1 else 'them'}.")
 
-    def _checked(self, watch_id: str, problem: dict | None = None, waiting: list[dict] | None = None, new: int = 0) -> None:
+    def _filtered(self, watch: dict, new: list[dict]) -> list[dict]:
+        """The new videos the watch's filters keep. A length the list does not give is looked up."""
+        if not watch.get("filters"):
+            return new
+        filters = Filters(**watch["filters"])
+        kept = []
+        for entry in new:
+            if not keeps_title(filters, entry["title"]):
+                continue
+            seconds = entry.get("duration")
+            if filters.longer_than is not None and seconds is None:
+                try:
+                    seconds = self._details(entry["url"]).get("duration")
+                except ytdlp.LinkProblem:
+                    seconds = None
+            if keeps_length(filters, seconds):
+                kept.append(entry)
+        return kept
+
+    def _checked(
+        self, watch_id: str, problem: dict | None = None, waiting: list[dict] | None = None, new: int = 0, left_out: int = 0
+    ) -> None:
         now = self._clock()
         with self._lock:
             self._checking.discard(watch_id)
@@ -741,7 +818,8 @@ class Watcher:
                 have = {v["url"] for v in watch.get("waiting", [])}
                 watch["waiting"] = [*watch.get("waiting", []), *(v for v in waiting if v["url"] not in have)][-MAX_WAITING:]
             if new:
-                watch["last_new"] = {"count": new, "at": now}
+                # How many were new, and how many of them the filters left out.
+                watch["last_new"] = {"count": new, "at": now, **({"left_out": left_out} if left_out else {})}
             self._save()
 
     def _download(self, watch: dict, videos: list[dict]) -> tuple[list[dict], list[dict], str | None]:

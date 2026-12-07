@@ -15,7 +15,7 @@ interface UpdateNoticeProps {
 export function UpdateNotice({ health, onChanged }: UpdateNoticeProps) {
   const [hidden, setHidden] = useState<string | null>(null)
   const update = health.app.update
-  if (!health.here || !update || update.dismissed || hidden === update.version) return null
+  if (!(health.here || health.server) || !update || update.dismissed || hidden === update.version) return null
 
   function notNow() {
     if (!update) return
@@ -34,7 +34,9 @@ export function UpdateNotice({ health, onChanged }: UpdateNoticeProps) {
           FrostByte {update.version} is out
         </div>
         <div className="alert-todo">
-          {health.app.packaged
+          {health.server
+            ? `You have ${health.app.version}. Where FrostByte runs, get the new image and start it again, such as with docker compose pull, then docker compose up -d. Your settings, save locations and helper tools are kept in its data folder.`
+            : health.app.packaged
             ? `You have ${health.app.version}. Download the new one, quit FrostByte from its icon, then put the new folder (on a Mac, the new FrostByte.app) in place of this one. Your settings, save locations and helper tools stay as they are.`
             : `You have ${health.app.version}. Get the newest code, then start FrostByte again.`}
         </div>

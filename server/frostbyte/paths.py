@@ -19,6 +19,30 @@ APP_NAME = "FrostByte"
 DATA_DIR_ENV = "FROSTBYTE_DATA_DIR"
 # Set this to serve the web screens from a different folder.
 WEB_DIR_ENV = "FROSTBYTE_WEB_DIR"
+# Set to 1 when FrostByte runs as a server with no screen of its own, such as in
+# its Docker image on a home server or NAS. See server_mode().
+SERVER_ENV = "FROSTBYTE_SERVER"
+# The name Settings shows for where files are saved, such as "the NAS".
+NAME_ENV = "FROSTBYTE_NAME"
+# Where files go until save locations are added, such as /downloads in Docker.
+DOWNLOADS_ENV = "FROSTBYTE_DOWNLOADS"
+# More names FrostByte answers to, split by commas, such as nas.local; "*" for any.
+HOSTS_ENV = "FROSTBYTE_HOSTS"
+
+
+def server_mode() -> bool:
+    """True when FrostByte runs as a server, with nobody at the computer it runs on.
+
+    Every device on the network can then open it (keep others out with the PIN),
+    and every device that got in may change its settings. Opening files and
+    folders on the computer itself, the icon next to the clock, notifications and
+    starting with the computer are left out, since nobody would see them.
+    """
+    return os.environ.get(SERVER_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def extra_hosts() -> list[str]:
+    return [h.strip().lower() for h in os.environ.get(HOSTS_ENV, "").split(",") if h.strip()]
 
 
 def data_dir() -> Path:
@@ -61,6 +85,9 @@ def web_dir() -> Path:
 
 def computer_name() -> str:
     """The name of this computer, shown in Settings as where the save locations are."""
+    named = os.environ.get(NAME_ENV, "").strip()
+    if named:
+        return named
     try:
         name = socket.gethostname().split(".")[0]
     except OSError:
@@ -69,5 +96,8 @@ def computer_name() -> str:
 
 
 def default_save_folder() -> Path:
-    """Where files go until the user adds their own save locations (a later stage)."""
+    """Where files go until the user adds their own save locations."""
+    override = os.environ.get(DOWNLOADS_ENV)
+    if override:
+        return Path(override).expanduser()
     return Path.home() / "Downloads"

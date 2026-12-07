@@ -1,0 +1,11 @@
+# Only the web screens and the server go into the image.
+**
+!web/
+!server/
+web/node_modules
+web/dist
+server/.venv
+server/tests
+**/__pycache__
+**/.pytest_cache
+**/*.tsbuildinfo

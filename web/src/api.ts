@@ -53,6 +53,16 @@ export interface Health {
   saving_to: { computer: string; name: string; folder: string }
   /** True when this page is open on the computer FrostByte runs on. */
   here: boolean
+  /**
+   * True when FrostByte runs as a server with nobody at it, such as in Docker on
+   * a NAS: every device that got in may change its settings, and nothing opens on it.
+   */
+  server?: boolean
+}
+
+/** Whether this device may change FrostByte's settings: the computer itself, or any device when it runs as a server. */
+export function inCharge(health: Health): boolean {
+  return health.here || !!health.server
 }
 
 /** Sent when the server asks this device for the PIN, for instance after the PIN was changed. */
@@ -815,6 +825,8 @@ export interface NetworkState {
   pin_set: boolean
   /** True on the computer itself, the only place these can be changed. */
   local: boolean
+  /** FrostByte runs as a server: devices on the network can always open it, and any of them may change this. */
+  server?: boolean
   addresses: NetworkAddress[]
 }
 
@@ -835,6 +847,8 @@ export interface DataReport {
   places: number
   /** True when phones are let in or a PIN is set. */
   phones: boolean
+  /** FrostByte runs as a server, where devices are always let in and only the PIN can be cleared. */
+  server?: boolean
   /** The log's size, in bytes. */
   log: number
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   getNotifications,
   getSettings,
+  inCharge,
   isBusy,
   quitFrostByte,
   saveSettings,
@@ -41,6 +42,8 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
   const [phonesCleared, setPhonesCleared] = useState(0)
   // Clearing the last settings also turns browser sign-in off.
   const [settingsCleared, setSettingsCleared] = useState(0)
+  // Running as a server, such as in Docker on a NAS (see api.ts, Health.server).
+  const server = !!health?.server
 
   function cleared(items: DataKind[]) {
     if (items.some((item) => item === 'settings' || item === 'places')) void memory.reload()
@@ -57,7 +60,12 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
           Done
         </button>
       </div>
-      <SaveLocations memory={memory} computer={health ? health.saving_to.computer : null} here={health?.here ?? false} />
+      <SaveLocations
+        memory={memory}
+        computer={health ? health.saving_to.computer : null}
+        here={health?.here ?? false}
+        canBrowse={!!health && inCharge(health)}
+      />
       <div className="setting-group">
         <h3 className="panel-label">Appearance</h3>
         <div className="choices" role="group" aria-label="Appearance">
@@ -75,11 +83,12 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
           ))}
         </div>
       </div>
-      <SigninSetting key={settingsCleared} here={health?.here ?? false} />
+      {/* A server has no browsers to sign in through, and its port is set where it is started. */}
+      {!server && <SigninSetting key={settingsCleared} here={health?.here ?? false} />}
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
-      <PortSetting />
-      {health && <DownloadsAtOnce here={health.here} />}
-      {health && <SpeedLimit here={health.here} />}
+      {!server && <PortSetting />}
+      {health && <DownloadsAtOnce here={inCharge(health)} />}
+      {health && <SpeedLimit here={inCharge(health)} />}
       {health && (
         <section className="setting-group" aria-labelledby="finishing-title">
           <h3 id="finishing-title" className="panel-label">
@@ -90,16 +99,17 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
             setting="one_step_finish"
             title="Finish files in one step"
             sub="Adds the details, chapters, subtitles and cover in one go instead of copying the file once for each, so big videos finish about twice as fast. If a finished file ever looks wrong, turn this off to let yt-dlp add them one at a time."
-            here={health.here}
+            here={inCharge(health)}
           />
         </section>
       )}
-      {health && <StartSetting here={health.here} />}
-      {health && <NotificationsSetting here={health.here} />}
+      {/* Nobody sits at a server to see its notifications, and it is started where it runs. */}
+      {health && !server && <StartSetting here={health.here} />}
+      {health && !server && <NotificationsSetting here={health.here} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
       {health && <HelperTools health={health} onUpdate={onUpdate} onChanged={onHealthChanged} />}
       <ClearData onCleared={cleared} />
-      {health?.here && <QuitSetting />}
+      {health?.here && !server && <QuitSetting />}
     </section>
   )
 }
@@ -280,7 +290,7 @@ function HelperTools({
         setting="auto_update_tools"
         title="Keep helper tools up to date"
         sub="FrostByte looks once a day and fetches newer ones while nothing is downloading."
-        here={health.here}
+        here={inCharge(health)}
         onChanged={() => {
           // The server looks at once; ask again shortly to see an update it starts.
           onChanged()
@@ -343,7 +353,7 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
         setting="check_updates"
         title="Tell me when a new FrostByte is out"
         sub={`FrostByte looks once a day. You have ${health.app.version}.`}
-        here={health.here}
+        here={inCharge(health)}
         onChanged={onChanged}
         extra={(on) =>
           on &&

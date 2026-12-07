@@ -114,6 +114,8 @@ export function PhoneAccess({ computer }: { computer: string | null }) {
     )
   }
 
+  if (state.server) return <ServerAccess state={state} busy={busy} problem={problem} onChange={change} />
+
   const address = state.addresses[Math.min(shown, state.addresses.length - 1)]
   // On the phone itself, the address it opened FrostByte with is the one to share to.
   const shareBase = state.local ? address?.url : window.location.origin
@@ -436,6 +438,45 @@ function ByHand({ wall, onWall, network = false }: { wall: FirewallState | null;
         </p>
       )}
     </div>
+  )
+}
+
+interface ServerAccessProps {
+  state: NetworkState
+  busy: boolean
+  problem: string | null
+  onChange: (what: { pin: string | null }) => Promise<boolean>
+}
+
+/**
+ * "Phones and tablets" when FrostByte runs as a server, such as in Docker on a
+ * NAS: every device on the network can open it, so there is no switch. The PIN
+ * keeps other people out, and any device that got in may change it.
+ */
+function ServerAccess({ state, busy, problem, onChange }: ServerAccessProps) {
+  return (
+    <section className="phones setting-group" aria-labelledby="phones-title">
+      <h3 id="phones-title" className="panel-label">
+        Phones and tablets
+      </h3>
+      <p className="note">
+        FrostByte runs as a server here, so every phone, tablet and computer on your network can open it at{' '}
+        <strong>{window.location.origin}</strong>. Any of them can change its settings.
+      </p>
+      {!state.pin_set && <p className="note tone-warn">Set a PIN to keep other people on your network out.</p>}
+      <PinSetting state={state} busy={busy} onChange={onChange} />
+      <p className="note">
+        Only use this on a network you trust, such as your home Wi-Fi. Never forward a port to FrostByte on your router. To
+        reach it from outside the house, use Tailscale.
+      </p>
+      <HomeScreenTip local={false} />
+      <ShareTip base={window.location.origin} />
+      {problem && (
+        <p className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
   )
 }
 

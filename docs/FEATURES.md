@@ -192,6 +192,14 @@ The first part of the Settings panel.
 - **Add a save location** opens a short form (it stays folded away until then, so Settings stays short). Type a name and a folder path, or press **Browse…** to pick the folder: it starts at the path typed so far (or the home folder), with the usual folders (Desktop, Documents, Downloads, Music, Videos) and the drives to jump to, Up, and each folder's subfolders (hidden and system folders are left out). **Use this folder** fills in the path, and the name too when it is empty. Browse… is only on the computer itself, so nobody on the Wi-Fi can look through its folders. Missing names, duplicate names and paths that are not full folder paths are rejected with a clear message.
 - A folder that does not exist yet is created on the first download.
 
+## On a home server or NAS
+
+- **A Docker image** (`ghcr.io/mattgayheart/frostbyte`, for x64 and 64-bit ARM), so FrostByte runs all the time and checks watched channels while the computer is off. Settings and helper tools live in `/data`, and files are saved to `/downloads` until other save locations are added. How to run it is in docs/DOCKER.md.
+- It runs as a **server**: every device on the network can open it, with no switch to turn on, and any device that got in may change its settings. A **PIN** keeps other people out, and Settings suggests one until it is set. **Browse…** lists the folders inside the container.
+- Left out, since nobody sits at a server: Show in folder (Open plays or keeps a file through its link, as on a phone), the icon, notifications, Start with Windows, Quit, Sign in through your browser and Port. **Phones and tablets** shows the address in use, the PIN, and the home screen and Share tips.
+- It answers to its IP address and turns away other names, so other websites cannot reach it; `FROSTBYTE_HOSTS` adds names such as `nas.local`. `FROSTBYTE_NAME` names it in Settings ("the server" at first), and `TZ` sets the time zone watches keep to.
+- A newer FrostByte shows at the top of the page on any device, with how to get the new image.
+
 ## On a phone
 
 - Everything works at phone width with comfortable touch targets.

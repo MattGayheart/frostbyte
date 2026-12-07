@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import browsers, errors, lookup, store, tools
+from . import browsers, errors, lookup, media, store, tools
 
 if TYPE_CHECKING:
     from .plan import Checked, DownloadPlan
@@ -278,7 +279,7 @@ def download_command(
 
     extras = plan.extras
     if extras.details:
-        command += ["--embed-metadata", "--no-embed-info-json"]
+        command += ["--embed-metadata", "--no-embed-info-json", *tag_options(item)]
     if extras.cover:
         command += ["--embed-thumbnail"]
     if extras.subtitles:
@@ -292,6 +293,21 @@ def download_command(
     command += ["-P", str(item.save_root), "-o", _output_template(item.target, item.save_root)]
     command += ["--", item.url]
     return command
+
+
+def tag_options(item: Checked) -> list[str]:
+    """The approved tags, written by yt-dlp's own details step ("Metadata").
+
+    yt-dlp puts these after the details it writes itself, and ffmpeg keeps the
+    last value given for each tag, so the approved ones win. That saves copying
+    the whole file once more just for the tags. A video split into chapters gets
+    its tags as each chapter is cut instead.
+    """
+    tags = media.tag_arguments(item.tags)
+    if not tags or item.chapters:
+        return []
+    # yt-dlp splits what follows the colon the way a Unix shell would.
+    return ["--ppa", "Metadata+ffmpeg_o:" + shlex.join(tags)]
 
 
 def readable_command(command: list[str]) -> str:

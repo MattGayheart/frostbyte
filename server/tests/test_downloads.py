@@ -833,7 +833,7 @@ def test_a_failed_split_says_so_and_can_be_retried(tmp_path: Path, fake_download
     assert not folder.exists() or not any(folder.iterdir())  # no half-written files left behind
 
 
-def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path, fake_downloads, monkeypatch):
+def test_a_single_file_gets_its_tags_from_yt_dlp_with_the_other_details(tmp_path: Path, fake_downloads, monkeypatch):
     from frostbyte import media
 
     make_program(tools.app_path(tools.FFMPEG))
@@ -847,17 +847,40 @@ def test_a_single_file_gets_its_tags_written_when_details_are_on(tmp_path: Path,
     queue.add(*plans.check(plan, tmp_path))
     queue.run_one(queue._jobs[0])
     assert queue.snapshot()[0]["state"] == "done"
-    assert "artist=Blender" in ffmpeg.commands[0]
-    assert saved_file.read_bytes() == b"part"  # rewritten in place
+    # yt-dlp's details step writes them, so the file is not copied again for the tags.
+    command = FakeDownload.commands[-1]
+    assert option(command, "--ppa") == "Metadata+ffmpeg_o:-metadata title=Sintel -metadata artist=Blender -metadata date=2010"
+    assert command.index("--ppa") > command.index("--embed-metadata")
+    assert ffmpeg.commands == []
+    assert saved_file.read_bytes() == b"video"
 
-    # With "Details inside the file" off, the file is left as yt-dlp saved it.
-    ffmpeg.commands.clear()
+    # With "Details inside the file" off, no tags are written at all.
     plan = make_plan(extras={"details": False})
     plan.items[0].tags = plans.Tags(title="Sintel")
     plan.items[0].replace = True  # Sintel.mp4 is there now
     queue.add(*plans.check(plan, tmp_path))
     queue.run_one(queue._jobs[1])
+    assert "--ppa" not in FakeDownload.commands[-1]
     assert ffmpeg.commands == []
+
+
+def test_tags_reach_yt_dlp_exactly_as_typed(tmp_path: Path):
+    import shlex
+
+    from frostbyte import media
+
+    tags = {"title": "It's \"Low\" Tide; $HOME", "artist": "Mara", "description": "Line one\nLine two", "comment": ""}
+    item = plans.Checked(url=VIDEO, title="Low Tide", target=tmp_path / "Low Tide", save_root=tmp_path, tags=tags)
+    name, args = ytdlp.tag_options(item)[1].split(":", 1)
+    assert name == "Metadata+ffmpeg_o"
+    # yt-dlp reads the arguments with shlex.split, so they come back unchanged.
+    assert shlex.split(args) == media.tag_arguments(tags)
+
+    # A video split into chapters gets its tags as each chapter is cut instead.
+    chapter = plans.CheckedChapter(0, 30, tmp_path / "01 - Low Tide", {"title": "Low Tide"})
+    split = plans.Checked(url=VIDEO, title="Low Tide", target=tmp_path / "source", save_root=tmp_path, tags=tags, chapters=(chapter,))
+    assert ytdlp.tag_options(split) == []
+    assert ytdlp.tag_options(plans.Checked(url=VIDEO, title="x", target=tmp_path / "x", save_root=tmp_path)) == []
 
 
 # --- Queue control ----------------------------------------------------------

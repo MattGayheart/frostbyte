@@ -470,7 +470,9 @@ class Queue:
         work = root / WORK_FOLDER / job.id
         # A split video downloads whole to the work folder, then is cut into its files.
         target = work / "source" if job.chapters else Path(job.target)
-        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root, replace=job.replace)
+        # A single file's tags go to yt-dlp, which writes them with the other details.
+        tags = job.tags if plan.extras.details and not job.chapters else None
+        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root, tags=tags, replace=job.replace)
         found = tools.find(tools.YTDLP)
         if found is None:
             self._finish(job, None, errors.NO_YTDLP)
@@ -565,16 +567,15 @@ class Queue:
             self._changed()
 
     def _after_download(self, job: Job, saved: Path, plan: plans.DownloadPlan, ffmpeg: Path | None) -> list[Path]:
-        """Split into chapters and write the approved tags. Returns the saved files."""
-        write_tags = plan.extras.details
-        if not job.chapters and not (write_tags and job.tags):
+        """Split into chapters, each with its approved tags. Returns the saved files.
+
+        A single file is already done: yt-dlp wrote its tags with the other details.
+        """
+        if not job.chapters:
             return [saved]
         if ffmpeg is None:
             raise media.MediaProblem("FrostByte needs ffmpeg to finish this file", ["ERROR: ffmpeg not found"])
-        if not job.chapters:
-            self._step(job, "Tags")
-            media.retag(ffmpeg, saved, job.tags)
-            return [saved]
+        write_tags = plan.extras.details
         parts = [
             media.Part(c["start"], c["end"], Path(c["target"]), c["tags"] if write_tags else None) for c in job.chapters
         ]

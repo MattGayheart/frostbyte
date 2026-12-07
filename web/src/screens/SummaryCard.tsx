@@ -84,6 +84,7 @@ export function useDownload(
   const allSkipped = files > 0 && plan !== null && plan.items.length === 0
   const unit = prepared ? fileCount(sending, prepared.context.kind, prepared.layout.split) : ''
   const choose = checks.unresolved
+  const partProblem = prepared?.partProblem ?? null
 
   async function start() {
     if (!plan || plan.items.length === 0) return
@@ -121,7 +122,9 @@ export function useDownload(
     ? [`Pick at least one ${item.one}`, `Pick a ${item.one}`]
     : reading
       ? [`Reading the ${item.many}… ${reading.done} of ${reading.of}`, 'Reading…']
-      : clashing
+      : partProblem
+        ? [partProblem, 'Fix the times']
+        : clashing
         ? [clashTitle(clashCount), 'Names clash']
         : choose > 0
           ? [`Choose what to do with ${choose === 1 ? 'the file' : `${choose} files`} already there`, 'Choose first']
@@ -135,7 +138,7 @@ export function useDownload(
 
   return {
     start: () => void start(),
-    disabled: nothing || reading !== null || clashing || choose > 0 || allSkipped || starting || sent,
+    disabled: nothing || reading !== null || partProblem !== null || clashing || choose > 0 || allSkipped || starting || sent,
     label,
     shortLabel,
     status,

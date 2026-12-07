@@ -143,9 +143,9 @@ describe('sizeScale', () => {
 })
 
 describe('fitChoice', () => {
-  it('keeps choices the new link offers and clears the exact format', () => {
-    const next = fitChoice({ ...DEFAULT_CHOICE, quality: '720', exact: '137' }, MEDIA)
-    expect(next).toEqual({ ...DEFAULT_CHOICE, quality: '720', exact: null })
+  it('keeps choices the new link offers and clears the exact format and the part', () => {
+    const next = fitChoice({ ...DEFAULT_CHOICE, quality: '720', exact: '137', part: { from: '1:30', to: '' } }, MEDIA)
+    expect(next).toEqual({ ...DEFAULT_CHOICE, quality: '720', exact: null, part: null })
   })
 
   it('falls back where the new link does not offer a choice', () => {

@@ -270,6 +270,17 @@ def test_progress_reader_follows_a_video_with_no_codec():
     assert reader.feed("FBDL downloading|1024|2048|NA|NA|NA|NA|NA|srt") is False
 
 
+def test_progress_reader_counts_only_the_part_of_a_video_being_saved():
+    reader = ytdlp.ProgressReader()
+    reader.feed("FBSIZE 332243668|60|70|596.46")  # 10 seconds of a 596-second video
+    assert round(reader.progress.size) == round(332243668 * 10 / 596.46)
+    reader.feed("FBDL downloading|2785000|NA|NA|500000|NA|NA|NA|mp4")
+    assert round(reader.progress.percent) == 50
+    whole = ytdlp.ProgressReader()
+    whole.feed("FBSIZE 332243668|NA|NA|596.46")
+    assert whole.progress.size == 332243668
+
+
 def test_progress_reader_treats_steps_before_downloading_as_starting():
     reader = ytdlp.ProgressReader()
     assert reader.feed("FBPP started|SponsorBlock") is False
@@ -969,6 +980,45 @@ def test_one_step_adds_every_extra_in_one_copy_of_the_file(tmp_path: Path, fake_
     assert saved_file.read_bytes() == b"part"
     # The side files are in the file now, so they go, and nothing else is left.
     assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Sintel.mp4"]
+
+
+def test_part_of_a_video_is_all_that_is_fetched(tmp_path: Path, fake_downloads):
+    plan = make_plan(extras={"details": True, "chapters": True, "sponsors": True, "sponsor_segments": ["sponsor"]})
+    plan.items[0].part = plans.Part(start=90, end=245.5)
+    checked, items = plans.check(plan, tmp_path)
+    assert items[0].part == (90, 245.5)
+    # The site's chapters and sponsor segments are timed for the whole video.
+    assert not checked.extras.chapters and not checked.extras.sponsors and checked.extras.details
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    added = queue.add(checked, items)
+    assert added[0]["what"] == "Video · Best quality · MP4 · Part: 1:30 to 4:05.5"
+    queue.run_one(queue._jobs[0])
+    command = FakeDownload.commands[-1]
+    assert option(command, "--download-sections") == "*90-245.5"
+    assert "--sponsorblock-remove" not in command
+
+    # From a time to the end.
+    plan.items[0].part = plans.Part(start=3725)
+    plan.items[0].replace = True
+    queue.add(*plans.check(plan, tmp_path))
+    assert queue.snapshot()[1]["what"].endswith("Part: from 1:02:05 to the end")
+    queue.run_one(queue._jobs[1])
+    assert option(FakeDownload.commands[-1], "--download-sections") == "*3725-inf"
+    # The Downloads list remembers it when FrostByte starts again.
+    assert jobs.Queue(runner=FakeDownload, autostart=False)._jobs[1].part == [3725, None]
+
+
+def test_a_part_has_to_make_sense(tmp_path: Path):
+    plan = make_plan()
+    plan.items[0].part = plans.Part(start=60, end=30)
+    with pytest.raises(plans.PlanProblem, match="has to end after it starts"):
+        plans.check(plan, tmp_path)
+    with pytest.raises(ValueError):
+        plans.Part(start=-1)
+    album = album_plan()
+    album.items[0].part = plans.Part(start=0, end=30)
+    with pytest.raises(plans.PlanProblem, match="cannot be both split into chapters and saved only in part"):
+        plans.check(album, tmp_path)
 
 
 def test_a_speed_limit_is_shared_between_the_downloads_running_together(tmp_path: Path, fake_downloads):

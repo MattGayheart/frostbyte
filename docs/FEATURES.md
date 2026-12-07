@@ -40,6 +40,10 @@ One screen and a single Download button: paste a link, choose what to save (step
   - Picking a row uses that exact format. The cards and the list act as one choice: picking a row deselects the cards, and picking a card deselects the row.
   - If the list is hidden while a row is picked, the link says which exact format is in use.
   - An exact format belongs to one link, so it is never remembered for the next one.
+- **Only part of it** (one video, not a playlist): a switch, then From and To boxes taking times such as 1:30 or 1:02:03 (To shows the video's length as a hint). Empty From is the start; empty To, or a To at or past the end, is the end. Only that piece is downloaded (yt-dlp's `--download-sections`). It starts at the key frame just before From, so it can begin a few seconds early.
+  - Download waits, saying why, until the times work: a time that is not one, an end before the start, or a start past the end. The boxes only turn red once something is typed.
+  - Chapters, sponsor skipping and "One file per chapter" are off for a part, since the site times them for the whole video. Ready to go shows the part and its length, and the size is the part's share. The Downloads list names the part.
+  - Like an exact format, a part belongs to one link and is never remembered.
 
 ### Step 2: Add the extras
 

@@ -1023,6 +1023,51 @@ describe('extras, the summary and downloading', () => {
     expect(screen.queryByText('Added to the Downloads list.')).toBeNull()
   })
 
+  it('saves only part of a video, and waits for times that work', async () => {
+    const plans: DownloadPlan[] = []
+    serverAnswers(READY, {
+      onLookup: () => json(FOUND_VIDEO),
+      onDownload: (plan) => {
+        plans.push(plan)
+        return json({ added: [job({})] }, 202)
+      },
+    })
+    const user = await lookUpLink('https://www.youtube.com/watch?v=abc')
+    await screen.findByText('Found a video')
+    expect(screen.queryByLabelText('From')).toBeNull()
+    await user.click(switchFor('Only part of it'))
+    const from = screen.getByLabelText('From') as HTMLInputElement
+    const to = screen.getByLabelText('To') as HTMLInputElement
+    expect(to.placeholder).toBe('42:18')
+
+    // Nothing typed yet: Download waits, and says why, without calling the empty boxes wrong.
+    const waiting = 'Type where the part starts or ends, or switch "Only part of it" off.'
+    expect((screen.getByRole('button', { name: waiting }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(from.getAttribute('aria-invalid')).toBeNull()
+
+    await user.type(from, '1:30')
+    await user.type(to, '4:05')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(summaryValue('Part')).toBe('1:30 to 4:05 (2 min 35 s)')
+    expect(summaryValue('Size')).toBe(`About ${Math.round((3_100_000_000 * 155) / 2538 / 1e6)} MB`)
+    // The site's chapters and sponsor segments are timed for the whole video.
+    expect(screen.getAllByText('Not for part of a video: they are timed for the whole of it.')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'Download 1 file' }))
+    expect(await screen.findByText('Added to the Downloads list.')).toBeTruthy()
+    expect(plans[0].items[0].part).toEqual({ start: 90, end: 245 })
+    expect(plans[0].extras).toMatchObject({ chapters: false, sponsors: false })
+
+    await user.clear(to)
+    await user.type(to, '1:00')
+    expect(screen.getByRole('alert').textContent).toBe('The part has to end after it starts.')
+
+    // Switched off, the whole video is saved again.
+    await user.click(switchFor('Only part of it'))
+    expect(screen.queryByText('Part', { selector: 'dt' })).toBeNull()
+  })
+
   it('warns when files would get the same name, fixes it, and needs at least one video', async () => {
     const plans: DownloadPlan[] = []
     const read: string[] = []

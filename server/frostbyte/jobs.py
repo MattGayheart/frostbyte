@@ -79,6 +79,8 @@ class Job:
     tags: dict | None = None  # written into the file once it is saved
     # For a video split into chapters: start, end, target and tags of each file.
     chapters: list[dict] = field(default_factory=list)
+    # For part of a video: its start and end in seconds (no end: to the end).
+    part: list | None = None
     files: int = 0  # how many files were saved
     # Paused after a problem that a wait may fix: when it tries again, and how
     # many automatic tries it has had.
@@ -238,12 +240,13 @@ class Queue:
             Job(
                 id=uuid.uuid4().hex[:12],
                 title=item.title,
-                what=what,
+                what=f"{what} · {plans.part_words(item.part)}" if item.part else what,
                 url=item.url,
                 target=str(item.target),
                 save_root=str(item.save_root),
                 plan=settings,
                 tags=item.tags,
+                part=list(item.part) if item.part else None,
                 replace=item.replace,
                 estimate=item.size,
                 chapters=[
@@ -480,7 +483,10 @@ class Queue:
         target = work / "source" if job.chapters else Path(job.target)
         # A single file's tags go to yt-dlp, which writes them with the other details.
         tags = job.tags if plan.extras.details and not job.chapters else None
-        item = plans.Checked(url=job.url, title=job.title, target=target, save_root=root, tags=tags, replace=job.replace)
+        part = (job.part[0], job.part[1]) if job.part else None
+        item = plans.Checked(
+            url=job.url, title=job.title, target=target, save_root=root, tags=tags, part=part, replace=job.replace
+        )
         found = tools.find(tools.YTDLP)
         if found is None:
             self._finish(job, None, errors.NO_YTDLP)

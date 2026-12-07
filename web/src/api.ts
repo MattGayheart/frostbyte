@@ -127,6 +127,8 @@ export interface Settings {
   downloads_at_once: number
   /** Add a download's details, subtitles and cover in one copy of the file, not one copy each. */
   one_step_finish: boolean
+  /** The most all downloads together may use, in MB/s, or 0 for no limit. */
+  speed_limit: number
   /** Whether the FrostByte app starts with the computer. */
   start_with_computer: StartWithComputer
   /** The port FrostByte is answering on right now. */
@@ -174,6 +176,7 @@ export function saveSettings(change: {
   notifications?: boolean
   downloads_at_once?: number
   one_step_finish?: boolean
+  speed_limit?: number
   start_with_computer?: boolean
   /** "Not now" for this newer FrostByte. */
   dismiss_update?: string

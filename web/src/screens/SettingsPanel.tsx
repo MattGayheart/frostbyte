@@ -79,6 +79,7 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <DownloadsAtOnce here={health.here} />}
+      {health && <SpeedLimit here={health.here} />}
       {health && (
         <section className="setting-group" aria-labelledby="finishing-title">
           <h3 id="finishing-title" className="panel-label">
@@ -574,6 +575,99 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
       {!here && <p className="note">Change this on the computer running FrostByte.</p>}
       {problem && (
         <p id="at-once-problem" className="field-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+    </form>
+  )
+}
+
+/**
+ * "Speed limit": the most all downloads together may use, in MB/s, so they do
+ * not slow down everything else on the internet. 0 is no limit.
+ */
+function SpeedLimit({ here }: { here: boolean }) {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((answer) => {
+        if (!alive) return
+        setSettings(answer)
+        setDraft(String(answer.speed_limit))
+      })
+      .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setMessage(null)
+    setProblem(null)
+    const text = draft.trim()
+    if (!/^\d+(\.\d+)?$/.test(text)) {
+      setProblem('Type a speed in MB/s, such as 5 or 2.5, or 0 for no limit.')
+      return
+    }
+    setSaving(true)
+    try {
+      const answer = await saveSettings({ speed_limit: Number(text) })
+      setSettings(answer)
+      setDraft(String(answer.speed_limit))
+      setMessage(answer.speed_limit > 0 ? `Saved. Downloads use at most ${answer.speed_limit} MB/s together.` : 'Saved. No speed limit.')
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const unchanged = settings !== null && draft.trim() !== '' && Number(draft.trim()) === settings.speed_limit
+  return (
+    <form className="field-form setting-group" onSubmit={save} noValidate>
+      <label className="panel-label" htmlFor="speed-limit">
+        Speed limit (MB/s)
+      </label>
+      <p className="note">
+        The most all downloads together may use, so they do not slow down everything else on your internet. It is shared between the
+        downloads running at the same time, and counts for downloads that start after you save it. 0 is no limit.
+      </p>
+      <div className="field-row">
+        <input
+          id="speed-limit"
+          className="field field-short"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={draft}
+          disabled={!settings || !here}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? 'speed-limit-problem' : undefined}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setMessage(null)
+            setProblem(null)
+          }}
+        />
+        <button type="submit" className="button button-secondary" disabled={!settings || !here || saving || unchanged}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      {!here && <p className="note">Change this on the computer running FrostByte.</p>}
+      {problem && (
+        <p id="speed-limit-problem" className="field-problem" role="alert">
           {problem}
         </p>
       )}

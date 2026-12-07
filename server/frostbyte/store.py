@@ -28,6 +28,7 @@ THEMES = ("color", "mono")
 # downloads_at_once: how many downloads run at the same time, as many as the person likes, or 0 for all of them.
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).
 # update_dismissed: the newer FrostByte the person said "Not now" to, so it is not shown again.
+# speed_limit:      the most all downloads together may use, in MB/s (millions of bytes), or 0 for no limit.
 # one_step_finish:  add a download's details, subtitles and cover in one copy of the file (see finish.py).
 _DEFAULTS: dict = {
     "port": DEFAULT_PORT,
@@ -38,6 +39,7 @@ _DEFAULTS: dict = {
     "notifications": True,
     "downloads_at_once": 0,
     "one_step_finish": True,
+    "speed_limit": 0,
     "update_dismissed": None,
     "allow_network": False,
     "pin_hash": None,
@@ -56,6 +58,13 @@ def valid_port(value: object) -> bool:
 
 def valid_at_once(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+MAX_SPEED_LIMIT = 100_000  # MB/s: far beyond any connection, only to keep out nonsense
+
+
+def valid_speed_limit(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_SPEED_LIMIT
 
 
 def load_settings() -> dict:
@@ -79,6 +88,8 @@ def load_settings() -> dict:
         settings["downloads_at_once"] = saved["downloads_at_once"]
     if isinstance(saved, dict) and isinstance(saved.get("notifications"), bool):
         settings["notifications"] = saved["notifications"]
+    if isinstance(saved, dict) and valid_speed_limit(saved.get("speed_limit")):
+        settings["speed_limit"] = saved["speed_limit"]
     if isinstance(saved, dict) and isinstance(saved.get("one_step_finish"), bool):
         settings["one_step_finish"] = saved["one_step_finish"]
     if isinstance(saved, dict) and isinstance(saved.get("auto_update_tools"), bool):

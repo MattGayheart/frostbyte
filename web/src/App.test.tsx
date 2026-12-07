@@ -70,6 +70,7 @@ const SETTINGS: Settings = {
   notifications: true,
   downloads_at_once: 0,
   one_step_finish: true,
+  speed_limit: 0,
   start_with_computer: { available: true, on: false, elsewhere: null, system: 'windows' },
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
@@ -2558,6 +2559,30 @@ describe('updating the helper tools', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/tools/update', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('a speed limit is typed in MB/s, 0 for none', async () => {
+    const fetchMock = serverAnswers(READY)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const box = (await screen.findByLabelText('Speed limit (MB/s)')) as HTMLInputElement
+    await waitFor(() => expect(box.value).toBe('0'))
+    const save = () => within(box.closest('form')!).getByRole('button', { name: 'Save' })
+
+    await user.clear(box)
+    await user.type(box, 'fast')
+    await user.click(save())
+    expect(within(box.closest('form')!).getByRole('alert').textContent).toBe('Type a speed in MB/s, such as 5 or 2.5, or 0 for no limit.')
+
+    await user.clear(box)
+    await user.type(box, '2.5{Enter}')
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"speed_limit":2.5}' }))
+    expect(await screen.findByText('Saved. Downloads use at most 2.5 MB/s together.')).toBeTruthy()
+
+    await user.clear(box)
+    await user.type(box, '0{Enter}')
+    expect(await screen.findByText('Saved. No speed limit.')).toBeTruthy()
+  })
+
   it('finishes files in one step unless turned off', async () => {
     const fetchMock = serverAnswers(READY)
     const user = userEvent.setup()
@@ -2676,7 +2701,7 @@ describe('notifications', () => {
     const box = (await screen.findByLabelText('Downloads at once')) as HTMLInputElement
     await waitFor(() => expect(box.value).toBe('0')) // 0 at first: no limit
     expect(screen.getByText(/0 downloads everything on the list at the same time/)).toBeTruthy()
-    const save = () => screen.getByRole('button', { name: 'Save' })
+    const save = () => within(box.closest('form')!).getByRole('button', { name: 'Save' })
     expect((save() as HTMLButtonElement).disabled).toBe(true) // nothing changed yet
 
     // Anything but a whole number is turned away before it is sent.

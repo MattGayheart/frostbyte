@@ -971,6 +971,25 @@ def test_one_step_adds_every_extra_in_one_copy_of_the_file(tmp_path: Path, fake_
     assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Sintel.mp4"]
 
 
+def test_a_speed_limit_is_shared_between_the_downloads_running_together(tmp_path: Path, fake_downloads):
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    for number in range(4):
+        queued(tmp_path, queue, items=[plans.PlanItem(url=f"{VIDEO}{number}", title=f"Video {number}", name=f"Video {number}")])
+    queue.run_one(queue._jobs[0])
+    assert "--limit-rate" not in FakeDownload.commands[-1]  # no limit at first
+
+    queue.speed_limit = lambda: 8
+    queue.at_once = lambda: 0  # all at once: the three left share it
+    queue.run_one(queue._jobs[1])
+    assert option(FakeDownload.commands[-1], "--limit-rate") == str(8_000_000 // 3)
+    queue.at_once = lambda: 1  # one at a time: it has it all
+    queue.run_one(queue._jobs[2])
+    assert option(FakeDownload.commands[-1], "--limit-rate") == "8000000"
+    queue.speed_limit = lambda: 0.01  # never so slow that it crawls
+    queue.run_one(queue._jobs[3])
+    assert option(FakeDownload.commands[-1], "--limit-rate") == str(jobs.MIN_SPEED)
+
+
 def test_downloads_finish_one_at_a_time(tmp_path: Path, fake_downloads, monkeypatch):
     import threading
 

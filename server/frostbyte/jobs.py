@@ -32,6 +32,9 @@ from pathlib import Path
 
 from . import browsers, errors, finish, library, media, plan as plans, space, store, tools, ytdlp
 
+# The least a download is held to under a speed limit, in bytes a second, so a long list does not crawl.
+MIN_SPEED = 50_000
+
 # Finished and failed downloads beyond this many are forgotten, oldest first.
 KEEP_FINISHED = 200
 
@@ -169,6 +172,8 @@ class Queue:
         self._running: dict[str, ytdlp.Download] = {}
         # How many run at once ("Downloads at once" in Settings), and "Pause all".
         self.at_once: Callable[[], int] = lambda: 1
+        # The most all downloads together may use, in MB/s, or 0 for no limit.
+        self.speed_limit: Callable[[], float] = lambda: 0
         self.paused = False
         self._counter = itertools.count(1)
         self._clock: Callable[[], float] = time.time
@@ -507,6 +512,7 @@ class Queue:
             browser=browser,
             deno=ytdlp.deno_path(),
             one_step=one_step,
+            limit_rate=self._speed_share(),
         )
         download = self._runner(command)
         with self._lock:
@@ -579,6 +585,23 @@ class Queue:
         with self._lock:
             job.state, job.step, job.speed, job.eta = "finishing", step, None, None
             self._changed()
+
+    def _speed_share(self) -> int | None:
+        """This download's share of the speed limit, in bytes a second, or None for no limit.
+
+        yt-dlp holds each download to its own rate, set when it starts, so the
+        limit is shared out between the downloads that will be running together:
+        as many as "Downloads at once" lets run, or every one on the list for 0.
+        """
+        limit = self.speed_limit()
+        if not limit or limit <= 0:
+            return None
+        with self._lock:
+            together = sum(1 for job in self._jobs if job.state in ACTIVE or (job.state == "waiting" and not job.held))
+        at_once = self.at_once()
+        if at_once > 0:
+            together = min(together, at_once)
+        return max(MIN_SPEED, int(limit * 1_000_000 / max(1, together)))
 
     @contextmanager
     def _finishing_turn(self, job: Job, *, needed: bool) -> Iterator[None]:

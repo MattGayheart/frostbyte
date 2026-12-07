@@ -883,6 +883,8 @@ def test_several_downloads_run_at_once_when_settings_say_so(tmp_path: Path, fake
     assert queue._next() == (second, None)
     second.state = "downloading"
     assert queue._next() == (None, None)
+    queue.at_once = lambda: 0  # no limit: every download goes at once
+    assert queue._next() == (third, None)
 
 
 def test_pause_all_starts_nothing_until_resumed(tmp_path: Path, fake_downloads):

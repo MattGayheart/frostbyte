@@ -477,29 +477,47 @@ function QuitSetting() {
 }
 
 /**
- * "Downloads at once": how many downloads run at the same time. One at a time
- * is kindest to the site; more finish a long list sooner on a fast connection.
+ * "Downloads at once": how many downloads run at the same time, or 0 for all of
+ * them. One at a time is kindest to the site; more finish a long list sooner on
+ * a fast connection.
  */
 function DownloadsAtOnce({ here }: { here: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
     getSettings()
-      .then((answer) => alive && setSettings(answer))
+      .then((answer) => {
+        if (!alive) return
+        setSettings(answer)
+        setDraft(String(answer.downloads_at_once))
+      })
       .catch(() => alive && setProblem('Could not load this setting. Close Settings and open it again.'))
     return () => {
       alive = false
     }
   }, [])
 
-  async function choose(count: number) {
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setMessage(null)
     setProblem(null)
+    const text = draft.trim()
+    const count = Number(text)
+    if (!/^\d+$/.test(text) || !Number.isSafeInteger(count)) {
+      setProblem('Type a whole number, such as 3, or 0 to download everything at the same time.')
+      return
+    }
     setSaving(true)
     try {
-      setSettings(await saveSettings({ downloads_at_once: count }))
+      const answer = await saveSettings({ downloads_at_once: count })
+      setSettings(answer)
+      setDraft(String(answer.downloads_at_once))
+      setMessage(atOnceWords(answer.downloads_at_once))
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Could not save this setting.')
     } finally {
@@ -507,38 +525,56 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
     }
   }
 
-  const counts = Array.from({ length: settings?.max_at_once ?? 5 }, (_, index) => index + 1)
+  const unchanged = settings !== null && draft.trim() === String(settings.downloads_at_once)
   return (
-    <section className="setting-group" aria-labelledby="at-once-title">
-      <h3 id="at-once-title" className="panel-label">
+    <form className="field-form setting-group" onSubmit={save} noValidate>
+      <label className="panel-label" htmlFor="at-once">
         Downloads at once
-      </h3>
-      <div className="segmented" role="group" aria-labelledby="at-once-title">
-        {counts.map((count) => (
-          <button
-            key={count}
-            type="button"
-            className="segment"
-            aria-pressed={settings?.downloads_at_once === count}
-            disabled={!settings || saving || !here}
-            onClick={() => void choose(count)}
-          >
-            {count}
-          </button>
-        ))}
-      </div>
+      </label>
       <p className="note">
-        How many run at the same time. One at a time is kindest to the site; more can finish a long list sooner on a fast connection, but
-        sites may ask FrostByte to slow down.
+        How many run at the same time. 0 downloads everything on the list at the same time, each starting a few seconds after the last.
+        Fewer is kinder to the site; more can finish a long list sooner on a fast connection, but sites may ask FrostByte to slow down.
       </p>
+      <div className="field-row">
+        <input
+          id="at-once"
+          className="field field-short"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={draft}
+          disabled={!settings || !here}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? 'at-once-problem' : undefined}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setMessage(null)
+            setProblem(null)
+          }}
+        />
+        <button type="submit" className="button button-secondary" disabled={!settings || !here || saving || unchanged}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
       {!here && <p className="note">Change this on the computer running FrostByte.</p>}
       {problem && (
-        <p className="field-problem" role="alert">
+        <p id="at-once-problem" className="field-problem" role="alert">
           {problem}
         </p>
       )}
-    </section>
+      {message && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+    </form>
   )
+}
+
+/** What a saved "Downloads at once" means, in words. */
+function atOnceWords(count: number): string {
+  if (count === 0) return 'Saved. Everything on the list downloads at the same time.'
+  return count === 1 ? 'Saved. One download at a time.' : `Saved. Up to ${count} downloads at the same time.`
 }
 
 /** An on/off setting kept on the computer, which only the computer can change. */

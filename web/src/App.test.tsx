@@ -68,8 +68,7 @@ const SETTINGS: Settings = {
   check_updates: true,
   auto_update_tools: true,
   notifications: true,
-  downloads_at_once: 1,
-  max_at_once: 5,
+  downloads_at_once: 0,
   start_with_computer: { available: true, on: false, elsewhere: null, system: 'windows' },
   browsers: [
     { key: 'firefox', name: 'Firefox', found: true, easy: true },
@@ -2655,18 +2654,35 @@ describe('notifications', () => {
     expect(screen.queryByRole('button', { name: 'Quit FrostByte' })).toBeNull()
   })
 
-  it('downloads at once can be changed on the computer', async () => {
+  it('downloads at once is typed in, any whole number, 0 for all at once', async () => {
     const fetchMock = serverAnswers(READY)
     const user = userEvent.setup()
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Settings' }))
-    const group = await screen.findByRole('group', { name: 'Downloads at once' })
-    const one = within(group).getByRole('button', { name: '1' })
-    await waitFor(() => expect(one.getAttribute('aria-pressed')).toBe('true'))
-    await user.click(within(group).getByRole('button', { name: '3' }))
-    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":3}' }))
-    await waitFor(() => expect(within(group).getByRole('button', { name: '3' }).getAttribute('aria-pressed')).toBe('true'))
-    expect(one.getAttribute('aria-pressed')).toBe('false')
+    const box = (await screen.findByLabelText('Downloads at once')) as HTMLInputElement
+    await waitFor(() => expect(box.value).toBe('0')) // 0 at first: no limit
+    expect(screen.getByText(/0 downloads everything on the list at the same time/)).toBeTruthy()
+    const save = () => screen.getByRole('button', { name: 'Save' })
+    expect((save() as HTMLButtonElement).disabled).toBe(true) // nothing changed yet
+
+    // Anything but a whole number is turned away before it is sent.
+    await user.clear(box)
+    await user.type(box, '2.5')
+    await user.click(save())
+    expect(screen.getByRole('alert').textContent).toBe('Type a whole number, such as 3, or 0 to download everything at the same time.')
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PUT' }))
+
+    // No upper limit: it is the person's choice.
+    await user.clear(box)
+    await user.type(box, '12{Enter}')
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":12}' }))
+    expect(await screen.findByText('Saved. Up to 12 downloads at the same time.')).toBeTruthy()
+
+    await user.clear(box)
+    await user.type(box, '0')
+    await user.click(save())
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"downloads_at_once":0}' }))
+    expect(await screen.findByText('Saved. Everything on the list downloads at the same time.')).toBeTruthy()
   })
 
   it('are on at first, and can be turned off', async () => {

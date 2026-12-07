@@ -147,7 +147,7 @@ class SettingsChange(BaseModel):
     auto_update_tools: bool | None = None
     # Say when downloads finish, and when watched channels have something new.
     notifications: bool | None = None
-    # How many downloads run at the same time.
+    # How many downloads run at the same time, or 0 for all of them.
     downloads_at_once: int | None = None
     # Start the packaged app with the computer (see autostart.py).
     start_with_computer: bool | None = None
@@ -223,7 +223,6 @@ def settings_report(running_port: int) -> dict:
         "auto_update_tools": settings["auto_update_tools"],
         "notifications": settings["notifications"],
         "downloads_at_once": settings["downloads_at_once"],
-        "max_at_once": store.MAX_AT_ONCE,
         "start_with_computer": autostart.state().as_dict(),
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
@@ -695,7 +694,7 @@ def create_app(
         if change.downloads_at_once is not None:
             _only_here(request)
             if not store.valid_at_once(change.downloads_at_once):
-                raise HTTPException(status_code=422, detail=f"Choose from 1 to {store.MAX_AT_ONCE} downloads at once.")
+                raise HTTPException(status_code=422, detail="Type a whole number of downloads at once, or 0 to download them all at the same time.")
             store.save_settings({"downloads_at_once": change.downloads_at_once})
             app.state.queue.wake()
         if change.auto_update_tools is not None:

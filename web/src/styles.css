@@ -2555,6 +2555,22 @@ body.is-dragging * {
   font-weight: 600;
 }
 
+/* "Post them to Discord", under the notifications switch. */
+.webhook-setting {
+  margin-top: 12px;
+}
+
+/* Room for most of a webhook URL; the buttons wrap below it on a phone. */
+.webhook-field {
+  flex: 1 1 22em;
+  min-width: 0;
+}
+
+.webhook-hint {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 /* On a phone the form's buttons fill the width. */
 @container (max-width: 640px) {
   .entry-form-buttons {

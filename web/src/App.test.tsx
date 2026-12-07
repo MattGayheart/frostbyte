@@ -69,6 +69,7 @@ const SETTINGS: Settings = {
   check_updates: true,
   auto_update_tools: true,
   notifications: true,
+  webhook: null,
   downloads_at_once: 0,
   one_step_finish: true,
   speed_limit: 0,
@@ -100,6 +101,8 @@ interface ServerOptions {
   watching?: FakeWatching
   /** What /api/notifications answers. No icon next to the clock and nothing sent, when left out. */
   notifications?: () => { system: boolean; latest: number; events: { id: number; title: string; message: string }[] }
+  /** What "Send a test" gets back. Sent, when left out. */
+  onTestWebhook?: (body: { webhook?: string }) => Response
   /** What the server remembers. A fresh first start when left out. */
   memory?: FakeMemory
   settings?: Settings
@@ -322,6 +325,9 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       if (action === 'check') watch.checking = true
       if (action === 'download' || action === 'dismiss') watch.waiting = []
       return json({ ...watch })
+    }
+    if (path === '/api/notifications/test') {
+      return (options.onTestWebhook ?? (() => json({ sent: true })))(JSON.parse(String(init?.body)) as { webhook?: string })
     }
     if (path.startsWith('/api/notifications')) {
       return json(options.notifications?.() ?? { system: false, latest: 0, events: [] })
@@ -2558,7 +2564,10 @@ describe('phones and tablets', () => {
     expect(((await screen.findByLabelText('Downloads at once')) as HTMLInputElement).disabled).toBe(false)
     await user.click(screen.getByRole('button', { name: /Add a save location/ }))
     expect(screen.getByRole('button', { name: 'Browse…' })).toBeTruthy()
-    for (const gone of ['Sign in through your browser', 'Port', 'Tell me when downloads finish', 'Quit FrostByte']) {
+    expect(screen.getByText(/A server has no screen of its own, so they go to Discord/)).toBeTruthy()
+    expect(((await screen.findByLabelText('Webhook URL')) as HTMLInputElement).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Allow notifications in this browser' })).toBeNull()
+    for (const gone of ['Sign in through your browser', 'Port', 'Quit FrostByte']) {
       expect(screen.queryByText(gone)).toBeNull()
     }
     expect(screen.queryByRole('switch', { name: /^Start FrostByte with/ })).toBeNull()
@@ -2860,6 +2869,58 @@ describe('notifications', () => {
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     await screen.findByRole('switch', { name: 'Tell me when downloads finish' })
     expect(screen.queryByRole('button', { name: 'Allow notifications in this browser' })).toBeNull()
+  })
+
+  it('posts them to a Discord webhook as well, tried before it is saved', async () => {
+    const hook = 'https://discord.com/api/webhooks/123/secret-part-x9Qz'
+    const fetchMock = serverAnswers(READY, {
+      onSave: (body) => json({ ...SETTINGS, webhook: (body as { webhook?: string | null }).webhook ? 'discord.com …x9Qz' : null }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const box = (await screen.findByLabelText('Webhook URL')) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    const form = box.closest('form')!
+
+    await user.type(box, 'discord.com/api/webhooks/123')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(within(form).getByRole('alert').textContent).toBe('Paste the whole webhook URL, starting with https://.')
+
+    await user.clear(box)
+    await user.type(box, hook)
+    await user.click(within(form).getByRole('button', { name: 'Send a test' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/notifications/test', expect.objectContaining({ body: JSON.stringify({ webhook: hook }) }))
+    expect(await within(form).findByText('Sent. Look for “FrostByte is connected” in the channel.')).toBeTruthy()
+
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: JSON.stringify({ webhook: hook }) }))
+    expect(await within(form).findByText('discord.com …x9Qz')).toBeTruthy()
+    expect(screen.queryByLabelText('Webhook URL')).toBeNull()
+
+    await user.click(within(form).getByRole('button', { name: 'Send a test' }))
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/notifications/test', expect.objectContaining({ body: '{}' }))
+
+    await user.click(within(form).getByRole('button', { name: 'Remove' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"webhook":null}' }))
+    expect(await within(form).findByText('Removed. Nothing is posted to Discord now.')).toBeTruthy()
+    expect(screen.getByLabelText('Webhook URL')).toBeTruthy()
+  })
+
+  it('says why a test message did not arrive', async () => {
+    serverAnswers(READY, {
+      onTestWebhook: () => json({ detail: 'discord.com says there is no such webhook. It may have been deleted: copy its URL again.' }, 502),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const box = (await screen.findByLabelText('Webhook URL')) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    await user.type(box, 'https://discord.com/api/webhooks/1/gone')
+    await user.click(within(box.closest('form')!).getByRole('button', { name: 'Send a test' }))
+    expect((await within(box.closest('form')!).findByRole('alert')).textContent).toBe(
+      'discord.com says there is no such webhook. It may have been deleted: copy its URL again.',
+    )
   })
 
   it('shows new ones in this browser, but not ones sent before the page opened', async () => {

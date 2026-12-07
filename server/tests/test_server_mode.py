@@ -107,3 +107,10 @@ def test_outside_server_mode_nothing_changes(app, monkeypatch: pytest.MonkeyPatc
     assert device(app).get("/api/health").status_code == 403
     # Extra names count only once phones are let in.
     assert TestClient(app, base_url="http://nas.local").get("/api/health").status_code == 400
+
+
+def test_any_device_on_a_server_sets_where_notifications_are_posted(app):
+    hook = "https://discord.com/api/webhooks/123/secret-part-x9Qz"
+    assert device(app).put("/api/settings", json={"webhook": hook}).status_code == 200
+    assert store.load_settings()["webhook"] == hook
+    assert device(app, LAPTOP).get("/api/settings").json()["webhook"] == "discord.com …x9Qz"

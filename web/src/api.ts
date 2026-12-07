@@ -133,6 +133,11 @@ export interface Settings {
   auto_update_tools: boolean
   /** Say when downloads finish, and when watched channels have something new. */
   notifications: boolean
+  /**
+   * The webhook they are also posted to, as Discord messages: only enough to
+   * recognise it, such as "discord.com …x9Qz". Null when there is none.
+   */
+  webhook: string | null
   /** How many downloads run at the same time, or 0 for all of them. */
   downloads_at_once: number
   /** Add a download's details, subtitles and cover in one copy of the file, not one copy each. */
@@ -167,6 +172,15 @@ export function getNotifications(after = 0): Promise<Notifications> {
   return send<Notifications>(`/api/notifications?after=${after}`)
 }
 
+/** Post a test message to this webhook, or to the saved one. Fails with what went wrong. */
+export function testWebhook(webhook?: string): Promise<{ sent: boolean }> {
+  return send<{ sent: boolean }>('/api/notifications/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(webhook === undefined ? {} : { webhook }),
+  })
+}
+
 /** Stop FrostByte. Only on the computer it runs on. */
 export function quitFrostByte(): Promise<{ quitting: boolean }> {
   return send<{ quitting: boolean }>('/api/quit', { method: 'POST' })
@@ -184,6 +198,8 @@ export function saveSettings(change: {
   check_updates?: boolean
   auto_update_tools?: boolean
   notifications?: boolean
+  /** A webhook to post notifications to as well, or null for none. */
+  webhook?: string | null
   downloads_at_once?: number
   one_step_finish?: boolean
   speed_limit?: number

@@ -695,3 +695,21 @@ def test_filters_through_the_api(place: str):
     assert client.put(path, json={"filters": {"longer_than": 0}}).status_code == 422
     assert client.put(path, json={"filters": {"words": ["y" * 101]}}).status_code == 422
     assert client.put(path, json={"filters": {"words": [], "longer_than": None}}).json()["filters"] is None
+
+
+def test_a_webhook_links_to_the_new_video_or_to_the_channel(place: str):
+    posted: list[dict] = []
+    site, clock = Site(["Coastline"]), Clock()
+    queue = jobs.Queue(autostart=False)
+    notifier = notify.Notifier(
+        enabled=lambda: True, webhook=lambda: "https://hooks.example/x", deliver=lambda url, message: posted.append(message)
+    )
+    watcher = watch.Watcher(queue, notifier, look_up=site.look_up, details=site.look_up_details, clock=clock)
+    added = watcher.add(new_watch(place, site, mode="tell"))
+    site.titles.append("Desert")
+    watcher.check(added["id"])
+    site.titles += ["Forest", "Lake"]
+    watcher.check(added["id"])
+    cards = [message["embeds"][0] for message in posted]
+    assert [card["title"] for card in cards] == ["New from Road Trips", "New from Road Trips"]
+    assert [card["url"] for card in cards] == [site.url("Desert"), watcher.get(added["id"])["url"]]

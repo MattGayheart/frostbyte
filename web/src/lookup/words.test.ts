@@ -4,6 +4,7 @@ import { DEFAULT_CHOICE, fitChoice } from './choice.ts'
 import {
   aboutSize,
   cleanLink,
+  videoInPlaylist,
   facts,
   formatClock,
   formatDate,
@@ -63,6 +64,27 @@ const PLAYLIST: Found = {
     { index: 3, title: '[Private video]', channel: null, duration: null, url: 'c', available: false },
   ],
 }
+
+describe('videoInPlaylist', () => {
+  it('gives both links for a YouTube video opened from a playlist', () => {
+    const both = { video: 'https://www.youtube.com/watch?v=xAqikLjN_ks', playlist: 'https://www.youtube.com/playlist?list=PL1tiwbz' }
+    expect(videoInPlaylist('https://www.youtube.com/watch?v=xAqikLjN_ks&list=PL1tiwbz')).toEqual(both)
+    expect(videoInPlaylist('https://m.youtube.com/watch?list=PL1tiwbz&v=xAqikLjN_ks&index=4&t=30s')).toEqual(both)
+    expect(videoInPlaylist('https://youtu.be/xAqikLjN_ks?list=PL1tiwbz')).toEqual(both)
+    expect(videoInPlaylist('https://music.youtube.com/watch?v=xAqikLjN_ks&list=OLAK5uy_abc')).toEqual({
+      video: 'https://music.youtube.com/watch?v=xAqikLjN_ks',
+      playlist: 'https://music.youtube.com/playlist?list=OLAK5uy_abc',
+    })
+  })
+
+  it('asks nothing for one video, a playlist, a mix, Watch later or another site', () => {
+    expect(videoInPlaylist('https://www.youtube.com/watch?v=xAqikLjN_ks')).toBeNull()
+    expect(videoInPlaylist('https://www.youtube.com/playlist?list=PL1tiwbz')).toBeNull()
+    expect(videoInPlaylist('https://www.youtube.com/watch?v=xAqikLjN_ks&list=RDxAqikLjN_ks&start_radio=1')).toBeNull()
+    expect(videoInPlaylist('https://www.youtube.com/watch?v=xAqikLjN_ks&list=WL')).toBeNull()
+    expect(videoInPlaylist('https://vimeo.com/watch?v=1&list=PL1')).toBeNull()
+  })
+})
 
 describe('cleanLink', () => {
   it('accepts web links and adds https:// when it is missing', () => {

@@ -36,6 +36,40 @@ export function cleanLink(text: string): string | null {
   return /^https?:\/\/[^\s/?#]+\.[^\s/?#]+\S*$/i.test(link) && link.length <= 4000 ? link : null
 }
 
+/** A YouTube link to one video that also names the playlist it was opened from. */
+export interface VideoInPlaylist {
+  /** The video on its own. */
+  video: string
+  /** The whole playlist. */
+  playlist: string
+}
+
+const YOUTUBE_HOSTS = /^(?:www\.|m\.|music\.)?youtube\.com$/i
+
+/**
+ * Both links, when a YouTube link is a video opened from a playlist, such as
+ * watch?v=…&list=…; otherwise null. Mixes (lists starting RD, which YouTube makes
+ * up from the video) and Watch later and Liked (WL, LL, only for the person
+ * signed in) are not playlists anyone means to save, so they are not offered.
+ */
+export function videoInPlaylist(link: string): VideoInPlaylist | null {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return null
+  }
+  const host = url.hostname.toLowerCase()
+  let id: string | null = null
+  if (host === 'youtu.be' || host === 'www.youtu.be') id = url.pathname.slice(1).split('/')[0] || null
+  else if (YOUTUBE_HOSTS.test(host) && url.pathname === '/watch') id = url.searchParams.get('v')
+  else if (YOUTUBE_HOSTS.test(host)) id = /^\/(?:shorts|live)\/([\w-]+)/.exec(url.pathname)?.[1] ?? null
+  const list = url.searchParams.get('list')
+  if (!id || !list || !/^[\w-]+$/.test(id) || !/^[\w-]+$/.test(list) || /^(RD|WL$|LL$)/.test(list)) return null
+  const site = host === 'music.youtube.com' ? 'https://music.youtube.com' : 'https://www.youtube.com'
+  return { video: `${site}/watch?v=${id}`, playlist: `${site}/playlist?list=${list}` }
+}
+
 /** "820 MB", "3.1 GB", "450 KB". Sizes are in thousands, as file managers on phones show them. */
 export function formatSize(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`

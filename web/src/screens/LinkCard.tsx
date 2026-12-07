@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Problem } from '../api.ts'
+import type { VideoInPlaylist } from '../lookup/words.ts'
 import { WarningIcon } from '../components/icons.tsx'
 
 interface LinkCardProps {
@@ -10,10 +11,13 @@ interface LinkCardProps {
   problem: Problem | null
   /** The computer files are saved on, when this page is open somewhere else. Null on that computer. */
   computer: string | null
+  /** A video opened from a playlist: which of the two to look up. */
+  choosing?: VideoInPlaylist | null
+  onChoose?: (link: string) => void
 }
 
 /** The link box at the top of the settings screen, with "Look it up" and any error. */
-export function LinkCard({ link, onLink, onLookUp, looking, problem, computer }: LinkCardProps) {
+export function LinkCard({ link, onLink, onLookUp, looking, problem, computer, choosing = null, onChoose }: LinkCardProps) {
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!looking) onLookUp()
@@ -55,6 +59,23 @@ export function LinkCard({ link, onLink, onLookUp, looking, problem, computer }:
         <p className="note" role="status">
           Asking the site about this link. This takes a few seconds, longer for a big playlist.
         </p>
+      )}
+      {choosing && !looking && onChoose && (
+        <div className="link-choose" role="group" aria-labelledby="link-choose-title">
+          <p id="link-choose-title" className="panel-label">
+            This link is a video in a playlist. Which do you want?
+          </p>
+          <div className="choices">
+            <button type="button" className="choice" onClick={() => onChoose(choosing.video)}>
+              <div className="choice-title">Just this video</div>
+              <div className="choice-sub">The one video the link opens</div>
+            </button>
+            <button type="button" className="choice" onClick={() => onChoose(choosing.playlist)}>
+              <div className="choice-title">The whole playlist</div>
+              <div className="choice-sub">Every video in it, to pick from</div>
+            </button>
+          </div>
+        </div>
       )}
       {problem && !looking && <ProblemBox id="link-problem" problem={problem} onRetry={onLookUp} />}
     </section>

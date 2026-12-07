@@ -4,7 +4,7 @@ import { fitChoice, type Choice } from '../lookup/choice.ts'
 import type { PartText } from '../lookup/part.ts'
 import type { Extras } from '../lookup/extras.ts'
 import { prepare, READ_AT_ONCE, slowReading, type DetailsCache, type Naming, type Reading } from '../lookup/plan.ts'
-import { cleanLink, itemWords, sizeScale } from '../lookup/words.ts'
+import { cleanLink, itemWords, sizeScale, videoInPlaylist, type VideoInPlaylist } from '../lookup/words.ts'
 import { needsDetails, type Edits, type TagEdits } from '../naming/naming.ts'
 import type { DownloadsState } from '../useDownloads.ts'
 import type { Memory } from '../useMemory.ts'
@@ -75,6 +75,7 @@ export function SettingsScreen({
   const [link, setLink] = useState('')
   const [looking, setLooking] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
+  const [choosing, setChoosing] = useState<VideoInPlaylist | null>(null)
   const [found, setFound] = useState<Found | null>(null)
   // Counts lookups, so looking up the same link again starts afresh.
   const [lookups, setLookups] = useState(0)
@@ -156,10 +157,18 @@ export function SettingsScreen({
     [pump],
   )
 
-  async function run(typed = link) {
+  async function run(typed = link, ask = true) {
     const url = cleanLink(typed)
+    setChoosing(null)
     if (!url) {
       setProblem(BAD_LINK)
+      return
+    }
+    // A video opened from a playlist: ask which of the two is meant.
+    const both = ask ? videoInPlaylist(url) : null
+    if (both) {
+      setProblem(null)
+      setChoosing(both)
       return
     }
     const ticket = ++latest.current
@@ -233,8 +242,14 @@ export function SettingsScreen({
         onLink={(value) => {
           setLink(value)
           setProblem(null)
+          setChoosing(null)
         }}
         onLookUp={() => void run()}
+        choosing={choosing}
+        onChoose={(chosen) => {
+          setLink(chosen)
+          void run(chosen, false)
+        }}
         looking={looking}
         problem={problem}
       />

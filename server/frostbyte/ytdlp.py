@@ -221,6 +221,7 @@ def download_command(
     deno: Path | None = None,
     one_step: bool = False,
     limit_rate: int | None = None,
+    converting: Path | None = None,
 ) -> list[str]:
     """The yt-dlp command for one video of a checked plan.
 
@@ -232,6 +233,9 @@ def download_command(
 
     With a browser, yt-dlp asks the site as the person signed in to it there.
     With deno, yt-dlp can answer the site's JavaScript checks.
+
+    With converting, ffmpeg writes how far it has got with converting the sound
+    to that file, which Download reads to show the percentage and time left.
 
     With for_people, the parts that only let FrostByte follow progress and find
     its own ffmpeg and deno are left out, so "Show the yt-dlp command" shows what matters.
@@ -291,6 +295,12 @@ def download_command(
                 command += ["-S", "acodec:aac"]  # take AAC when offered, so nothing is converted
             if plan.sound in _AUDIO_QUALITY:
                 command += ["--audio-quality", _AUDIO_QUALITY[plan.sound]]
+            if converting is not None and not for_people:
+                # yt-dlp says nothing while ffmpeg converts, which for a long video takes
+                # minutes. ffmpeg itself writes where it is to this file. "file:" keeps a
+                # Windows drive letter from being read as a protocol.
+                where = f"file:{converting.as_posix()}"
+                command += ["--postprocessor-args", f'ExtractAudio+ffmpeg_i:-progress "{where}" -stats_period 0.5']
 
     extras = plan.extras
     if one_step:
@@ -353,6 +363,9 @@ class Progress:
     eta: float | None = None  # seconds
     size: float | None = None  # bytes, picture and sound together, once yt-dlp says
     step: str | None = None  # the finishing step running now, such as "Merger"
+    # While the sound is converted: how far along, 0 to 100, and about how many seconds are left.
+    step_percent: float | None = None
+    step_eta: float | None = None
     file: str | None = None
     # What yt-dlp printed for FrostByte to finish the file in one step (see finish.PRINTS).
     printed: dict = field(default_factory=dict)
@@ -375,6 +388,7 @@ class ProgressReader:
         self._total: float | None = None  # all streams together, when yt-dlp knows
         self._done = 0.0  # bytes of streams already finished
         self._stream = 0.0  # bytes of the stream downloading now
+        self.length: float | None = None  # seconds of the video, or of the part saved
 
     def feed(self, line: str) -> bool:
         """Read one line. Returns True if the progress changed."""
@@ -383,6 +397,11 @@ class ProgressReader:
         if line.startswith("FBSIZE "):
             size, *section = line[7:].split("|")
             self._total = _number(size)
+            if len(section) == 3:
+                start, end, length = (_number(value) for value in section)
+                self.length = length
+                if start is not None and length:
+                    self.length = max(0.0, min(end if end is not None else length, length) - start)
             if self._total and len(section) == 3:
                 # Part of a video: only its share of the whole is downloaded.
                 start, end, length = (_number(value) for value in section)
@@ -409,7 +428,8 @@ class ProgressReader:
                 # SponsorBlock segments, are part of getting started.
                 return False
             progress.phase = "finishing"
-            progress.step = step if status == "started" else progress.step
+            if status == "started":
+                progress.step, progress.step_percent, progress.step_eta = step, None, None
             progress.speed = progress.eta = None
             return True
         if line.startswith("FBDL "):
@@ -450,6 +470,28 @@ class ProgressReader:
         return False
 
 
+def converted_so_far(text: str) -> tuple[float | None, float | None]:
+    """From what ffmpeg writes with -progress: seconds converted, and how many
+    times faster than playing it goes ("18.3x"). None for what it has not said."""
+    done = [float(value) for value in re.findall(r"^out_time_us=(\d+)\s*$", text, re.MULTILINE)]
+    speeds = [float(value) for value in re.findall(r"^speed=\s*([\d.]+)x\s*$", text, re.MULTILINE)]
+    return (done[-1] / 1_000_000 if done else None), (speeds[-1] if speeds else None)
+
+
+def converting_progress(text: str, length: float | None) -> tuple[float, float | None] | None:
+    """Percent converted and about how many seconds are left, or None before ffmpeg has said."""
+    done, speed = converted_so_far(text)
+    if done is None or not length:
+        return None
+    percent = max(0.0, min(99.0, done / length * 100))
+    eta = max(0.0, length - done) / speed if speed else None
+    return percent, eta
+
+
+# How often the converting progress is looked at, in seconds.
+CONVERTING_EVERY = 0.5
+
+
 class Download:
     """One running yt-dlp download. ``run`` blocks; ``cancel`` may be called from another thread."""
 
@@ -458,8 +500,32 @@ class Download:
         self._process: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self.cancelled = False
+        # Where ffmpeg writes how far it has got with converting (see download_command).
+        self.converting: Path | None = None
 
     def run(self, on_progress: Callable[[Progress], None]) -> Progress:
+        try:
+            return self._run(on_progress)
+        finally:
+            if self.converting is not None:
+                self.converting.unlink(missing_ok=True)
+
+    def _follow_converting(self, reader: ProgressReader, tell: Callable[[], None], done: threading.Event) -> None:
+        """While ffmpeg converts the sound, read how far it has got."""
+        assert self.converting is not None
+        while not done.wait(CONVERTING_EVERY):
+            if reader.progress.step != "ExtractAudio":
+                continue
+            try:
+                text = self.converting.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            found = converting_progress(text, reader.length)
+            if found is not None and found != (reader.progress.step_percent, reader.progress.step_eta):
+                reader.progress.step_percent, reader.progress.step_eta = found
+                tell()
+
+    def _run(self, on_progress: Callable[[Progress], None]) -> Progress:
         reader = ProgressReader()
         with self._lock:
             if self.cancelled:
@@ -481,9 +547,26 @@ class Download:
                 return reader.progress
         process = self._process
         assert process.stdout is not None
-        for line in process.stdout:
-            if reader.feed(line):
+        telling = threading.Lock()
+
+        def tell() -> None:
+            with telling:
                 on_progress(reader.progress)
+
+        done = threading.Event()
+        if self.converting is not None:
+            self.converting.unlink(missing_ok=True)
+            threading.Thread(
+                target=self._follow_converting, args=(reader, tell, done), name="frostbyte-converting", daemon=True
+            ).start()
+        try:
+            for line in process.stdout:
+                with telling:
+                    changed = reader.feed(line)
+                if changed:
+                    tell()
+        finally:
+            done.set()
         code = process.wait()
         if code != 0 and not reader.progress.errors and not self.cancelled:
             reader.progress.errors.append(

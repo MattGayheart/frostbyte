@@ -571,7 +571,7 @@ function DownloadsAtOnce({ here }: { here: boolean }) {
         Downloads at once
       </label>
       <p className="note">
-        How many run at the same time. 0 downloads everything on the list at the same time, each starting a few seconds after the last.
+        How many run at the same time. 0 downloads everything on the list at the same time.
         Fewer is kinder to the site; more can finish a long list sooner on a fast connection, but sites may ask FrostByte to slow down.
       </p>
       <div className="field-row">

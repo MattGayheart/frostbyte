@@ -550,6 +550,19 @@ a.button {
 
 .downloads-head .panel-title {
   margin-bottom: 0;
+  margin-right: auto; /* Pause all, Cancel all and Clear finished sit together on the right */
+}
+
+/* "Cancel all", asked before it happens. */
+.downloads-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.downloads-confirm .note {
+  margin: 0;
 }
 
 .downloads-clear {
@@ -560,6 +573,16 @@ a.button {
 
 .progress-fill.progress-warn {
   background: var(--warn);
+}
+
+/* The whole list at once, above it. */
+.downloads-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-raised);
 }
 
 .download-list {
@@ -600,12 +623,14 @@ a.button {
   min-width: 0;
 }
 
-.download-title {
+.download-title,
+.downloads-total-title {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.download-line {
+.download-line,
+.downloads-total-line {
   color: var(--text-muted);
   font-size: 13px;
   overflow-wrap: anywhere;

@@ -342,6 +342,12 @@ function serverAnswers(health: Health, options: ServerOptions = {}) {
       }
       return json({ downloads, paused: queuePaused })
     }
+    if (path === '/api/downloads/cancel') {
+      const going = downloads.filter((d) => d.state !== 'done' && d.state !== 'failed')
+      for (const d of going) downloads.splice(downloads.indexOf(d), 1)
+      queuePaused = false
+      return json({ cancelled: going.length, downloads, paused: queuePaused })
+    }
     if (path === '/api/downloads/clear') {
       const done = downloads.filter((d) => d.state === 'done')
       for (const d of done) downloads.splice(downloads.indexOf(d), 1)
@@ -876,6 +882,8 @@ const job = (over: Partial<Job>): Job => ({
   retries: 0,
   problem: null,
   held: false,
+  size: null,
+  size_exact: false,
   ...over,
 })
 
@@ -995,6 +1003,7 @@ describe('extras, the summary and downloading', () => {
           name: 'Restoring a 1968 Wooden Sailboat',
           tags: { title: 'Restoring a 1968 Wooden Sailboat', artist: 'Harbor Light Workshop', album: '', track: null, year: '2026' },
           chapters: [],
+          size: 58_000_000, // the MP3's size, for the Downloads list until yt-dlp says
         },
       ],
     })
@@ -1688,7 +1697,7 @@ describe('files already there', () => {
         file: `${NAME}.mp4`,
         there: true,
         free_name: `${NAME} (2)`,
-        earlier: [{ file: `C:\\Users\\me\\Downloads\\${NAME}.mp4`, saved_at: savedAt, there: true }],
+        earlier: [{ file: `C:\\Users\\me\\Downloads\\${NAME}.mp4`, saved_at: savedAt }],
       },
     ])
     const user = await lookUpLink(FOUND_VIDEO.url)
@@ -1727,12 +1736,12 @@ describe('files already there', () => {
         file: `${NAME}.mp4`,
         there: false,
         free_name: null,
-        earlier: [{ file: `D:\\Old\\${NAME}.mp4`, saved_at: savedAt, there: false }],
+        earlier: [{ file: `D:\\Old\\${NAME}.mp4`, saved_at: savedAt }],
       },
     ])
     const user = await lookUpLink(FOUND_VIDEO.url)
     expect(await screen.findByText('Saved before')).toBeTruthy()
-    expect(screen.getByText(`Saved ${day} to D:\\Old\\${NAME}.mp4 (not there any more).`)).toBeTruthy()
+    expect(screen.getByText(`Saved ${day} to D:\\Old\\${NAME}.mp4.`)).toBeTruthy()
     const again = screen.getByRole('group', { name: `Download ${NAME} again?` })
     expect(pressed(within(again).getByRole('button', { name: 'Download again' }))).toBe(true)
     await user.click(within(again).getByRole('button', { name: 'Skip' }))
@@ -1885,6 +1894,37 @@ describe('the Downloads list', () => {
     expect(screen.getByRole('button', { name: 'Pause all' })).toBeTruthy()
   })
 
+  it('cancels every download that has not finished, after asking', async () => {
+    const failure = { what: 'The site said no', todo: 'Try again later.', details: '', retry: true }
+    const downloads = [
+      job({ id: 'a', title: 'Saved one', state: 'done', percent: 100, file: 'C:\\a.mp4' }),
+      job({ id: 'b', title: 'Broken one', state: 'failed', problem: failure }),
+      job({ id: 'c', title: 'Running one', state: 'downloading', percent: 10 }),
+      job({ id: 'd', title: 'Next one' }),
+      job({ id: 'e', title: 'Paused one', held: true }),
+    ]
+    const fetchMock = serverAnswers(READY, { downloads })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Cancel all' }))
+    const asking = screen.getByRole('group', { name: 'Cancel all downloads?' })
+    expect(within(asking).getByText(/^Cancel all 3 downloads that have not finished\? They come off the list/)).toBeTruthy()
+
+    // Keep them changes nothing.
+    await user.click(within(asking).getByRole('button', { name: 'Keep them' }))
+    expect(screen.queryByRole('group', { name: 'Cancel all downloads?' })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/downloads/cancel', expect.anything())
+
+    await user.click(screen.getByRole('button', { name: 'Cancel all' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel all 3' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/downloads/cancel', expect.objectContaining({ method: 'POST' }))
+    // Saved and failed ones stay, and there is nothing left to cancel.
+    await waitFor(() => expect(screen.queryByText('Running one')).toBeNull())
+    expect([...document.querySelectorAll('.download-title')].map((title) => title.textContent)).toEqual(['Broken one', 'Saved one'])
+    expect(screen.queryByRole('button', { name: 'Cancel all' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Cancel all downloads?' })).toBeNull()
+  })
+
   it('pauses one download, and it waits until resumed', async () => {
     const downloads = [job({ id: 'a', title: 'Running one', state: 'downloading', percent: 10 }), job({ id: 'b', title: 'Next one' })]
     serverAnswers(READY, { downloads })
@@ -1990,7 +2030,7 @@ describe('the Downloads list', () => {
       'Saved 8',
     ])
     await user.click(within(filters).getByRole('button', { name: 'Failed 1' }))
-    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    const list = () => within(document.querySelector('.download-list') as HTMLElement).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
     expect(list()).toEqual(['Broken one'])
     await user.click(within(filters).getByRole('button', { name: 'In progress 2' }))
     expect(list()).toEqual(['Waiting one', 'Another waiting one']) // in the order they go
@@ -2003,6 +2043,33 @@ describe('the Downloads list', () => {
     expect(screen.getByRole('button', { name: 'Show all 10 downloads' })).toBeTruthy()
   })
 
+  it('sums up a list of two or more: saved, size, percent and time left', async () => {
+    const downloads = [
+      job({ id: 'd1', title: 'Saved one', state: 'done', percent: 100, size: 100_000_000, size_exact: true, file: 'C:\\a.mp4' }),
+      job({ id: 'r1', title: 'Going one', state: 'downloading', percent: 50, speed: 2_000_000, size: 300_000_000 }),
+      job({ id: 'w1', title: 'Waiting one', size: 100_000_000 }),
+      job({ id: 'f1', title: 'Broken one', state: 'failed', size: 900_000_000, problem: { what: 'The site said no', todo: 'Try again later.', details: '', retry: true } }),
+    ]
+    serverAnswers(READY, { downloads })
+    render(<App />)
+    const total = await screen.findByRole('group', { name: 'All downloads' })
+    // The failed one is left out; the rest come to 500 MB, half of it here.
+    expect(within(total).getByText('1 of 3 saved')).toBeTruthy()
+    expect(within(total).getByText('About 500 MB in all')).toBeTruthy()
+    expect(within(total).getByText('50% · About 2 min left')).toBeTruthy()
+    expect(within(total).getByRole('progressbar', { name: 'All downloads' }).getAttribute('aria-valuenow')).toBe('50')
+    // Each download says its own size.
+    expect(screen.getByText('Video · Best quality · MP4 · 150 MB of about 300 MB · 2 MB/s')).toBeTruthy()
+    expect(screen.getByText('Video · Best quality · MP4 · about 100 MB')).toBeTruthy()
+  })
+
+  it('leaves the summary off for a single download', async () => {
+    serverAnswers(READY, { downloads: [job({ id: 'w1', title: 'Waiting one', size: 100_000_000 })] })
+    render(<App />)
+    await screen.findByRole('progressbar', { name: 'Waiting one' })
+    expect(screen.queryByRole('group', { name: 'All downloads' })).toBeNull()
+  })
+
   it('shows the first 5 of a long list, then all of them on request', async () => {
     const downloads = [
       job({ id: 'r1', title: 'Running one', state: 'downloading', percent: 40 }),
@@ -2012,7 +2079,7 @@ describe('the Downloads list', () => {
     const user = userEvent.setup()
     render(<App />)
     const more = await screen.findByRole('button', { name: 'Show all 14 downloads' })
-    const list = () => screen.getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
+    const list = () => within(document.querySelector('.download-list') as HTMLElement).getAllByRole('progressbar').map((bar) => bar.getAttribute('aria-label'))
     // The running one and the next to go come first.
     expect(list()).toEqual(['Running one', 'Waiting 1', 'Waiting 2', 'Waiting 3', 'Waiting 4'])
     await user.click(more)

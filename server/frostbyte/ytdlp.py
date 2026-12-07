@@ -195,8 +195,11 @@ _AUDIO_QUALITY = {"mp3": "2", "m4a": "160K", "opus": "128K"}  # mp3: VBR 2, abou
 _PROGRESS = (
     "download:FBDL %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|"
     "%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|"
-    "%(info.vcodec)s|%(info.acodec)s"
+    "%(info.vcodec)s|%(info.acodec)s|%(info.ext)s"
 )
+
+# Downloads that are not the video itself. They are small and do not move the bar.
+_SIDE_FILES = {"vtt", "srt", "ass", "ssa", "ttml", "srv1", "srv2", "srv3", "json3", "lrc", "jpg", "jpeg", "png", "webp"}
 _POSTPROCESS = "postprocess:FBPP %(progress.status)s|%(progress.postprocessor)s"
 
 
@@ -309,6 +312,7 @@ class Progress:
     percent: float = 0.0
     speed: float | None = None  # bytes per second
     eta: float | None = None  # seconds
+    size: float | None = None  # bytes, picture and sound together, once yt-dlp says
     step: str | None = None  # the finishing step running now, such as "Merger"
     file: str | None = None
     errors: list[str] = field(default_factory=list)
@@ -337,6 +341,9 @@ class ProgressReader:
         progress = self.progress
         if line.startswith("FBSIZE "):
             self._total = _number(line[7:])
+            if self._total and self._total > 0:
+                progress.size = self._total
+                return True
             return False
         if line.startswith("FBFILE "):
             progress.file = line[7:].strip()
@@ -356,9 +363,11 @@ class ProgressReader:
             if len(parts) < 8:
                 return False
             status, done, total, estimate, speed, eta, vcodec, acodec = parts[:8]
-            # Subtitles and thumbnails download too, but they are tiny and carry
-            # no codec. Only the picture and sound streams count towards progress.
-            if vcodec == "NA" and acodec == "NA":
+            ext = parts[8].strip().lower() if len(parts) > 8 else "NA"
+            # Subtitles download too, but they are tiny. Only the picture and sound
+            # count towards progress. Some sites, such as the Internet Archive, give
+            # no codec for a video, so its file type tells it apart from a subtitle.
+            if ext in _SIDE_FILES or (vcodec == "NA" and acodec == "NA" and ext in ("NA", "na", "")):
                 return False
             done_bytes = _number(done) or 0.0
             stream_total = _number(total) or _number(estimate)

@@ -418,16 +418,16 @@ export interface PlanItem {
   chapters: ChapterFile[]
   /** The person chose Replace for a file that is already there. */
   replace?: boolean
+  /** About how many bytes, for the Downloads list until yt-dlp says. */
+  size?: number | null
 }
 
-/** A file FrostByte saved before. */
+/** A file FrostByte saved before, and that is still there. */
 export interface EarlierSave {
   /** The full path it was saved to. */
   file: string
   /** When, in seconds since 1970. */
   saved_at: number
-  /** Whether the file is still there. */
-  there: boolean
 }
 
 /** One of a plan's files that is already there, or whose link was saved before. Mirrors library.check. */
@@ -443,7 +443,7 @@ export interface FileCheck {
   there: boolean
   /** A name nothing has yet, to keep both: "Name (2)". */
   free_name: string | null
-  /** Earlier saves of the same link (and chapter), newest first. */
+  /** Earlier saves of the same link (and chapter) whose file is still there, newest first. */
   earlier: EarlierSave[]
 }
 
@@ -486,6 +486,9 @@ export interface Job {
   problem: Problem | null
   /** Paused by the person: it keeps its place and does not start until resumed. */
   held: boolean
+  /** Bytes: about, from Ready to go, until yt-dlp says (`size_exact`). Null when neither knew. */
+  size: number | null
+  size_exact: boolean
 }
 
 /** The Downloads list, and whether "Pause all" is on. */
@@ -545,6 +548,11 @@ export function getDownloads(): Promise<DownloadsAnswer> {
 /** "Pause all" and "Resume all". Paused downloads keep what they have. */
 export function pauseQueue(paused: boolean): Promise<DownloadsAnswer> {
   return call('/api/downloads/queue', { ...asJson({ paused }), method: 'PUT' })
+}
+
+/** "Cancel all": every download that has not finished comes off the list. Saved and failed ones stay. */
+export function cancelAll(): Promise<DownloadsAnswer & { cancelled: number }> {
+  return call('/api/downloads/cancel', { method: 'POST' })
 }
 
 /** Pause one download, or let it go on. */

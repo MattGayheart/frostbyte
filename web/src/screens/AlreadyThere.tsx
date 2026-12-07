@@ -59,7 +59,7 @@ function Picks({
   )
 }
 
-/** The newest earlier save, in words: "Saved 3 Dec 2026 to C:\Music\Song.mp3 (not there any more)". */
+/** The newest earlier save, in words: "Saved 3 Dec 2026 to C:\Music\Song.mp3". */
 function earlierWords(check: FileCheck): string | null {
   const last = check.earlier[0]
   if (!last) return null
@@ -67,7 +67,7 @@ function earlierWords(check: FileCheck): string | null {
     check.earlier.length > 1
       ? `, and ${check.earlier.length - 1} more ${check.earlier.length === 2 ? 'time' : 'times'}`
       : ''
-  return `Saved ${dayWords(last.saved_at)} to ${last.file}${last.there ? '' : ' (not there any more)'}${more}.`
+  return `Saved ${dayWords(last.saved_at)} to ${last.file}${more}.`
 }
 
 /**

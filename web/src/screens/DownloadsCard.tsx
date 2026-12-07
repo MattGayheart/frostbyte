@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { LookupFailed, NOT_ANSWERING, downloadFileUrl, type Job, type MoveTo, type Problem } from '../api.ts'
 import { WarningIcon } from '../components/icons.tsx'
 import { PathText } from '../components/PathText.tsx'
-import { jobLine, jobPercent, jobStatus, pausedWords } from '../lookup/progress.ts'
+import { jobLine, jobPercent, jobStatus, listTotals, pausedWords, timeLeft } from '../lookup/progress.ts'
+import { formatSize } from '../lookup/words.ts'
 
 interface DownloadsCardProps {
   /** Oldest first. */
@@ -18,6 +19,8 @@ interface DownloadsCardProps {
   /** "Pause all" is on. */
   paused: boolean
   onPauseAll: (paused: boolean) => Promise<void>
+  /** Take every download that has not finished off the list. */
+  onCancelAll: () => Promise<void>
   /** Pause one download, or let it go on. */
   onHold: (id: string, held: boolean) => Promise<void>
   onMove: (id: string, where: MoveTo) => Promise<void>
@@ -67,6 +70,7 @@ export function DownloadsCard({
   onOpen,
   paused,
   onPauseAll,
+  onCancelAll,
   onHold,
   onMove,
 }: DownloadsCardProps) {
@@ -75,6 +79,9 @@ export function DownloadsCard({
   const waiting = ordered.filter((job) => job.state === 'waiting')
   const unfinished = downloads.some((job) => job.state === 'waiting' || job.state === 'downloading')
   const finished = downloads.filter((job) => job.state === 'done').length
+  // What Cancel all takes off: everything not saved or failed, paused ones too.
+  const going = downloads.filter((job) => job.state !== 'done' && job.state !== 'failed').length
+  const [asking, setAsking] = useState(false)
   const [chosen, setChosen] = useState<Filter>('all')
   const chips = downloads.length > FILTER_FROM
   const counts: Record<Filter, number> = { all: downloads.length, going: 0, failed: 0, done: 0 }
@@ -110,6 +117,11 @@ export function DownloadsCard({
             {paused ? 'Resume all' : 'Pause all'}
           </button>
         )}
+        {going > 0 && (
+          <button type="button" className="link-button downloads-cancel" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+            Cancel all
+          </button>
+        )}
         {finished > 0 && (
           <button
             type="button"
@@ -126,12 +138,38 @@ export function DownloadsCard({
           {problem.what}. {problem.todo}
         </p>
       )}
+      {asking && going > 0 && (
+        <div className="downloads-confirm" role="group" aria-label="Cancel all downloads?">
+          <p className="note">
+            Cancel {going === 1 ? 'the 1 download' : `all ${going} downloads`} that {going === 1 ? 'has' : 'have'} not finished? They come off
+            the list and stop where they are. Saved and failed ones stay. To stop for a while and carry on later, press Pause all instead.
+          </p>
+          <div className="field-row">
+            <button
+              type="button"
+              className="button button-danger"
+              onClick={() =>
+                void act(async () => {
+                  await onCancelAll()
+                  setAsking(false)
+                })
+              }
+            >
+              Cancel {going === 1 ? 'it' : `all ${going}`}
+            </button>
+            <button type="button" className="button button-quiet" onClick={() => setAsking(false)}>
+              Keep them
+            </button>
+          </div>
+        </div>
+      )}
       {paused && (
         <p className="note tone-warn" role="status">
           Downloads are paused. Nothing starts until you press Resume all, and paused ones carry on from where they stopped.
         </p>
       )}
       {ordered.length === 0 && <p className="note">Nothing yet. Downloads show here with their progress.</p>}
+      <ListSummary downloads={downloads} paused={paused} />
       {chips && (
         <div className="chip-picks chip-picks-small downloads-filter" role="group" aria-label="Show">
           {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
@@ -179,6 +217,40 @@ export function DownloadsCard({
         </div>
       )}
     </section>
+  )
+}
+
+/** A list of two or more: how many are saved, what they come to, how far along, and about how long is left. */
+function ListSummary({ downloads, paused }: { downloads: Job[]; paused: boolean }) {
+  const totals = listTotals(downloads)
+  if (totals.count < 2) return null
+  const finished = totals.saved === totals.count
+  const percent = Math.floor(totals.percent)
+  let size = 'Sizes not known yet'
+  if (totals.size !== null) {
+    size = totals.exact ? `${formatSize(totals.size)} in all` : `About ${formatSize(totals.size)} in all`
+    if (totals.unknown > 0) size += `, and ${totals.unknown} not known yet`
+  }
+  let left = ''
+  if (!finished) {
+    if (totals.secondsLeft !== null) left = totals.secondsLeft < 1 ? 'Almost done' : `About ${timeLeft(totals.secondsLeft)}`
+    else if (paused) left = 'Paused'
+  }
+  return (
+    <div className="downloads-total" role="group" aria-label="All downloads">
+      <div className="download-top">
+        <div className="download-text">
+          <div className="downloads-total-title">
+            {totals.saved} of {totals.count} saved
+          </div>
+          <div className="downloads-total-line">{size}</div>
+        </div>
+        <span className={`download-status tone-${finished ? 'ok' : 'accent'}`}>{left ? `${percent}% · ${left}` : `${percent}%`}</span>
+      </div>
+      <div className="progress" role="progressbar" aria-label="All downloads" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className={`progress-fill progress-${finished ? 'ok' : 'accent'}`} style={{ width: `${totals.percent}%` }} />
+      </div>
+    </div>
   )
 }
 

@@ -63,16 +63,74 @@ export function jobStatus(job: Job): string {
   }
 }
 
-/** The line under the title: what it is, and how it is going. */
+/** "350 MB" once yt-dlp has said, "about 350 MB" before. Null when nothing knew. */
+export function sizeWords(job: Job): string | null {
+  if (job.size === null) return null
+  return job.size_exact ? formatSize(job.size) : `about ${formatSize(job.size)}`
+}
+
+/** The line under the title: what it is, its size, and how it is going. */
 export function jobLine(job: Job): string {
+  const size = sizeWords(job)
+  const what = size && job.state !== 'downloading' && job.state !== 'failed' ? `${job.what} · ${size}` : job.what
   if (job.state === 'done' && job.file && job.files > 1) {
     const folder = job.file.replace(/[\\/][^\\/]*$/, '')
-    return `${job.what} · ${job.files} files in ${folder}`
+    return `${what} · ${job.files} files in ${folder}`
   }
-  if (job.state === 'done' && job.file) return `${job.what} · ${job.file}`
-  if (job.state === 'finishing') return `${job.what} · ${stepWords(job.step)}`
-  if (job.state === 'downloading' && job.speed) return `${job.what} · ${formatSize(job.speed)}/s`
-  return job.what
+  if (job.state === 'done' && job.file) return `${what} · ${job.file}`
+  if (job.state === 'finishing') return `${what} · ${stepWords(job.step)}`
+  if (job.state === 'downloading') {
+    const parts = [job.what]
+    const got = job.size !== null ? (job.size * jobPercent(job)) / 100 : 0
+    if (size) parts.push(got > 0 ? `${formatSize(got)} of ${size}` : size)
+    if (job.speed) parts.push(`${formatSize(job.speed)}/s`)
+    return parts.join(' · ')
+  }
+  return what
+}
+
+/** The whole list at once: what it comes to, how far along it is, and about how long is left. */
+export interface ListTotals {
+  /** Downloads counted: all but the failed ones. */
+  count: number
+  saved: number
+  /** Bytes of those with a size, or null when none has one. */
+  size: number | null
+  /** Every size counted is the real one, and none is missing. */
+  exact: boolean
+  /** How many have no size yet. */
+  unknown: number
+  /** 0 to 100, by size: a big video counts for more than a short one. */
+  percent: number
+  /** Seconds, at the speed downloads are going now. Null while nothing is downloading. */
+  secondsLeft: number | null
+}
+
+/**
+ * Totals for the Downloads list. One with no size yet counts as the average of
+ * the others, so the percentage and time left still move sensibly. Finishing
+ * steps such as joining picture and sound take a little longer than this says.
+ */
+export function listTotals(downloads: Job[]): ListTotals {
+  const counted = downloads.filter((job) => job.state !== 'failed')
+  const sized = counted.filter((job) => job.size !== null)
+  const size = sized.length ? sized.reduce((sum, job) => sum + (job.size ?? 0), 0) : null
+  const average = size !== null ? size / sized.length : null
+  const along = (job: Job) => (job.state === 'done' || job.state === 'finishing' ? 1 : jobPercent(job) / 100)
+  const weight = (job: Job) => job.size ?? average ?? 1
+  const all = counted.reduce((sum, job) => sum + weight(job), 0)
+  const done = counted.reduce((sum, job) => sum + weight(job) * along(job), 0)
+  const speed = counted.reduce((sum, job) => sum + (job.state === 'downloading' && job.speed ? job.speed : 0), 0)
+  const remaining = average !== null ? all - done : null
+  return {
+    count: counted.length,
+    saved: counted.filter((job) => job.state === 'done').length,
+    size,
+    exact: sized.length === counted.length && sized.every((job) => job.size_exact),
+    unknown: counted.length - sized.length,
+    percent: all > 0 ? (done / all) * 100 : 0,
+    secondsLeft: remaining !== null && remaining > 0 && speed > 0 ? remaining / speed : null,
+  }
 }
 
 /** The bar's fill, 0 to 100. A failed download keeps how far it got. */

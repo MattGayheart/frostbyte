@@ -87,6 +87,9 @@ class PlanItem(BaseModel):
     # The person chose Replace for a file that is already there. Without it, a
     # file in the way stops the download instead of being overwritten.
     replace: bool = False
+    # About how many bytes it comes to, as Ready to go worked out from the lookup.
+    # The Downloads list shows it until yt-dlp says the real size.
+    size: float | None = Field(default=None, ge=0)
 
 
 class DownloadPlan(BaseModel):
@@ -130,6 +133,7 @@ class Checked:
     tags: dict | None = None
     chapters: tuple[CheckedChapter, ...] = ()
     replace: bool = False
+    size: float | None = None  # about how many bytes, before yt-dlp says
 
 
 def name_problem(name: str) -> str | None:
@@ -212,7 +216,15 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
         if not item.chapters:
             target = place(item.folders, item.name, item.title)
             checked.append(
-                Checked(url=url, title=item.title, target=target, save_root=root, tags=_tags(item.tags), replace=item.replace)
+                Checked(
+                    url=url,
+                    title=item.title,
+                    target=target,
+                    save_root=root,
+                    tags=_tags(item.tags),
+                    replace=item.replace,
+                    size=item.size,
+                )
             )
             continue
         if len(item.chapters) > MAX_CHAPTERS:
@@ -230,6 +242,7 @@ def check(plan: DownloadPlan, save_root: Path | None = None) -> tuple[DownloadPl
                 target=root,  # split videos download to a work folder first; see jobs.py
                 save_root=root,
                 chapters=tuple(chapters),
+                size=item.size,
             )
         )
     return plan.model_copy(update={"extras": _effective_extras(plan)}), checked

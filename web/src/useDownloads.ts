@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  cancelAll,
   clearFinished,
   getDownloads,
   holdDownload,
@@ -21,6 +22,8 @@ export interface DownloadsState {
   remove: (id: string) => Promise<void>
   clearFinished: () => Promise<void>
   pauseAll: (paused: boolean) => Promise<void>
+  /** Take every download that has not finished off the list. */
+  cancelAll: () => Promise<void>
   hold: (id: string, held: boolean) => Promise<void>
   move: (id: string, where: MoveTo) => Promise<void>
 }
@@ -87,8 +90,9 @@ export function useDownloads(enabled: boolean): DownloadsState {
   const remove = useCallback(async (id: string) => take(await removeDownload(id)), [take])
   const clear = useCallback(async () => take(await clearFinished()), [take])
   const pauseAll = useCallback(async (on: boolean) => take(await pauseQueue(on)), [take])
+  const cancel = useCallback(async () => take(await cancelAll()), [take])
   const hold = useCallback(async (id: string, held: boolean) => take(await holdDownload(id, held)), [take])
   const move = useCallback(async (id: string, where: MoveTo) => take(await moveDownload(id, where)), [take])
 
-  return { downloads, paused, refresh, retry, remove, clearFinished: clear, pauseAll, hold, move }
+  return { downloads, paused, refresh, retry, remove, clearFinished: clear, pauseAll, cancelAll: cancel, hold, move }
 }

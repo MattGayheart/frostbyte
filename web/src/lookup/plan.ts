@@ -162,6 +162,7 @@ export function prepare(
   const items: PlanItem[] = videos.map((names, i) => {
     const own = perVideo[i]
     const chapters = names.video.chapters ?? []
+    const size = videoBytes(found, choice, names.video.url)
     if (own[0]?.chapter !== null && own[0]?.chapter !== undefined) {
       return {
         url: names.video.url,
@@ -169,6 +170,7 @@ export function prepare(
         folders: [],
         name: safeName(names.video.title),
         tags: null,
+        size,
         chapters: own.map((f) => ({
           start: chapters[f.chapter as number].start,
           end: chapters[f.chapter as number].end,
@@ -178,7 +180,15 @@ export function prepare(
         })),
       }
     }
-    return { url: names.video.url, title: names.video.title, folders: own[0].folders, name: own[0].name, tags: own[0].tags, chapters: [] }
+    return {
+      url: names.video.url,
+      title: names.video.title,
+      folders: own[0].folders,
+      name: own[0].name,
+      tags: own[0].tags,
+      chapters: [],
+      size,
+    }
   })
   return {
     context,
@@ -214,12 +224,27 @@ export function fileCount(count: number, kind: 'video' | 'audio', split: boolean
 
 /** About how many bytes the picked videos come to, or null when the site gives no size. */
 export function estimatedBytes(found: Found, picked: boolean[], choice: Choice): number | null {
+  return scaled(sampleBytes(found, choice), sizeScale(found, picked))
+}
+
+/** The size of the video the choices were read from (a playlist's first), or null. */
+function sampleBytes(found: Found, choice: Choice): number | null {
   const media = found.media
-  const scale = sizeScale(found, picked)
-  const row = media?.formats.find((f) => f.id === choice.exact)
-  if (choice.exact) return scaled(row?.bytes ?? null, scale)
-  if (choice.kind === 'audio') return scaled(media?.audio?.choices.find((c) => c.id === choice.sound)?.bytes ?? null, scale)
-  return scaled(media?.qualities.find((q) => q.id === choice.quality)?.bytes ?? null, scale)
+  if (choice.exact) return media?.formats.find((f) => f.id === choice.exact)?.bytes ?? null
+  if (choice.kind === 'audio') return media?.audio?.choices.find((c) => c.id === choice.sound)?.bytes ?? null
+  return media?.qualities.find((q) => q.id === choice.quality)?.bytes ?? null
+}
+
+/**
+ * About how many bytes one video comes to, for the Downloads list until yt-dlp
+ * says. A playlist's video is the one read, scaled by how long each is.
+ */
+export function videoBytes(found: Found, choice: Choice, url: string): number | null {
+  const sample = sampleBytes(found, choice)
+  if (sample === null || found.kind !== 'playlist') return sample
+  const length = found.entries.find((e) => e.url === url)?.duration
+  const sampleLength = found.media?.duration
+  return length && sampleLength ? Math.round((sample * length) / sampleLength) : sample
 }
 
 /** The rows of the "Ready to go" summary. */

@@ -87,7 +87,7 @@ def test_chapters_are_checked_one_by_one(tmp_path: Path):
     assert answer["free_name"] == "02 - Who Knows (2)"
 
 
-def test_links_saved_before_are_found_even_when_saved_elsewhere_or_deleted(tmp_path: Path):
+def test_links_saved_before_are_found_when_saved_elsewhere_but_not_once_deleted(tmp_path: Path):
     elsewhere = tmp_path / "Old music" / "Sintel.mp3"
     elsewhere.parent.mkdir()
     elsewhere.write_bytes(b"old")
@@ -97,8 +97,12 @@ def test_links_saved_before_are_found_even_when_saved_elsewhere_or_deleted(tmp_p
     [answer] = check(make_plan(kind="audio"), tmp_path)
     assert answer["there"] is False and answer["free_name"] is None
     assert answer["file"] == "Sintel.mp3"
-    assert [(Path(e["file"]).name, e["there"]) for e in answer["earlier"]] == [("Gone.mp3", False), ("Sintel.mp3", True)]
-    assert library.count() == 3
+    assert [Path(e["file"]).name for e in answer["earlier"]] == ["Sintel.mp3"]  # Gone.mp3 is not there any more
+    assert library.count() == 3  # the record keeps it, for Saved files
+
+    # Once that file is deleted too, the link is not "saved before" at all.
+    elsewhere.unlink()
+    assert check(make_plan(kind="audio"), tmp_path) == []
 
 
 def test_recording_the_same_file_again_keeps_one_entry(tmp_path: Path):

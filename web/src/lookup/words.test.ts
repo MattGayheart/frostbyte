@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Found, MediaOptions } from '../api.ts'
+import type { Found, Job, MediaOptions } from '../api.ts'
 import { DEFAULT_CHOICE, fitChoice } from './choice.ts'
 import {
   aboutSize,
@@ -177,6 +177,71 @@ describe('download progress words', () => {
   })
 })
 
+const sized = (over: Partial<Job>): Job => ({
+  id: 'a', title: 'A', what: 'Video · MP4', state: 'waiting', percent: 0, speed: null, eta: null, step: null, file: null,
+  files: 1, problem: null, retry_at: null, retries: 0, held: false, size: null, size_exact: false, ...over,
+})
+
+describe('download sizes', () => {
+  it('says each download\'s size, about until yt-dlp says', async () => {
+    const { jobLine, sizeWords } = await import('./progress.ts')
+    expect(sizeWords(sized({}))).toBeNull()
+    expect(sizeWords(sized({ size: 350e6 }))).toBe('about 350 MB')
+    expect(sizeWords(sized({ size: 350e6, size_exact: true }))).toBe('350 MB')
+    expect(jobLine(sized({}))).toBe('Video · MP4')
+    expect(jobLine(sized({ size: 350e6 }))).toBe('Video · MP4 · about 350 MB')
+    expect(jobLine(sized({ state: 'downloading', percent: 40, speed: 3e6, size: 350e6, size_exact: true }))).toBe(
+      'Video · MP4 · 140 MB of 350 MB · 3 MB/s',
+    )
+    expect(jobLine(sized({ state: 'downloading', percent: 40, speed: 3e6 }))).toBe('Video · MP4 · 3 MB/s')
+    expect(jobLine(sized({ state: 'downloading', percent: 0, size: 350e6 }))).toBe('Video · MP4 · about 350 MB') // not started yet
+    expect(jobLine(sized({ state: 'done', percent: 100, size: 350e6, size_exact: true, file: 'C:\\a.mp4' }))).toBe(
+      'Video · MP4 · 350 MB · C:\\a.mp4',
+    )
+    expect(jobLine(sized({ state: 'failed', size: 350e6 }))).toBe('Video · MP4')
+  })
+
+  it('sums up the list by size, leaving out failed ones', async () => {
+    const { listTotals } = await import('./progress.ts')
+    const totals = listTotals([
+      sized({ state: 'done', percent: 100, size: 100e6, size_exact: true }),
+      sized({ state: 'downloading', percent: 50, speed: 2e6, size: 300e6 }),
+      sized({ size: 100e6 }),
+      sized({ state: 'failed', size: 900e6 }),
+    ])
+    expect(totals).toEqual({ count: 3, saved: 1, size: 500e6, exact: false, unknown: 0, percent: 50, secondsLeft: 125 })
+  })
+
+  it('counts one with no size as the average of the others', async () => {
+    const { listTotals } = await import('./progress.ts')
+    const totals = listTotals([sized({ state: 'done', percent: 100, size: 100e6, size_exact: true }), sized({})])
+    expect(totals).toMatchObject({ size: 100e6, exact: false, unknown: 1, percent: 50, secondsLeft: null })
+    expect(listTotals([sized({ state: 'done', size: 1e6, size_exact: true }), sized({ state: 'finishing', size: 1e6, size_exact: true })])).toMatchObject({
+      exact: true,
+      percent: 100,
+      saved: 1,
+    })
+  })
+
+  it('counts downloads when no size is known', async () => {
+    const { listTotals } = await import('./progress.ts')
+    expect(listTotals([sized({ state: 'done', percent: 100 }), sized({ state: 'downloading', percent: 50, speed: 1e6 })])).toEqual({
+      count: 2, saved: 1, size: null, exact: false, unknown: 2, percent: 75, secondsLeft: null,
+    })
+    expect(listTotals([]).percent).toBe(0)
+  })
+
+  it('works out each playlist video\'s size by its length', async () => {
+    const { videoBytes } = await import('./plan.ts')
+    expect(videoBytes(VIDEO, DEFAULT_CHOICE, VIDEO.url)).toBe(1000)
+    expect(videoBytes(PLAYLIST, DEFAULT_CHOICE, 'a')).toBe(1000) // read from a 100 s video
+    expect(videoBytes(PLAYLIST, DEFAULT_CHOICE, 'b')).toBe(3000) // 300 s
+    expect(videoBytes(PLAYLIST, DEFAULT_CHOICE, 'c')).toBe(1000) // length not known
+    expect(videoBytes(PLAYLIST, { ...DEFAULT_CHOICE, kind: 'audio' }, 'b')).toBe(150)
+    expect(videoBytes({ ...PLAYLIST, media: null }, DEFAULT_CHOICE, 'b')).toBeNull()
+  })
+})
+
 describe('split download words', () => {
   it("names FrostByte's own steps and counts split files", async () => {
     const { jobLine, stepWords } = await import('./progress.ts')
@@ -185,6 +250,7 @@ describe('split download words', () => {
     const job = {
       id: 'a', title: 'Harbor Lights', what: 'Audio · MP3', state: 'done' as const, percent: 100, speed: null, eta: null,
       step: null, file: 'C:\\Music\\Mara\\Harbor Lights\\01 - Low Tide.mp3', files: 8, problem: null, retry_at: null, retries: 0, held: false,
+      size: null, size_exact: false,
     }
     expect(jobLine(job)).toBe('Audio · MP3 · 8 files in C:\\Music\\Mara\\Harbor Lights')
   })

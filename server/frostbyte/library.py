@@ -124,13 +124,19 @@ class Folders:
 
 
 def _earlier(connection: sqlite3.Connection, source: str, start: float | None) -> list[dict]:
+    """Earlier saves of this link (and chapter) whose file is still there, newest first.
+
+    A file that was deleted or moved is left out: there is nothing to warn about,
+    so the link downloads as if it were new. The record keeps it for Saved files.
+    """
     if start is None:
-        query = "SELECT path, saved_at FROM saved WHERE source = ? AND chapter IS NULL ORDER BY saved_at DESC LIMIT ?"
-        rows = connection.execute(query, (source, EARLIER_SHOWN)).fetchall()
+        query = "SELECT path, saved_at FROM saved WHERE source = ? AND chapter IS NULL ORDER BY saved_at DESC"
+        rows = connection.execute(query, (source,)).fetchall()
     else:
-        query = "SELECT path, saved_at FROM saved WHERE source = ? AND chapter = ? ORDER BY saved_at DESC LIMIT ?"
-        rows = connection.execute(query, (source, _chapter(start), EARLIER_SHOWN)).fetchall()
-    return [{"file": path, "saved_at": saved_at, "there": Path(path).is_file()} for path, saved_at in rows]
+        query = "SELECT path, saved_at FROM saved WHERE source = ? AND chapter = ? ORDER BY saved_at DESC"
+        rows = connection.execute(query, (source, _chapter(start))).fetchall()
+    there = [{"file": path, "saved_at": saved_at} for path, saved_at in rows if Path(path).is_file()]
+    return there[:EARLIER_SHOWN]
 
 
 def check(plan: DownloadPlan, items: Sequence[Checked]) -> list[dict]:

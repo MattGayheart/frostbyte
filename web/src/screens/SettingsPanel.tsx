@@ -32,7 +32,8 @@ interface SettingsPanelProps {
 
 /**
  * The Settings panel, opened from the header: where files are saved,
- * Appearance, browser sign-in, phones and tablets, the port, notifications, new versions and the helper tools.
+ * Appearance, browser sign-in, phones and tablets, the port, downloads at once, finishing files,
+ * notifications, new versions and the helper tools.
  */
 export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDone }: SettingsPanelProps) {
   const { theme, setTheme: onTheme } = memory
@@ -78,6 +79,20 @@ export function SettingsPanel({ memory, health, onUpdate, onHealthChanged, onDon
       <PhoneAccess key={phonesCleared} computer={health ? health.saving_to.computer : null} />
       <PortSetting />
       {health && <DownloadsAtOnce here={health.here} />}
+      {health && (
+        <section className="setting-group" aria-labelledby="finishing-title">
+          <h3 id="finishing-title" className="panel-label">
+            Finishing files
+          </h3>
+          <SettingSwitch
+            id="one-step-finish"
+            setting="one_step_finish"
+            title="Finish files in one step"
+            sub="Adds the details, chapters, subtitles and cover in one go instead of copying the file once for each, so big videos finish about twice as fast. If a finished file ever looks wrong, turn this off to let yt-dlp add them one at a time."
+            here={health.here}
+          />
+        </section>
+      )}
       {health && <StartSetting here={health.here} />}
       {health && <NotificationsSetting here={health.here} />}
       {health && <NewVersions health={health} onChanged={onHealthChanged} />}
@@ -588,7 +603,7 @@ function SettingSwitch({
   extra,
 }: {
   id: string
-  setting: 'check_updates' | 'auto_update_tools' | 'notifications'
+  setting: 'check_updates' | 'auto_update_tools' | 'notifications' | 'one_step_finish'
   title: string
   sub: string
   here: boolean

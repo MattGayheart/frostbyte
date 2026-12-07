@@ -329,6 +329,7 @@ class FakeDownload:
         on_progress(progress)
         progress.errors = list(FakeDownload.outcome.get("errors", []))
         progress.file = FakeDownload.outcome.get("file")
+        progress.printed = dict(FakeDownload.outcome.get("printed", {}))
         if "write" in FakeDownload.outcome:
             # yt-dlp saving the file, for tests that need it to be there afterwards.
             Path(progress.file).write_bytes(FakeDownload.outcome["write"])
@@ -762,17 +763,31 @@ def test_split_command_copies_one_chapter_without_its_chapters(tmp_path: Path):
     assert command[-1] == str(tmp_path / "out.mp3")
 
 
-class FakeFfmpeg:
-    """Stands in for ffmpeg in media.py: writes the output file, or fails."""
+# What ffmpeg says about a saved MP4 when asked to read it.
+PROBED = """Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'Sintel.mp4':
+  Duration: 00:14:48.04, start: 0.000000, bitrate: 2050 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p, 1920x818, 1913 kb/s, 24 fps
+  Stream #0:1[0x2](eng): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 128 kb/s
+  Stream #0:2[0x3](eng): Data: bin_data (text / 0x74786574)
+At least one output file must be specified
+"""
 
-    def __init__(self, fail: str = "") -> None:
+
+class FakeFfmpeg:
+    """Stands in for ffmpeg in media.py: writes the output file, or fails.
+    Asked only to read a file, it describes an MP4 with picture and sound."""
+
+    def __init__(self, fail: str = "", probed: str = PROBED) -> None:
         self.commands: list[list[str]] = []
         self.fail = fail
+        self.probed = probed
 
     def __call__(self, command, **kwargs):
         import subprocess
 
         self.commands.append(list(command))
+        if "-loglevel" not in command:  # reading a file, not writing one
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr=self.probed)
         if self.fail:
             return subprocess.CompletedProcess(command, 1, stdout="", stderr=self.fail)
         Path(command[-1]).write_bytes(b"part")
@@ -836,6 +851,7 @@ def test_a_failed_split_says_so_and_can_be_retried(tmp_path: Path, fake_download
 def test_a_single_file_gets_its_tags_from_yt_dlp_with_the_other_details(tmp_path: Path, fake_downloads, monkeypatch):
     from frostbyte import media
 
+    store.save_settings({"one_step_finish": False})  # yt-dlp adds the extras itself
     make_program(tools.app_path(tools.FFMPEG))
     ffmpeg = FakeFfmpeg()
     monkeypatch.setattr(media.subprocess, "run", ffmpeg)
@@ -881,6 +897,164 @@ def test_tags_reach_yt_dlp_exactly_as_typed(tmp_path: Path):
     split = plans.Checked(url=VIDEO, title="Low Tide", target=tmp_path / "source", save_root=tmp_path, tags=tags, chapters=(chapter,))
     assert ytdlp.tag_options(split) == []
     assert ytdlp.tag_options(plans.Checked(url=VIDEO, title="x", target=tmp_path / "x", save_root=tmp_path)) == []
+
+
+def one_step_download(tmp_path: Path) -> tuple[dict, list[Path]]:
+    """What yt-dlp prints and leaves beside the file when FrostByte finishes it in one step."""
+    subtitles = tmp_path / "Sintel.en.vtt"
+    subtitles.write_text("WEBVTT\n", encoding="utf-8")
+    cover = tmp_path / "Sintel.png"
+    cover.write_bytes(b"png")
+    printed = {
+        "FBDETAILS": {
+            "title": "Sintel",
+            "upload_date": "20100927",
+            "webpage_url": VIDEO,
+            "uploader": "Blender",
+            "tags": ["animation", "open movie"],
+            "chapters": [{"start_time": 0, "end_time": 50.5, "title": "Opening"}, {"start_time": 50.5, "end_time": 888, "title": "Dragon"}],
+            "requested_subtitles": {"en": {"ext": "vtt", "filepath": str(subtitles), "name": "English"}},
+        },
+        "FBFORMATS": [{"vcodec": "avc1", "acodec": "none"}, {"vcodec": "none", "acodec": "mp4a", "language": "en"}],
+        "FBCOVERS": [None, None, str(cover)],
+    }
+    return printed, [subtitles, cover]
+
+
+ALL_EXTRAS = {"details": True, "cover": True, "chapters": True, "subtitles": True, "subtitle_languages": ["en"]}
+
+
+def test_one_step_adds_every_extra_in_one_copy_of_the_file(tmp_path: Path, fake_downloads, monkeypatch):
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    ffmpeg = FakeFfmpeg()
+    monkeypatch.setattr(media.subprocess, "run", ffmpeg)
+    saved_file = tmp_path / "Sintel.mp4"
+    printed, side_files = one_step_download(tmp_path)
+    FakeDownload.outcome = {"file": str(saved_file), "write": b"video", "printed": printed}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    plan = make_plan(extras=ALL_EXTRAS)
+    plan.items[0].tags = plans.Tags(title="Sintel (2010)", artist="Blender Foundation")
+    queue.add(*plans.check(plan, tmp_path))
+    queue.run_one(queue._jobs[0])
+    assert queue.snapshot()[0]["state"] == "done"
+
+    # yt-dlp only saves the subtitles and the cover beside the file, and says what the details are.
+    command = FakeDownload.commands[-1]
+    for own_step in ("--embed-metadata", "--embed-subs", "--embed-thumbnail", "--embed-chapters", "--ppa"):
+        assert own_step not in command
+    assert "--write-subs" in command and option(command, "--sub-langs") == "en"
+    assert option(command, "--convert-thumbnails") == "jpg>jpg/png>png/png"
+    assert "--no-embed-chapters" in command
+    assert any(part.startswith("after_move:FBDETAILS %(.{") for part in command)
+
+    # Then one ffmpeg run writes it all: the file is read, then copied once.
+    assert len(ffmpeg.commands) == 2
+    write = ffmpeg.commands[1]
+    inputs = [write[i + 1] for i, part in enumerate(write) if part == "-i"]
+    assert inputs[:3] == [str(saved_file), str(side_files[0]), str(side_files[1])]
+    assert inputs[3].endswith(".chapters.txt")
+    text = " ".join(write)
+    assert "-map 0 -dn -ignore_unknown -c copy -c:s mov_text" in text
+    assert "-map 1:0 -metadata:s:s:0 language=eng -metadata:s:s:0 handler_name=English" in text
+    assert "-map 2:0 -disposition:v:1 attached_pic" in text  # after the file's own picture
+    assert "-map_metadata 3 -map_chapters 3" in text
+    assert "date=20100927" in write and "genre=animation, open movie" in write and f"purl={VIDEO}" in write
+    assert "-metadata:s:1 language=eng" in text and "-metadata:s:0 language" not in text
+    # The approved tags come last, so they win over the site's.
+    assert write.index("title=Sintel (2010)") > write.index("title=Sintel")
+    assert write.index("artist=Blender Foundation") > write.index("artist=Blender")
+    assert text.endswith("-movflags +faststart " + write[-1])
+    assert saved_file.read_bytes() == b"part"
+    # The side files are in the file now, so they go, and nothing else is left.
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Sintel.mp4"]
+
+
+def test_one_step_failing_says_so_and_leaves_no_side_files(tmp_path: Path, fake_downloads, monkeypatch):
+    from frostbyte import media
+
+    make_program(tools.app_path(tools.FFMPEG))
+    monkeypatch.setattr(media.subprocess, "run", FakeFfmpeg(fail="Error opening output file"))
+    printed, side_files = one_step_download(tmp_path)
+    FakeDownload.outcome = {"file": str(tmp_path / "Sintel.mp4"), "write": b"video", "printed": printed}
+    queue = jobs.Queue(runner=FakeDownload, autostart=False)
+    queue.add(*plans.check(make_plan(extras=ALL_EXTRAS), tmp_path))
+    queue.run_one(queue._jobs[0])
+    problem = queue.snapshot()[0]["problem"]
+    assert problem["what"] == "FrostByte could not add the extras to the file"
+    assert problem["retry"] is True and "Error opening output file" in problem["details"]
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["Sintel.mp4"]
+
+
+def test_one_step_is_only_for_files_it_can_finish(tmp_path: Path):
+    from frostbyte import finish
+
+    assert finish.applies(make_plan(), split=False)
+    assert not finish.applies(make_plan(), split=True)  # its chapters are cut into files instead
+    assert finish.applies(make_plan(kind="audio", sound="mp3"), split=False)
+    assert finish.applies(make_plan(container="webm"), split=False)
+    assert not finish.applies(make_plan(kind="audio", sound="opus"), split=False)  # covers need another tool
+    assert not finish.applies(make_plan(kind="audio", exact="251"), split=False)  # file type not known yet
+    nothing = {"details": False, "cover": False, "chapters": False, "subtitles": False}
+    assert not finish.applies(make_plan(extras=nothing), split=False)
+    store.save_settings({"one_step_finish": False})
+    assert not finish.applies(make_plan(), split=False)
+
+
+def test_one_step_writes_covers_the_way_each_file_type_holds_them(tmp_path: Path, monkeypatch):
+    from frostbyte import finish, media
+
+    audio_only = "  Duration: 00:03:00.00\n  Stream #0:0: Audio: mp3, 44100 Hz\n"
+    for kind, probed, expected in (
+        ("mp3", audio_only, "-map 1:0 -disposition:v:0 attached_pic -metadata:s:v:0 comment=Cover (front) -id3v2_version 3"),
+        ("flac", audio_only, "-map 1:0 -disposition:v:0 attached_pic -metadata:s:v:0 comment=Cover (front)"),
+        ("mkv", PROBED, "-attach {cover} -metadata:s:2 mimetype=image/jpeg -metadata:s:2 filename=cover.jpg"),
+    ):
+        ffmpeg = FakeFfmpeg(probed=probed)
+        monkeypatch.setattr(media.subprocess, "run", ffmpeg)
+        saved = tmp_path / f"Song.{kind}"
+        saved.write_bytes(b"x")
+        cover = tmp_path / "Song.jpg"
+        cover.write_bytes(b"jpg")
+        plan = make_plan(kind="audio", sound=kind) if kind != "mkv" else make_plan(container="mkv")
+        finish.finish(Path("ffmpeg.exe"), saved, plan, {"FBDETAILS": {"title": "Song"}, "FBCOVERS": [str(cover)]}, None)
+        text = " ".join(ffmpeg.commands[-1])
+        assert expected.format(cover=cover) in text, text
+        assert ("-write_id3v1 1" in text) == (kind == "mp3")
+        assert "-movflags" not in text
+        assert not cover.exists()
+
+
+def test_details_follow_yt_dlps_own_step():
+    from frostbyte import finish
+
+    info = {"track": "Low Tide", "title": "Low Tide (Live)", "artists": ["Mara", "Jon"], "description": "", "episode_number": 4}
+    assert finish.details_arguments(info, None) == [
+        "-metadata", "title=Low Tide", "-metadata", "artist=Mara, Jon", "-metadata", "episode_sort=4",
+    ]
+    # One stream holding picture and sound counts as two.
+    assert finish.details_arguments({"vcodec": "avc1", "acodec": "mp4a", "language": "fr-CA"}, None) == [
+        "-metadata:s:0", "language=fra", "-metadata:s:1", "language=fra",
+    ]
+    chapters = [{"start_time": 0, "end_time": 61.5, "title": "One = #1; two\\"}, {"start_time": 61.5, "title": "End"}]
+    assert finish.chapter_file(chapters, 90.25) == (
+        ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=61500\ntitle=One \\= \\#1\\; two\\\\\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=61500\nEND=90250\ntitle=End\n"
+    )
+
+
+def test_what_yt_dlp_prints_for_one_step_is_read():
+    reader = ytdlp.ProgressReader()
+    assert not reader.feed('FBDETAILS {"title": "Sintel", "chapters": [{"start_time": 0}]}\n')
+    reader.feed("FBCOVERS [null, \"C:\\\\Videos\\\\Sintel.jpg\"]")
+    reader.feed("FBFORMATS NA")
+    assert reader.progress.printed == {
+        "FBDETAILS": {"title": "Sintel", "chapters": [{"start_time": 0}]},
+        "FBCOVERS": [None, "C:\\Videos\\Sintel.jpg"],
+        "FBFORMATS": None,
+    }
+    assert reader.progress.log == []
 
 
 # --- Queue control ----------------------------------------------------------

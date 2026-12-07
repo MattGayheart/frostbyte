@@ -22,6 +22,7 @@ from . import (
     autostart,
     browsers,
     errors,
+    finish,
     firewall,
     folders,
     jobs,
@@ -149,6 +150,8 @@ class SettingsChange(BaseModel):
     notifications: bool | None = None
     # How many downloads run at the same time, or 0 for all of them.
     downloads_at_once: int | None = None
+    # Add a download's details, subtitles and cover in one copy of the file (see finish.py).
+    one_step_finish: bool | None = None
     # Start the packaged app with the computer (see autostart.py).
     start_with_computer: bool | None = None
     # "Not now" for this newer FrostByte: it is not shown again until a newer one comes out.
@@ -223,6 +226,7 @@ def settings_report(running_port: int) -> dict:
         "auto_update_tools": settings["auto_update_tools"],
         "notifications": settings["notifications"],
         "downloads_at_once": settings["downloads_at_once"],
+        "one_step_finish": settings["one_step_finish"],
         "start_with_computer": autostart.state().as_dict(),
         "browsers": browsers.report(settings["signin_browser"]),
         "running_port": running_port,
@@ -408,6 +412,7 @@ def create_app(
             first,
             for_people=True,
             browser=ytdlp.signin_browser(),
+            one_step=finish.applies(checked_plan, split=bool(items[0].chapters)),
         )
         return {
             "command": ytdlp.readable_command(command),
@@ -697,6 +702,9 @@ def create_app(
                 raise HTTPException(status_code=422, detail="Type a whole number of downloads at once, or 0 to download them all at the same time.")
             store.save_settings({"downloads_at_once": change.downloads_at_once})
             app.state.queue.wake()
+        if change.one_step_finish is not None:
+            _only_here(request)
+            store.save_settings({"one_step_finish": change.one_step_finish})
         if change.auto_update_tools is not None:
             _only_here(request)
             store.save_settings({"auto_update_tools": change.auto_update_tools})

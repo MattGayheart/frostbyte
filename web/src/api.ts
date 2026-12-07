@@ -422,14 +422,12 @@ export interface PlanItem {
   size?: number | null
 }
 
-/** A file FrostByte saved before. */
+/** A file FrostByte saved before, and that is still there. */
 export interface EarlierSave {
   /** The full path it was saved to. */
   file: string
   /** When, in seconds since 1970. */
   saved_at: number
-  /** Whether the file is still there. */
-  there: boolean
 }
 
 /** One of a plan's files that is already there, or whose link was saved before. Mirrors library.check. */
@@ -445,7 +443,7 @@ export interface FileCheck {
   there: boolean
   /** A name nothing has yet, to keep both: "Name (2)". */
   free_name: string | null
-  /** Earlier saves of the same link (and chapter), newest first. */
+  /** Earlier saves of the same link (and chapter) whose file is still there, newest first. */
   earlier: EarlierSave[]
 }
 

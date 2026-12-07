@@ -1697,7 +1697,7 @@ describe('files already there', () => {
         file: `${NAME}.mp4`,
         there: true,
         free_name: `${NAME} (2)`,
-        earlier: [{ file: `C:\\Users\\me\\Downloads\\${NAME}.mp4`, saved_at: savedAt, there: true }],
+        earlier: [{ file: `C:\\Users\\me\\Downloads\\${NAME}.mp4`, saved_at: savedAt }],
       },
     ])
     const user = await lookUpLink(FOUND_VIDEO.url)
@@ -1736,12 +1736,12 @@ describe('files already there', () => {
         file: `${NAME}.mp4`,
         there: false,
         free_name: null,
-        earlier: [{ file: `D:\\Old\\${NAME}.mp4`, saved_at: savedAt, there: false }],
+        earlier: [{ file: `D:\\Old\\${NAME}.mp4`, saved_at: savedAt }],
       },
     ])
     const user = await lookUpLink(FOUND_VIDEO.url)
     expect(await screen.findByText('Saved before')).toBeTruthy()
-    expect(screen.getByText(`Saved ${day} to D:\\Old\\${NAME}.mp4 (not there any more).`)).toBeTruthy()
+    expect(screen.getByText(`Saved ${day} to D:\\Old\\${NAME}.mp4.`)).toBeTruthy()
     const again = screen.getByRole('group', { name: `Download ${NAME} again?` })
     expect(pressed(within(again).getByRole('button', { name: 'Download again' }))).toBe(true)
     await user.click(within(again).getByRole('button', { name: 'Skip' }))

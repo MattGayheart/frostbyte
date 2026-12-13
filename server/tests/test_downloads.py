@@ -1069,9 +1069,11 @@ def test_one_step_adds_every_extra_in_one_copy_of_the_file(tmp_path: Path, fake_
     assert "--no-embed-chapters" in command
     assert any(part.startswith("after_move:FBDETAILS %(.{") for part in command)
 
-    # Then one ffmpeg run writes it all: the file is read, then copied once.
-    assert len(ffmpeg.commands) == 2
-    write = ffmpeg.commands[1]
+    # Then one ffmpeg run writes it all: the file and the cover are read
+    # (to take any plain frame off the cover), then the file is copied once.
+    assert len(ffmpeg.commands) == 3
+    assert ffmpeg.commands[1][ffmpeg.commands[1].index("-i") + 1] == str(side_files[1])
+    write = ffmpeg.commands[2]
     inputs = [write[i + 1] for i, part in enumerate(write) if part == "-i"]
     assert inputs[:3] == [str(saved_file), str(side_files[0]), str(side_files[1])]
     assert inputs[3].endswith(".chapters.txt")

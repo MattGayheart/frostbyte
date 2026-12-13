@@ -23,6 +23,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import cover as covers
 from . import media, store
 
 if TYPE_CHECKING:
@@ -213,6 +214,7 @@ def finish(ffmpeg: Path, file: Path, plan: DownloadPlan, printed: dict, tags: di
 
     cover = next((Path(p) for p in reversed(printed.get("FBCOVERS") or []) if p and Path(p).is_file()), None)
     if extras.cover and cover is not None and kind != "webm":
+        covers.trim(ffmpeg, cover)  # no bars around album art put up as a video
         cover_type = cover.suffix[1:].lower()
         if kind == "mkv":
             mimetype = f"image/{cover_type.replace('jpg', 'jpeg')}"

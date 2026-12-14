@@ -40,3 +40,35 @@ def test_a_speck_in_the_frame_does_not_stop_it():
 
 def test_pixels_of_the_wrong_size_are_ignored():
     assert frame(b"\0" * 10, 160, 90) is None
+
+
+def test_yt_dlp_has_frostbyte_trim_the_cover_before_putting_it_in(tmp_path):
+    from pathlib import Path
+
+    from frostbyte import plan as plans, ytdlp
+    from test_downloads import make_plan, option
+
+    ffmpeg = Path("C:/tools/ffmpeg/ffmpeg.exe")
+    plan, items = plans.check(make_plan(), tmp_path)
+    command = ytdlp.download_command(Path("yt-dlp.exe"), ffmpeg, plan, items[0])
+    run = option(command, "--exec")
+    assert run.startswith("before_dl:") and run.endswith(" %(thumbnails.-1.filepath)q")
+    assert "--trim-cover" in run and str(ffmpeg) in run
+    # Not in "Show the yt-dlp command", without FrostByte's ffmpeg, or with no cover asked for.
+    assert "--exec" not in ytdlp.download_command(Path("yt-dlp.exe"), ffmpeg, plan, items[0], for_people=True)
+    assert "--exec" not in ytdlp.download_command(Path("yt-dlp.exe"), None, plan, items[0])
+    plan, items = plans.check(make_plan(extras={"cover": False}), tmp_path)
+    assert "--exec" not in ytdlp.download_command(Path("yt-dlp.exe"), ffmpeg, plan, items[0])
+
+
+def test_trimming_through_the_command_line_never_stops_the_download(tmp_path, monkeypatch):
+    from frostbyte import cover
+    from frostbyte.__main__ import main
+
+    asked = []
+    monkeypatch.setattr(cover, "trim", lambda ffmpeg, picture: asked.append((ffmpeg, picture)) or False)
+    assert main(["--trim-cover", "ffmpeg.exe", str(tmp_path / "Sintel.webp")]) == 0
+    assert [p.name for _, p in asked] == ["Sintel.webp"]
+    assert main(["--trim-cover", "ffmpeg.exe", "NA"]) == 0  # no cover was saved
+    assert main(["--trim-cover"]) == 0
+    assert len(asked) == 1

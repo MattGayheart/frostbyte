@@ -10,13 +10,19 @@ opposite sides, since the site centres the art. So art whose own top is the
 same colour as the frame keeps it, and a thumbnail with no frame (or a blurred
 one) is left as it is. Anything that goes wrong leaves the picture as it was:
 a cover with bars is better than no file.
+
+FrostByte trims the cover itself when it finishes a file in one step (see
+finish.py). When yt-dlp finishes the file, yt-dlp runs FrostByte with
+--trim-cover once the cover is saved and before it goes in (see ytdlp_options).
 """
 
 from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -107,3 +113,29 @@ def trim(ffmpeg: Path, picture: Path) -> bool:
         return True
     except Exception:  # the cover goes in as it was
         return False
+
+
+# How yt-dlp starts FrostByte to trim a cover (see __main__.main).
+COMMAND_LINE = "--trim-cover"
+
+
+def ytdlp_options(ffmpeg: Path) -> list[str]:
+    """Asks yt-dlp to have FrostByte trim the cover once it is saved, before it
+    is put into the file. yt-dlp runs the command through the system's shell."""
+    if getattr(sys, "frozen", False):
+        start = [sys.executable, COMMAND_LINE]  # the packaged app itself
+    else:
+        start = [sys.executable, "-m", "frostbyte", COMMAND_LINE]
+    start.append(str(ffmpeg))
+    joined = subprocess.list2cmdline(start) if os.name == "nt" else shlex.join(start)
+    # yt-dlp fills in "%(...)" fields, so a "%" of FrostByte's own is doubled. The
+    # cover saved last is the one yt-dlp puts in.
+    return ["--exec", "before_dl:" + joined.replace("%", "%%") + " %(thumbnails.-1.filepath)q"]
+
+
+def command_line(arguments: list[str]) -> int:
+    """FrostByte started by yt-dlp with --trim-cover FFMPEG PICTURE. It always
+    says it worked, since yt-dlp would stop the download otherwise."""
+    if len(arguments) == 2 and arguments[1] not in ("", "NA"):
+        trim(Path(arguments[0]), Path(arguments[1]))
+    return 0

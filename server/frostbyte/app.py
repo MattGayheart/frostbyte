@@ -158,7 +158,7 @@ class SettingsChange(BaseModel):
     theme: Literal["color", "mono"] | None = None
     # The browser to sign in through (see browsers.py), or null for none. Left out, it stays as it is.
     signin_browser: str | None = None
-    # Look for a newer FrostByte once a day.
+    # Look for a newer FrostByte every 6 hours.
     check_updates: bool | None = None
     # Fetch newer helper tools by itself, while nothing is downloading.
     auto_update_tools: bool | None = None

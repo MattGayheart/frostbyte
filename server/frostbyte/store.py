@@ -24,7 +24,7 @@ MAX_PORT = 65535
 THEMES = ("color", "mono")
 
 # signin_browser:   the browser whose sign-ins yt-dlp uses (see browsers.py), or None.
-# check_updates:    look for a newer FrostByte once a day (see releases.py).
+# check_updates:    look for a newer FrostByte every 6 hours (see releases.py).
 # auto_update_tools: fetch newer helper tools by themselves, while nothing is downloading (see tools.py).
 # downloads_at_once: how many downloads run at the same time, as many as the person likes, or 0 for all of them.
 # notifications:    say when downloads finish, and when watched channels have something new (see notify.py).

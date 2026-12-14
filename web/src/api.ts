@@ -127,7 +127,7 @@ export interface Settings {
   signin_browser: string | null
   /** The browsers on this computer, and the chosen one. */
   browsers: SigninBrowser[]
-  /** Look for a newer FrostByte once a day. */
+  /** Look for a newer FrostByte every 6 hours. */
   check_updates: boolean
   /** Fetch newer helper tools by themselves, while nothing is downloading. */
   auto_update_tools: boolean

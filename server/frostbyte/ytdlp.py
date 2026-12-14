@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import browsers, errors, finish, lookup, media, store, tools
+from . import browsers, cover, errors, finish, lookup, media, store, tools
 
 if TYPE_CHECKING:
     from .plan import Checked, DownloadPlan
@@ -310,6 +310,8 @@ def download_command(
             command += ["--embed-metadata", "--no-embed-info-json", *tag_options(item)]
         if extras.cover:
             command += ["--embed-thumbnail"]
+            if ffmpeg is not None and not for_people:
+                command += cover.ytdlp_options(ffmpeg)  # no bars around album art put up as a video
         if extras.subtitles:
             command += ["--embed-subs", "--sub-langs", ",".join(extras.subtitle_languages)]
         command += ["--embed-chapters"] if extras.chapters else ["--no-embed-chapters"]

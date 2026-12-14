@@ -53,7 +53,7 @@ Up to five switches.
 | Switch | What it does | Shown | Off, with the reason, when |
 | --- | --- | --- | --- |
 | Details inside the file (metadata) | Writes the title, artist, album, year, genre and more into each file, for a music or video player. Each file's details are changed from step 3's list | Always | |
-| Cover picture | Embeds the thumbnail as cover art | Always | The file type is WebM, or the video has no picture |
+| Cover picture | Embeds the thumbnail as cover art. A plain frame around it (album art put up as a wide video) is cropped off first | Always | The file type is WebM, or the video has no picture |
 | Subtitles | Embeds subtitles, with a choice of languages | Video only | The video (or a playlist's first video) has no subtitles |
 | Chapters | Embeds chapter markers | Always | The video has no chapters, or each chapter is its own file (step 3) |
 | Skip sponsors | Cuts marked segments using SponsorBlock, with a choice of segment types | YouTube only | |

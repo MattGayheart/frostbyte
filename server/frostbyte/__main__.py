@@ -13,7 +13,7 @@ import webbrowser
 
 import uvicorn
 
-from . import __version__, network, paths, store
+from . import __version__, cover, network, paths, store
 from .app import create_app
 
 # FrostByte listens only on this computer, unless "Allow phones on my network"
@@ -229,6 +229,9 @@ def _show_icon(tray, autostart, url: str, port: int, first_time: bool, notifier,
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == [cover.COMMAND_LINE]:
+        return cover.command_line(arguments[1:])  # yt-dlp asking for a cover to be trimmed
     parser = argparse.ArgumentParser(prog="frostbyte", description="A friendly web UI for yt-dlp.")
     parser.add_argument(
         "--port",

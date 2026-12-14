@@ -110,7 +110,7 @@ def test_checking_can_be_turned_off_and_on(no_web: Path):
     assert store.load_settings()["check_updates"] is True
 
 
-def test_the_daily_check_only_asks_when_wanted():
+def test_the_regular_check_only_asks_when_wanted():
     answers = iter(["v0.6.0", "v0.7.0"])
     asked: list[str] = []
 

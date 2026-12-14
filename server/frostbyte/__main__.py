@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         lambda: store.load_settings()["auto_update_tools"],
         lambda: not app.state.queue.running(),
     )
-    # And whether a newer FrostByte is out: now, then once a day, unless turned off in Settings.
+    # And whether a newer FrostByte is out: now, then every 6 hours, unless turned off in Settings.
     app.state.update_check.start(lambda: store.load_settings()["check_updates"])
     # Check watched channels and playlists when they are due, while FrostByte runs.
     app.state.watcher.start()

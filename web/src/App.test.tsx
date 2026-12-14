@@ -592,7 +592,7 @@ describe('a new FrostByte', () => {
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
     const toggle = await screen.findByRole('switch', { name: 'Tell me when a new FrostByte is out' })
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
-    expect(screen.getByText('FrostByte looks once a day. You have 0.1.0.')).toBeTruthy()
+    expect(screen.getByText('FrostByte looks every 6 hours. You have 0.1.0.')).toBeTruthy()
 
     await user.click(toggle)
     expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: '{"check_updates":false}' }))

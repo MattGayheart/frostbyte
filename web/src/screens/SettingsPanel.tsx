@@ -353,7 +353,7 @@ function HelperTools({
   )
 }
 
-/** "Tell me when a new FrostByte is out": FrostByte looks once a day, and says so at the top of the page. */
+/** "Tell me when a new FrostByte is out": FrostByte looks every 6 hours, and says so at the top of the page. */
 function NewVersions({ health, onChanged }: { health: Health; onChanged: () => void }) {
   const update = health.app.update
   return (
@@ -365,7 +365,7 @@ function NewVersions({ health, onChanged }: { health: Health; onChanged: () => v
         id="check-updates"
         setting="check_updates"
         title="Tell me when a new FrostByte is out"
-        sub={`FrostByte looks once a day. You have ${health.app.version}.`}
+        sub={`FrostByte looks every 6 hours. You have ${health.app.version}.`}
         here={inCharge(health)}
         onChanged={onChanged}
         extra={(on) =>

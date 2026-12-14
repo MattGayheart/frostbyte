@@ -1,6 +1,6 @@
 """Whether a newer FrostByte is out, from its releases on GitHub.
 
-FrostByte asks once when it starts and then once a day, unless the person
+FrostByte asks once when it starts and then every 6 hours, unless the person
 turned this off in Settings. It only says so: updating is downloading the new
 release and putting it in place of the old one (see "Read me.txt"), since a
 running program cannot replace its own files.
@@ -19,7 +19,7 @@ from . import __version__, tools
 
 REPOSITORY = "MattGayheart/frostbyte"
 LATEST = f"https://github.com/{REPOSITORY}/releases/latest"
-CHECK_EVERY = 24 * 60 * 60  # seconds: once a day
+CHECK_EVERY = 6 * 60 * 60  # seconds: every 6 hours
 
 _VERSION = re.compile(r"^v?(\d+\.\d+\.\d+)$")
 
@@ -61,7 +61,7 @@ def packaged() -> bool:
 
 
 class UpdateCheck:
-    """Looks for a newer FrostByte in the background: when started, then once a day."""
+    """Looks for a newer FrostByte in the background: when started, then every 6 hours."""
 
     def __init__(
         self,
@@ -92,7 +92,7 @@ class UpdateCheck:
         return self._latest
 
     def start(self, wanted: Callable[[], bool]) -> None:
-        """Check now and then once a day, whenever `wanted()` says the person wants to know."""
+        """Check now and then every 6 hours, whenever `wanted()` says the person wants to know."""
 
         def run() -> None:
             while not self._stopped.is_set():
